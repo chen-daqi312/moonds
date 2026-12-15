@@ -3,7 +3,7 @@
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
     "pid": 14052,
     "started": "2026-12-15T10:09:29.836878634Z",
-    "renewed": "2026-12-15T12:56:52.456047271Z"
+    "renewed": "2026-12-15T12:57:01.581310105Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -464,15 +464,35 @@
     }
   ],
   "state": {
+    "AgentTool.lean": {
+      "hash": "2b40af236c96",
+      "pass": true,
+      "unit_id": "ub177fbfb75"
+    },
     "AuthTransport.lean": {
       "hash": "488934e9a614",
       "pass": true,
       "unit_id": "u01ad90e478"
     },
+    "CompactionConfig.lean": {
+      "hash": "3dc27bdb25b8",
+      "pass": true,
+      "unit_id": "ub177fbfb75"
+    },
+    "EdgeBuilder.lean": {
+      "hash": "62f4261900dc",
+      "pass": true,
+      "unit_id": "ub177fbfb75"
+    },
     "FunctionTool.lean": {
       "hash": "bf38efc70683",
       "pass": true,
       "unit_id": "u01ad90e478"
+    },
+    "LoadMemoryTool.lean": {
+      "hash": "86ef37a1d4f0",
+      "pass": true,
+      "unit_id": "ub177fbfb75"
     },
     "MCPToolset.lean": {
       "hash": "ebca9855ad8e",
