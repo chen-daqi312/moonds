@@ -4,7 +4,7 @@
 # directories; each gets an empty git repository, which is what setup_fastdds.sh's clone() checks.
 # foonathan_memory_vendor clones eProsima/memory (vendor-1.4.1) from GitHub while it builds, unless
 # foonathan_memory is found already: it is built here from its archive and installed into $P.
-# Fast-DDS (2.14.x) and asio (asio-1-21-0) too: the first run exited at the first failed clone.
+# Ref (2.14.x) and asio (asio-1-21-0) too: the first run exited at the first failed clone.
 # Stop setup_fastdds.sh first: its clone() deletes the directory after each failed try.
 R=${R:-/root/fastdds-trial}; P=$R/install; J=$(nproc)
 [ -r /etc/profile.d/proxy.sh ] && . /etc/profile.d/proxy.sh
@@ -24,7 +24,7 @@ get() {  # owner/repo ref dir — a directory with .git (cloned, or put here bef
 }
 get eProsima/foonathan_memory_vendor master foonathan_memory_vendor || exit 1
 get eProsima/Fast-CDR 2.2.x Fast-CDR || exit 1
-get eProsima/Fast-DDS 2.14.x Fast-DDS || exit 1        # the first run stopped at Fast-CDR, before these two
+get reference 2.14.x Ref || exit 1        # the first run stopped at Fast-CDR, before these two
 get chriskohlhoff/asio asio-1-21-0 asio || exit 1
 get eProsima/memory vendor-1.4.1 memory || exit 1
 log=$R/build_memory.log

@@ -1,7 +1,7 @@
 #!/bin/bash
-# env/acceptance/eProsima__Fast-DDS.sh — moonds' completion standard as a communication layer.
+# env/acceptance/eProsima__Ref.sh — moonds' completion standard as a communication layer.
 #
-# The kernel runs this last in the integration unit, at eProsima/Fast-DDS's last commit only
+# The kernel runs this last in the integration unit, at reference's last commit only
 # (kernel/integration_acceptance.go), from the unit's workspace, the build directory as $1. That
 # build is not used: moonds is built again inside Apollo's own dev image, whose glibc 2.27 does not
 # load a library built on the pod (Ubuntu 20.04). Accepted: every Cyber test passing with Apollo's own
