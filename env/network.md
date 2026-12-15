@@ -10,7 +10,7 @@ Read the current one with `hostname -I`.
 
 ## IPv6 — off (measured 12-09 on cc-58e31738)
 - `/proc/sys/net/ipv6/conf/all/disable_ipv6` is `1`; `lo` has no IPv6 address.
-- Every Fast-DDS test of an IPv6 transport fails here, run alone too (TCPv6, UDPv6, `*_udpv6`,
+- Every Ref test of an IPv6 transport fails here, run alone too (TCPv6, UDPv6, `*_udpv6`,
   `*_defaultv6`): they are not the port's to pass on this machine.
 
 ## Multicast
@@ -29,7 +29,7 @@ export ROS_DISCOVERY_SERVER=10.233.64.184:11811
 ```
 - 12-09 the server of 12-08 was a zombie (`pgrep` showed only "fast-discovery-", nothing listened on 11811)
   and both ends waited forever: check `ss -lun` before blaming the code.
-- Do **not** export `ROS_DISCOVERY_SERVER` when running Fast-DDS's own tests: it turns every participant
+- Do **not** export `ROS_DISCOVERY_SERVER` when running Ref's own tests: it turns every participant
   into a client of that server, and the tests choose their own discovery.
 
 ## TCP
@@ -37,4 +37,4 @@ export ROS_DISCOVERY_SERVER=10.233.64.184:11811
   `AddDiscoveryServerToListTCP` passed in 2 s each (12-09). (In a gVisor sandbox they hung; that was the sandbox.)
 
 ## docker — **unverified** on the pods
-`command -v docker` — Fast-DDS's `dyn_network` system tests need it (`docker compose`, privileged).
+`command -v docker` — Ref's `dyn_network` system tests need it (`docker compose`, privileged).
