@@ -1,0 +1,470 @@
+{
+  "holder": {
+    "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
+    "pid": 14052,
+    "started": "2026-12-15T10:09:29.836878634Z",
+    "renewed": "2026-12-15T12:54:49.341051694Z"
+  },
+  "version": 1,
+  "ref": "gong-sisi2131/einsteinOS",
+  "ref_sha": "eee4c74bbef921639323fab1f8107616c4c13874",
+  "theory_hash": "b20d73e918aa",
+  "modules": {
+    "AgentInterface.lean": {
+      "name": "AgentInterface.lean",
+      "hash": "b0b35c503c99",
+      "bytes": 18861
+    },
+    "AgentLoader.lean": {
+      "name": "AgentLoader.lean",
+      "hash": "728682cbbb49",
+      "bytes": 9823
+    },
+    "AgentRegistry.lean": {
+      "name": "AgentRegistry.lean",
+      "hash": "cb97b6d84bd6",
+      "bytes": 11249
+    },
+    "AgentState.lean": {
+      "name": "AgentState.lean",
+      "hash": "5ccf46dce1fe",
+      "bytes": 10207
+    },
+    "AgentTool.lean": {
+      "name": "AgentTool.lean",
+      "hash": "2b40af236c96",
+      "bytes": 14475
+    },
+    "ArtifactInMemory.lean": {
+      "name": "ArtifactInMemory.lean",
+      "hash": "a8116fe0746c",
+      "bytes": 16268
+    },
+    "ArtifactService.lean": {
+      "name": "ArtifactService.lean",
+      "hash": "a36f2ce5f9dc",
+      "bytes": 21937
+    },
+    "AuthCredential.lean": {
+      "name": "AuthCredential.lean",
+      "hash": "2fb16249f812",
+      "bytes": 17181
+    },
+    "AuthProviders.lean": {
+      "name": "AuthProviders.lean",
+      "hash": "900c096f29aa",
+      "bytes": 16273
+    },
+    "AuthTransport.lean": {
+      "name": "AuthTransport.lean",
+      "hash": "488934e9a614",
+      "bytes": 12296
+    },
+    "AuthnMiddleware.lean": {
+      "name": "AuthnMiddleware.lean",
+      "hash": "b50fcc158e1a",
+      "bytes": 11869
+    },
+    "AuthzMiddleware.lean": {
+      "name": "AuthzMiddleware.lean",
+      "hash": "2e62bccbe32b",
+      "bytes": 7437
+    },
+    "BaseNode.lean": {
+      "name": "BaseNode.lean",
+      "hash": "4165a9a90c04",
+      "bytes": 15990
+    },
+    "CompactionConfig.lean": {
+      "name": "CompactionConfig.lean",
+      "hash": "3dc27bdb25b8",
+      "bytes": 17207
+    },
+    "CompactionWindow.lean": {
+      "name": "CompactionWindow.lean",
+      "hash": "099bfcb5d10a",
+      "bytes": 10118
+    },
+    "DynamicNode.lean": {
+      "name": "DynamicNode.lean",
+      "hash": "6749e95551e5",
+      "bytes": 9064
+    },
+    "EdgeBuilder.lean": {
+      "name": "EdgeBuilder.lean",
+      "hash": "62f4261900dc",
+      "bytes": 15376
+    },
+    "EventModel.lean": {
+      "name": "EventModel.lean",
+      "hash": "11e7d9029d40",
+      "bytes": 12755
+    },
+    "ExitLoopTool.lean": {
+      "name": "ExitLoopTool.lean",
+      "hash": "d38cc15b8421",
+      "bytes": 9658
+    },
+    "FunctionNode.lean": {
+      "name": "FunctionNode.lean",
+      "hash": "7ac50c6d8a20",
+      "bytes": 11762
+    },
+    "FunctionTool.lean": {
+      "name": "FunctionTool.lean",
+      "hash": "bf38efc70683",
+      "bytes": 16794
+    },
+    "GeminiModel.lean": {
+      "name": "GeminiModel.lean",
+      "hash": "2049555522b0",
+      "bytes": 11668
+    },
+    "GoogleSearchTool.lean": {
+      "name": "GoogleSearchTool.lean",
+      "hash": "3691bbf64162",
+      "bytes": 9389
+    },
+    "InternalUtils.lean": {
+      "name": "InternalUtils.lean",
+      "hash": "7950d5544ede",
+      "bytes": 16502
+    },
+    "JoinNode.lean": {
+      "name": "JoinNode.lean",
+      "hash": "156a92a85f67",
+      "bytes": 11028
+    },
+    "LLMInterface.lean": {
+      "name": "LLMInterface.lean",
+      "hash": "62dcfcb144d5",
+      "bytes": 15137
+    },
+    "LLMInternalMode.lean": {
+      "name": "LLMInternalMode.lean",
+      "hash": "f7d14c7ed4b9",
+      "bytes": 9478
+    },
+    "LoadMemoryTool.lean": {
+      "name": "LoadMemoryTool.lean",
+      "hash": "86ef37a1d4f0",
+      "bytes": 13419
+    },
+    "LoopAgent.lean": {
+      "name": "LoopAgent.lean",
+      "hash": "411bb6a13e75",
+      "bytes": 9323
+    },
+    "MCPToolset.lean": {
+      "name": "MCPToolset.lean",
+      "hash": "ebca9855ad8e",
+      "bytes": 14630
+    },
+    "MemoryInMemory.lean": {
+      "name": "MemoryInMemory.lean",
+      "hash": "bfbea2bc593b",
+      "bytes": 14769
+    },
+    "MemoryService.lean": {
+      "name": "MemoryService.lean",
+      "hash": "5e12994bf7ea",
+      "bytes": 13609
+    },
+    "ModelRegistry.lean": {
+      "name": "ModelRegistry.lean",
+      "hash": "6b901ac2e00a",
+      "bytes": 13945
+    },
+    "OpenAIModel.lean": {
+      "name": "OpenAIModel.lean",
+      "hash": "01bc1befbe2e",
+      "bytes": 13812
+    },
+    "PackTool.lean": {
+      "name": "PackTool.lean",
+      "hash": "895f39530fc9",
+      "bytes": 9559
+    },
+    "ParallelAgent.lean": {
+      "name": "ParallelAgent.lean",
+      "hash": "8a9080c89f62",
+      "bytes": 8838
+    },
+    "ParallelWorker.lean": {
+      "name": "ParallelWorker.lean",
+      "hash": "e88fcbc63599",
+      "bytes": 12139
+    },
+    "PlatformProviders.lean": {
+      "name": "PlatformProviders.lean",
+      "hash": "5fdb3a2080c6",
+      "bytes": 14688
+    },
+    "PluginSystem.lean": {
+      "name": "PluginSystem.lean",
+      "hash": "37874c8fbae1",
+      "bytes": 18035
+    },
+    "PreloadMemoryTool.lean": {
+      "name": "PreloadMemoryTool.lean",
+      "hash": "8fdfbbf37962",
+      "bytes": 13883
+    },
+    "RunConfig.lean": {
+      "name": "RunConfig.lean",
+      "hash": "fe044daf713b",
+      "bytes": 5666
+    },
+    "RunnerImpl.lean": {
+      "name": "RunnerImpl.lean",
+      "hash": "9b3fa897679e",
+      "bytes": 20410
+    },
+    "RunnerInterface.lean": {
+      "name": "RunnerInterface.lean",
+      "hash": "a66a1dea7504",
+      "bytes": 11674
+    },
+    "SequentialAgent.lean": {
+      "name": "SequentialAgent.lean",
+      "hash": "58ba06fa1cbf",
+      "bytes": 8909
+    },
+    "SessionInMemory.lean": {
+      "name": "SessionInMemory.lean",
+      "hash": "83068d6adfaf",
+      "bytes": 16607
+    },
+    "SessionService.lean": {
+      "name": "SessionService.lean",
+      "hash": "aaa4f4a2cf9f",
+      "bytes": 19652
+    },
+    "SessionTypes.lean": {
+      "name": "SessionTypes.lean",
+      "hash": "c4a565af8efa",
+      "bytes": 29636
+    },
+    "SkillToolset.lean": {
+      "name": "SkillToolset.lean",
+      "hash": "7bc314abe82c",
+      "bytes": 13418
+    },
+    "ToolConfirmation.lean": {
+      "name": "ToolConfirmation.lean",
+      "hash": "62375c45ba54",
+      "bytes": 13709
+    },
+    "ToolInterface.lean": {
+      "name": "ToolInterface.lean",
+      "hash": "164f91deea21",
+      "bytes": 21765
+    },
+    "VersionConstants.lean": {
+      "name": "VersionConstants.lean",
+      "hash": "33f77e5af004",
+      "bytes": 7333
+    },
+    "WorkflowConfig.lean": {
+      "name": "WorkflowConfig.lean",
+      "hash": "b095afddac35",
+      "bytes": 17012
+    },
+    "WorkflowDefinition.lean": {
+      "name": "WorkflowDefinition.lean",
+      "hash": "3be54264654d",
+      "bytes": 12580
+    },
+    "WorkflowErrors.lean": {
+      "name": "WorkflowErrors.lean",
+      "hash": "1cb7b7cbf4f0",
+      "bytes": 13403
+    },
+    "WorkflowGraph.lean": {
+      "name": "WorkflowGraph.lean",
+      "hash": "09dfb8c765ae",
+      "bytes": 16066
+    },
+    "WorkflowNodeSpan.lean": {
+      "name": "WorkflowNodeSpan.lean",
+      "hash": "3dddc0f2f104",
+      "bytes": 12317
+    },
+    "WorkflowNodeState.lean": {
+      "name": "WorkflowNodeState.lean",
+      "hash": "f4f9bfbc29a8",
+      "bytes": 13579
+    },
+    "WorkflowPersistence.lean": {
+      "name": "WorkflowPersistence.lean",
+      "hash": "faa12d364b14",
+      "bytes": 11035
+    },
+    "WorkflowRetry.lean": {
+      "name": "WorkflowRetry.lean",
+      "hash": "adb13e351d31",
+      "bytes": 9440
+    },
+    "WorkflowValidation.lean": {
+      "name": "WorkflowValidation.lean",
+      "hash": "12c9f623fdcf",
+      "bytes": 15142
+    }
+  },
+  "nodes": [
+    {
+      "id": "ubffbe83028",
+      "modules": [
+        "AgentInterface.lean",
+        "EventModel.lean",
+        "RunnerInterface.lean",
+        "MemoryService.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u03284bdfd2",
+      "modules": [
+        "SessionService.lean",
+        "ToolInterface.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u9dbef383e9",
+      "modules": [
+        "SessionTypes.lean",
+        "LLMInterface.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u5c57380b11",
+      "modules": [
+        "ArtifactService.lean",
+        "AuthCredential.lean",
+        "PluginSystem.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u4316bf8670",
+      "modules": [
+        "RunnerImpl.lean",
+        "PlatformProviders.lean",
+        "ArtifactInMemory.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u89fb96b054",
+      "modules": [
+        "SessionInMemory.lean",
+        "MemoryInMemory.lean",
+        "ModelRegistry.lean",
+        "AuthProviders.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u01ad90e478",
+      "modules": [
+        "AuthTransport.lean",
+        "WorkflowGraph.lean",
+        "FunctionTool.lean",
+        "WorkflowNodeState.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u5945c3fbd9",
+      "modules": [
+        "WorkflowConfig.lean",
+        "MCPToolset.lean",
+        "WorkflowErrors.lean",
+        "WorkflowValidation.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ub177fbfb75",
+      "modules": [
+        "AgentTool.lean",
+        "EdgeBuilder.lean",
+        "LoadMemoryTool.lean",
+        "CompactionConfig.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ua1c6c7f40c",
+      "modules": [
+        "WorkflowRetry.lean",
+        "ExitLoopTool.lean",
+        "ToolConfirmation.lean",
+        "VersionConstants.lean",
+        "PreloadMemoryTool.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "uf4444b5fb3",
+      "modules": [
+        "SkillToolset.lean",
+        "InternalUtils.lean",
+        "PackTool.lean",
+        "WorkflowNodeSpan.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u659984ccf0",
+      "modules": [
+        "BaseNode.lean",
+        "JoinNode.lean",
+        "GeminiModel.lean",
+        "AgentState.lean",
+        "FunctionNode.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "udd9b08a04a",
+      "modules": [
+        "WorkflowPersistence.lean",
+        "WorkflowDefinition.lean",
+        "AuthnMiddleware.lean",
+        "LLMInternalMode.lean",
+        "AuthzMiddleware.lean",
+        "GoogleSearchTool.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u8d12821227",
+      "modules": [
+        "ParallelWorker.lean",
+        "DynamicNode.lean",
+        "CompactionWindow.lean",
+        "OpenAIModel.lean",
+        "RunConfig.lean",
+        "LoopAgent.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u1656f87e22",
+      "modules": [
+        "SequentialAgent.lean",
+        "ParallelAgent.lean",
+        "AgentLoader.lean",
+        "AgentRegistry.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
