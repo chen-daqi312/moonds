@@ -3,7 +3,7 @@
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
     "pid": 39466,
     "started": "2026-12-15T15:17:13.270325651Z",
-    "renewed": "2026-12-15T22:53:40.202861036Z"
+    "renewed": "2026-12-15T22:53:55.512103121Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -14,5 +14,35 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
-  "infra_fails": 0
+  "infra_fails": 0,
+  "port_units": [
+    {
+      "id": "pcf1f959e16",
+      "modules": null,
+      "reason": "port: reference files of include/eprosimartps no theory unit covers",
+      "sources": [
+        "include/eprosimartps/CDRMessageCreator.h",
+        "include/eprosimartps/rtps_all.h",
+        "include/eprosimartps/rtps_error_codes.h",
+        "include/eprosimartps/rtps_messages.h"
+      ]
+    },
+    {
+      "id": "p6b3c846e5c",
+      "modules": null,
+      "reason": "port: reference files of src/cpp no theory unit covers",
+      "sources": [
+        "src/cpp/CDRMessageCreator.cpp"
+      ]
+    },
+    {
+      "id": "pac2b9869ef",
+      "modules": null,
+      "reason": "port: reference files of src/cpp/submessages no theory unit covers",
+      "sources": [
+        "src/cpp/submessages/DataSubMessage.hpp"
+      ]
+    }
+  ],
+  "gates": "build+test+gpu+isa+port+integration"
 }
