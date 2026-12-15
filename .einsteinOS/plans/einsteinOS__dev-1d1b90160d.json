@@ -1,0 +1,18 @@
+{
+  "holder": {
+    "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
+    "pid": 14052,
+    "started": "2026-12-15T10:09:29.836878634Z",
+    "renewed": "2026-12-15T10:14:50.786908795Z"
+  },
+  "version": 1,
+  "ref": "gong-sisi2131/einsteinOS",
+  "ref_sha": "22843a66cc2c0872e93f4fa756c1f5b63037f06f",
+  "theory_hash": "e3b0c44298fc",
+  "modules": {},
+  "nodes": null,
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
