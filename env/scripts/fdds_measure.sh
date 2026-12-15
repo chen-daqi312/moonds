@@ -26,7 +26,7 @@ clone() { # dir branch url
   echo "[FAIL] clone $3"; return 1
 }
 
-# the reference's own build arguments for itself (package fastrtps), as einsteinOS's ref_recipe.go
+# the reference's own build arguments for itself (package fastrtps), as Ref's ref_recipe.go
 # reads them: the .meta files its CI's test step and the build step before it name, and that build
 # step's own cmake_args with the workflow's ${{ }} expressions read from its inputs' defaults and env
 # (12/09: -DSECURITY=ON is there, not in the .meta files)

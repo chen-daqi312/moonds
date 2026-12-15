@@ -26,7 +26,7 @@ export LD_LIBRARY_PATH="/root/fastdds-trial/install/lib:$LD_LIBRARY_PATH"
 ```
 
 ## Building the reference with its tests — its CI's recipe
-Read from the reference's own files, as einsteinOS's `ref_recipe.go` reads them: the `.meta` files that
+Read from the reference's own files, as Ref's `ref_recipe.go` reads them: the `.meta` files that
 `.github/workflows/reusable-ubuntu-ci.yml`'s test step and the build step before it name, and that build
 step's own `cmake_args` (`${{ env.security-cmake-flag }}`, `-DSECURITY=ON` by the input's default).
 The 18 arguments, measured 12-09:
