@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fast-DDS 2.14.x + Fast-CDR 2.2.x + foonathan_memory + Asio 1.21 -> /root/fastdds-trial/install
+# Ref 2.14.x + Fast-CDR 2.2.x + foonathan_memory + Asio 1.21 -> /root/fastdds-trial/install
 # Reproduces the steps that worked in einsteinos_fastdds.md; safe to run again (skips what is done).
 set -u
 R=/root/fastdds-trial; P=$R/install; J=$(nproc)
@@ -21,7 +21,7 @@ if done_check; then
   write_profile; echo '[OK] fastdds already installed'; echo FASTDDS_DONE; exit 0
 fi
 
-# Ubuntu 20.04's libasio-dev is 1.12.2 and Fast-DDS 2.14 needs >= 1.13, so Asio comes from git below.
+# Ubuntu 20.04's libasio-dev is 1.12.2 and Ref 2.14 needs >= 1.13, so Asio comes from git below.
 PKGS="cmake g++ libtinyxml2-dev libssl-dev python3 git"
 apt-get install -y $PKGS >/dev/null 2>&1 || { apt-get update >/dev/null && apt-get install -y $PKGS >/dev/null; } \
   || { echo '[FAIL] apt-get install'; exit 1; }
@@ -55,12 +55,12 @@ build() { # dir extra-cmake-args...
 mkdir -p $R
 clone foonathan_memory_vendor ""          https://github.com/eProsima/foonathan_memory_vendor.git || exit 1
 clone Fast-CDR                2.2.x       https://github.com/eProsima/Fast-CDR.git                || exit 1
-clone Fast-DDS                2.14.x      https://github.com/eProsima/Fast-DDS.git                || exit 1
+clone Ref                2.14.x      https://reference.git                || exit 1
 clone asio                    asio-1-21-0 https://github.com/chriskohlhoff/asio.git               || exit 1
 
 build foonathan_memory_vendor -DBUILD_SHARED_LIBS=ON || exit 1
 build Fast-CDR                -DBUILD_SHARED_LIBS=ON || exit 1
-build Fast-DDS -DCOMPILE_EXAMPLES=ON -DAsio_INCLUDE_DIR=$R/asio/asio/include || exit 1
+build Ref -DCOMPILE_EXAMPLES=ON -DAsio_INCLUDE_DIR=$R/asio/asio/include || exit 1
 
 done_check || { echo '[FAIL] binaries missing after install'; exit 1; }
 write_profile
