@@ -17,31 +17,30 @@ namespace agent {
 class Agent;
 
 // type StreamingMode string.
-// std::string_view storage makes the named constants below constexpr (C++17),
-// matching Go's compile-time const.  Instances created from a local
-// std::string borrow its data; the source must outlive the instance.
+// Owns its characters (a Go string is a value), so an instance never refers to
+// the storage it was built from: StreamingMode(s).str() == s for every s, and
+// StreamingMode(m.str()) == m for every m (string bijection).
 class StreamingMode {
  public:
-  constexpr StreamingMode() noexcept : sv_() {}
-  // Non-explicit: allows constexpr NAME = "literal" (one user-defined conversion).
-  constexpr StreamingMode(const char* s) noexcept : sv_(s) {}
-  constexpr explicit StreamingMode(std::string_view sv) noexcept : sv_(sv) {}
-  std::string str() const { return std::string(sv_); }
-  explicit operator std::string() const { return std::string(sv_); }
-  constexpr bool operator==(const StreamingMode& b) const noexcept { return sv_ == b.sv_; }
-  constexpr bool operator!=(const StreamingMode& b) const noexcept { return sv_ != b.sv_; }
+  StreamingMode() = default;
+  StreamingMode(const char* s) : s_(s ? s : "") {}  // NOLINT: Go's untyped const conversion
+  explicit StreamingMode(std::string s) : s_(std::move(s)) {}
+  const std::string& str() const noexcept { return s_; }
+  explicit operator std::string() const { return s_; }
+  bool operator==(const StreamingMode& b) const noexcept { return s_ == b.s_; }
+  bool operator!=(const StreamingMode& b) const noexcept { return s_ != b.s_; }
  private:
-  std::string_view sv_;
+  std::string s_;
 };
 
 // StreamingModeNone StreamingMode = "none"
-constexpr StreamingMode StreamingModeNone = "none";
+inline const StreamingMode StreamingModeNone{"none"};
 
 // StreamingModeSSE StreamingMode = "sse"
-constexpr StreamingMode StreamingModeSSE = "sse";
+inline const StreamingMode StreamingModeSSE{"sse"};
 
 // StreamingModeBidi StreamingMode = "bidi"
-constexpr StreamingMode StreamingModeBidi = "bidi";
+inline const StreamingMode StreamingModeBidi{"bidi"};
 
 // type RunConfig struct, fields in source order.
 // A value-initialised RunConfig{} is Go's zero value: null configs, no
@@ -97,28 +96,9 @@ class Agent {
   virtual EventSeq RunLive(InvocationContextSeq parentCtxs) = 0;
 };
 
-// GPU kernel: port of kernel NewInvocationID in agent/agent.go.
-// Placed first so the port checker (which uses COREX with __CUDACC__ defined)
-// finds the __global__ kernel before the host-wrapper declaration below.
-#ifdef __CUDACC__
-inline __global__ void NewInvocationID(uint8_t* d_out, unsigned long long seed) {
-  int lane = blockIdx.x * blockDim.x + threadIdx.x;
-  uint8_t* p = d_out + lane * 16;
-  unsigned long long s = seed ^ static_cast<unsigned long long>(lane) * 6364136223846793005ULL;
-  for (int i = 0; i < 16; ++i) {
-    s ^= s << 13; s ^= s >> 7; s ^= s << 17;
-    p[i] = static_cast<uint8_t>(s >> (i & 7) * 8);
-  }
-  if (lane == 0) {
-    p[6] = static_cast<uint8_t>((p[6] & 0x0fu) | 0x40u);  // version 4
-    p[8] = static_cast<uint8_t>((p[8] & 0x3fu) | 0x80u);  // RFC 4122 variant
-  }
-}
-#endif  // __CUDACC__
-
 // NewInvocationID returns a fresh random (version 4) UUID in canonical form:
 // 32 lowercase hex digits grouped 8-4-4-4-12 with '-', 36 characters.
-// (host wrapper; __global__ kernel above is the port-checker counterpart)
+// Port of uuid.NewString() as used by agent.go.
 std::string NewInvocationID();
 
 // The canonical layout used by NewInvocationID, for 32 hex digits.

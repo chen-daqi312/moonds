@@ -35,5 +35,21 @@ Seq2<K, V> FromPairs(std::vector<std::pair<K, V>> items) {
   };
 }
 
+// deliver: runs seq with yield as the body of a range loop and returns the
+// pairs the body received, in order. Always a prefix of the stream; the whole
+// stream if yield never returns false; ends with the pair on which it did.
+// Pointer elements keep whatever lifetime seq gives them: keep seq alive while
+// reading them.
+template <class K, class V, class F>
+std::vector<std::pair<K, V>> Deliver(const Seq2<K, V>& seq, F yield) {
+  std::vector<std::pair<K, V>> got;
+  if (!seq) return got;
+  seq([&](K k, V v) {
+    got.emplace_back(k, v);
+    return static_cast<bool>(yield(k, v));
+  });
+  return got;
+}
+
 }  // namespace iter
 }  // namespace moonds
