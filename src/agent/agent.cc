@@ -20,6 +20,16 @@ std::string CanonicalUUID(const std::string& hex32) {
   return out;
 }
 
+namespace {
+std::string DropTake(const std::string& s,std::size_t n,std::size_t k){
+  return n>=s.size()?std::string():s.substr(n,k);
+}
+}  // namespace
+
+std::string DecodeUUID(const std::string& s){
+  return DropTake(s,0,8)+DropTake(s,9,4)+DropTake(s,14,4)+DropTake(s,19,4)+DropTake(s,24,std::string::npos);
+}
+
 std::string NewInvocationID() {
   static std::mutex mu;
   static std::mt19937_64 gen{[] {

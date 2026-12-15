@@ -3,12 +3,16 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "moonds/agent/agent.h"
 #include "moonds/genai/types.h"
 
 namespace moonds {
 
+// (userID,sessionID) pair; equal keys have equal components (sessionKey_injective).
+using SessionKey=std::pair<std::string,std::string>;
+inline SessionKey MakeSessionKey(const std::string& u,const std::string& s){return{u,s};}
 // type Runner interface: exactly AppName and Run (RunLive is a TODO in the
 // reference and is not part of the interface).
 class Runner {

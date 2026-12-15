@@ -81,12 +81,12 @@ class EchoRunner : public Runner {
   std::string AppName() const override { return "moonds-app"; }
   EventSeq Run(const std::string& u, const std::string& s, std::shared_ptr<genai::Content> m,
                std::shared_ptr<RunConfig> c) override {
-    calls.push_back({u, s});
+    calls.push_back(MakeSessionKey(u, s));
     last_msg = m;
     last_cfg = c;
     return Stream();
   }
-  std::vector<std::pair<std::string, std::string>> calls;
+  std::vector<SessionKey> calls;
   std::shared_ptr<genai::Content> last_msg;
   std::shared_ptr<RunConfig> last_cfg;
 };
@@ -177,11 +177,19 @@ int main() {
     }
     CHECK(digits.size() == 32);
     CHECK(CanonicalUUID(digits) == id);  // decode(canonical(h)) = h
+    CHECK(DecodeUUID(id) == digits);
     CHECK(id[14] == '4');                // version 4, as uuid.NewString
     ids.insert(id);
   }
   CHECK(ids.size() == 1000);
   CHECK(CanonicalUUID(std::string(32, 'a')) != CanonicalUUID(std::string(31, 'a') + "b"));
+  {
+    const std::string h = "0123456789abcdef0123456789abcdef";
+    CHECK(CanonicalUUID(h) == "01234567-89ab-cdef-0123-456789abcdef");
+    CHECK(DecodeUUID(CanonicalUUID(h)) == h);
+    CHECK(DecodeUUID("") == "");
+    CHECK(DecodeUUID("0123") == "0123");
+  }
 
   // Runner: AppName, Run with nil message/config, key addressing, early stop.
   EchoRunner r;
@@ -193,6 +201,10 @@ int main() {
   r.Run("u1", "s2", std::make_shared<genai::Content>(), std::make_shared<RunConfig>());
   CHECK(r.calls.size() == 2 && r.calls[0] != r.calls[1]);
   CHECK(r.last_msg && r.last_cfg && r.last_cfg->MaxLLMCalls == 0);
+  CHECK(r.calls[0]==MakeSessionKey("u1","s1"));
+  CHECK(r.calls[0].first=="u1"&&r.calls[0].second=="s1");
+  CHECK(MakeSessionKey("a","bc")!=MakeSessionKey("ab","c"));
+  CHECK(MakeSessionKey("","x")!=MakeSessionKey("x",""));
 
   if (failures) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);

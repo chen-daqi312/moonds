@@ -102,5 +102,8 @@ std::string NewInvocationID();
 // The canonical layout used by NewInvocationID, for 32 hex digits.
 std::string CanonicalUUID(const std::string& hex32);
 
+// Inverse of CanonicalUUID (theory: decodeUUID).
+std::string DecodeUUID(const std::string& s);
+
 }  // namespace agent
 }  // namespace moonds
