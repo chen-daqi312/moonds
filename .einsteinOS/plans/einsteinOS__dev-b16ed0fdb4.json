@@ -1,0 +1,38 @@
+{
+  "holder": {
+    "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
+    "pid": 39466,
+    "started": "2026-12-15T15:17:13.270325651Z",
+    "renewed": "2026-12-15T16:37:53.703744877Z"
+  },
+  "version": 1,
+  "ref": "gong-sisi2131/einsteinOS",
+  "ref_sha": "eee4c74bbef921639323fab1f8107616c4c13874",
+  "theory_hash": "faec438c5fee",
+  "modules": {
+    "AgentInvocationContext.lean": {
+      "name": "AgentInvocationContext.lean",
+      "hash": "e639c1fd3d70",
+      "bytes": 20649
+    },
+    "RunnerEntryPoint.lean": {
+      "name": "RunnerEntryPoint.lean",
+      "hash": "57411b152dd7",
+      "bytes": 6696
+    }
+  },
+  "nodes": [
+    {
+      "id": "u8109caaa85",
+      "modules": [
+        "AgentInvocationContext.lean",
+        "RunnerEntryPoint.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
