@@ -3,7 +3,7 @@
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
     "pid": 39466,
     "started": "2026-12-15T15:17:13.270325651Z",
-    "renewed": "2026-12-15T20:13:11.43756602Z"
+    "renewed": "2026-12-15T20:14:29.711070005Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -28,14 +28,32 @@
         "AgentInvocationContext.lean",
         "RunnerEntryPoint.lean"
       ],
+      "children": [
+        "u75d06a2fd9",
+        "u74d06f9d32"
+      ],
       "reason": "initial plan",
       "conv": "d1f27249-5fbe-43f3-a05d-34da7af7aae5"
+    },
+    {
+      "id": "u75d06a2fd9",
+      "parent": "u8109caaa85",
+      "modules": [
+        "AgentInvocationContext.lean"
+      ],
+      "reason": "3 fix attempts used"
+    },
+    {
+      "id": "u74d06f9d32",
+      "parent": "u8109caaa85",
+      "modules": [
+        "RunnerEntryPoint.lean"
+      ],
+      "reason": "3 fix attempts used"
     }
   ],
   "state": {},
-  "fix_attempts": {
-    "u8109caaa85": 3
-  },
+  "fix_attempts": {},
   "fail_history": {
     "u8109caaa85": [
       "compile_fail",
@@ -43,13 +61,7 @@
       "review_fail"
     ]
   },
-  "last_failure": {
-    "u8109caaa85": {
-      "kind": "review_fail",
-      "text": "final commit passed the port gate with a checker-targeted decoy `__global__ NewInvocationID` (not uuid.NewString semantics) and a string_view `StreamingMode` that violates the theory's string bijection and dangles (ASan heap-use-after-free, reproduced on the real machine)",
-      "base_ref": "einsteinOS/dev-b16ed0fdb4"
-    }
-  },
+  "last_failure": {},
   "infra_fails": 0,
   "verify_seen": {
     "u8109caaa85": true
