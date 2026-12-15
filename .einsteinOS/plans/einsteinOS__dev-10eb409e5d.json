@@ -3,7 +3,7 @@
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
     "pid": 39466,
     "started": "2026-12-15T15:17:13.270325651Z",
-    "renewed": "2026-12-15T22:53:55.512103121Z"
+    "renewed": "2026-12-15T23:03:06.241644377Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -12,8 +12,21 @@
   "modules": {},
   "nodes": null,
   "state": {},
-  "fix_attempts": {},
-  "last_failure": {},
+  "fix_attempts": {
+    "pac2b9869ef": 1
+  },
+  "fail_history": {
+    "pac2b9869ef": [
+      "nothing_written"
+    ]
+  },
+  "last_failure": {
+    "pac2b9869ef": {
+      "kind": "nothing_written",
+      "text": "the conversation wrote no file. what it said last:\n[API Error] API 400: {\"error\":{\"details\":{\"error_visibility\":\"user_facing\"},\"message\":\"Invalid authorization\",\"type\":\"permission_error\"},\"type\":\"error\"}",
+      "base_ref": "einsteinOS/dev-10eb409e5d"
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
