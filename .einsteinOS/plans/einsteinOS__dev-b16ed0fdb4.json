@@ -3,7 +3,7 @@
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
     "pid": 39466,
     "started": "2026-12-15T15:17:13.270325651Z",
-    "renewed": "2026-12-15T16:43:53.646776937Z"
+    "renewed": "2026-12-15T17:42:29.503137096Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -29,24 +29,25 @@
         "RunnerEntryPoint.lean"
       ],
       "reason": "initial plan",
-      "conv": "614b00fd-71ab-4ff9-b516-915897c66d38"
+      "conv": "7119ae97-fac4-45d5-af4e-6bc35ac18538"
     }
   ],
   "state": {},
   "fix_attempts": {
-    "u8109caaa85": 1
+    "u8109caaa85": 2
   },
   "fail_history": {
     "u8109caaa85": [
-      "compile_fail"
+      "compile_fail",
+      "port_incomplete"
     ]
   },
   "last_failure": {
     "u8109caaa85": {
-      "kind": "compile_fail",
-      "text": "build.sh exit=1: CMake Error: The current CMakeCache.txt directory /tmp/einsteinos_verify_u8109caaa85/build/CMakeCache.txt is different than the directory /home/claude/moonds-u8109caaa85/build where CMakeCache.txt was created. This may result in binaries being created in the wrong place. If you are not sure, reedit the CMakeCache.txt\nCMake Error: The source \"/tmp/einsteinos_verify_u8109caaa85/CMakeLists.txt\" does not match the source \"/home/claude/moonds-u8109caaa85/CMakeLists.txt\" used to generate cache.  Re-run cmake with a different source directory.",
+      "kind": "port_incomplete",
+      "text": "port_incomplete: 4 of the 9 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  agent/agent.go StreamingModeNone → include/moonds/agent/agent.h:StreamingModeNone: not defined in that file\n  agent/agent.go StreamingModeSSE → include/moonds/agent/agent.h:StreamingModeSSE: not defined in that file\n  agent/agent.go StreamingModeBidi → include/moonds/agent/agent.h:StreamingModeBidi: not defined in that file\n  agent/agent.go kernel NewInvocationID → include/moonds/agent/agent.h:NewInvocationID: only declared there — a kernel's counterpart is a __global__ kernel with a body",
       "base_ref": "einsteinOS/dev-b16ed0fdb4-wip-u8109caaa85",
-      "base_sha": "1df755cf084cc1cabead444fb5a2289ddab60639"
+      "base_sha": "665de81bec06d1d34d615659a098725e7c151f63"
     }
   },
   "infra_fails": 0,
