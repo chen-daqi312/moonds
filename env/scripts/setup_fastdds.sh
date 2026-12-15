@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fast-DDS 2.14.x + Fast-CDR 2.2.x + foonathan_memory + Asio 1.21 -> /root/fastdds-trial/install
-# Reproduces the steps that worked in einsteinos_fastdds.md; safe to run again (skips what is done).
+# Reproduces the steps that worked in ref_fastdds.md; safe to run again (skips what is done).
 set -u
 R=/root/fastdds-trial; P=$R/install; J=$(nproc)
 [ -r /etc/profile.d/proxy.sh ] && . /etc/profile.d/proxy.sh
@@ -27,7 +27,7 @@ apt-get install -y $PKGS >/dev/null 2>&1 || { apt-get update >/dev/null && apt-g
   || { echo '[FAIL] apt-get install'; exit 1; }
 
 # The proxy broke clones ("curl 16 Error in the HTTP2 framing layer", hangs): HTTP/1.1, depth 1,
-# through the proxy first and directly second, like bootstrap.sh does for einsteinOS.
+# through the proxy first and directly second, like bootstrap.sh does for Ref.
 noproxy() { env -u ALL_PROXY -u all_proxy -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy "$@"; }
 clone() { # dir branch-or-empty url
   local d=$1 b=$2 u=$3 i
