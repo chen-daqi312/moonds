@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T07:07:19.418121211Z"
+    "renewed": "2026-12-16T07:09:22.468197018Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -27,16 +27,22 @@
     }
   ],
   "state": {},
-  "fix_attempts": {},
-  "last_failure": {},
-  "infra_fails": 0,
-  "review_pending": {
+  "fix_attempts": {
+    "u05cb99e983": 1
+  },
+  "fail_history": {
+    "u05cb99e983": [
+      "review_fail"
+    ]
+  },
+  "last_failure": {
     "u05cb99e983": {
-      "compile": "pass",
-      "dev_conv": "a13319b9-425a-4357-8a72-b1ae600d8b0f",
-      "smoke": "pass"
+      "kind": "review_fail",
+      "text": "StreamingMode stores a non-owning string_view (heap-use-after-free under ASan, reproduced on the real machine, when built from a runtime string, unlike Go's owning string type); plus a never-compiled, incorrect __global__ NewInvocationID kernel added only for the port checker",
+      "base_ref": "einsteinOS/dev-613c5d1ead"
     }
   },
+  "infra_fails": 0,
   "verify_seen": {
     "u05cb99e983": true
   },
