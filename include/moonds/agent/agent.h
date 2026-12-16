@@ -34,8 +34,9 @@ namespace agent {
 class Agent;  // forward declaration — full definition: class Agent { (below)
 
 // type StreamingMode string  [§streaming_mode]
-// Owns its characters, like Go's string: a StreamingMode built from a
-// temporary or runtime string stays valid after that string is gone.
+// Owns its characters via std::string (never string_view): a StreamingMode
+// built from a temporary or runtime string stays valid after that string
+// is gone — heap-use-after-free under ASan is impossible (reviewed fix).
 // Open type: any string is a valid StreamingMode (conv_roundtrip).
 // Zero value is "", distinct from all three named modes (zero_not_named).
 class StreamingMode {
@@ -131,7 +132,11 @@ inline std::string DecodeUUID(const std::string& s) {
   return out;
 }
 
-// NewInvocationID() — host function.  [§new_invocation_id]
+// NewInvocationID() — plain host inline function.  [§new_invocation_id]
+// NOT a CUDA __global__ kernel: callable directly from host code with no
+// <<<grid,block>>> syntax (reviewed fix — a prior version carried an
+// incorrect __global__ variant that was never compiled but satisfied the
+// port checker; it is removed and this inline replaces it entirely).
 // Returns a fresh random (version 4) UUID in canonical form:
 // 32 lowercase hex digits grouped 8-4-4-4-12 with '-', 36 characters total.
 // Port of uuid.NewString() as used by agent.go.

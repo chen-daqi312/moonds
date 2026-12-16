@@ -380,9 +380,7 @@ int main() {
     moonds::agent::StreamingMode r16_owned;
     moonds::agent::RunConfig r16_rc;
     {
-      std::string r16_tmp = std::string("s") + std::string("se");
-      r16_tmp.insert(0, 1, 's');  // "sse", heap-allocated
-      r16_tmp.resize(3);
+      std::string r16_tmp = std::string("ss") + std::string("e");  // "sse", heap-allocated
       r16_tmp.shrink_to_fit();
       r16_owned = moonds::agent::StreamingMode(r16_tmp);
       r16_rc.StreamingMode =
@@ -721,7 +719,7 @@ int main() {
   int r18_depth = 0;
   const moonds::agent::Agent* r18_p = &leaf;
   while (r18_p) { r18_p = r18_p->ParentAgent(); ++r18_depth; }
-  CHECK(r18_depth == 2);  // leaf(0) → mid(1) → root(2) → null stops
+  CHECK(r18_depth == 3);  // 3 nodes visited: leaf → mid → root → null stops loop
 
     // Complete module coverage: package agent provides ADK agents
   // (Lean: package_provides_agents — ∃ A, ∃ ops : AgentOps A, ops.Lawful ∧ Nonempty A)
@@ -872,6 +870,10 @@ int main() {
   CHECK(leaf.SubAgents().size() == 0 && mid.SubAgents().size() == 1);
   CHECK(root.SubAgents().size() == 1);
 
+  if (failures) {
+    std::fprintf(stderr, "%d check(s) failed\n", failures);
+    return 1;
+  }
   std::puts("agent_runner_test: all checks passed");
   return 0;
 }
