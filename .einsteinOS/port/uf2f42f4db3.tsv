@@ -12,11 +12,3 @@ src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::createSubmessageHeader	src/cpp/
 src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::initCDRMsg	src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::initCDRMsg
 src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::~CDRMessageCreator	src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::~CDRMessageCreator
 src/cpp/CDRMessageCreator.cpp	DEFAULT_ENDIAN	src/cpp/CDRMessageCreator.cpp	DEFAULT_ENDIAN
-include/eprosimartps/rtps_messages.h	CDRMessage_t	include/eprosimartps/rtps_messages.h	CDRMessage_t
-include/eprosimartps/rtps_messages.h	EntityId_t	include/eprosimartps/rtps_messages.h	EntityId_t
-include/eprosimartps/rtps_messages.h	Parameter_t	include/eprosimartps/rtps_messages.h	Parameter_t
-include/eprosimartps/rtps_messages.h	Header_t	include/eprosimartps/rtps_messages.h	Header_t
-include/eprosimartps/rtps_messages.h	SubmessageKind	include/eprosimartps/rtps_messages.h	SubmessageKind
-include/eprosimartps/rtps_messages.h	SubmessageHeader_t	include/eprosimartps/rtps_messages.h	SubmessageHeader_t
-include/eprosimartps/rtps_messages.h	SerializedPayload_t	include/eprosimartps/rtps_messages.h	SerializedPayload_t
-include/eprosimartps/rtps_messages.h	DataSubM_t	include/eprosimartps/rtps_messages.h	DataSubM_t
