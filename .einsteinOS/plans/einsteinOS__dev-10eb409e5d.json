@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T15:00:44.333038149Z"
+    "renewed": "2026-12-16T15:07:04.572680358Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -50,11 +50,26 @@
       "reason": "added after theory changed"
     }
   ],
-  "state": {},
+  "state": {
+    "CdrMessageBuffer.lean": {
+      "hash": "6a4dda08adf8",
+      "pass": true,
+      "unit_id": "uf2f42f4db3"
+    },
+    "RtpsHeaderEncoding.lean": {
+      "hash": "37dfbcb1a05b",
+      "pass": true,
+      "unit_id": "uf2f42f4db3"
+    },
+    "RtpsMessageStructures.lean": {
+      "hash": "0cbd39000ae7",
+      "pass": true,
+      "unit_id": "uf2f42f4db3"
+    }
+  },
   "fix_attempts": {
     "pac2b9869ef": 2,
-    "pcf1f959e16": 2,
-    "uf2f42f4db3": 1
+    "pcf1f959e16": 2
   },
   "fail_history": {
     "pac2b9869ef": [
@@ -79,11 +94,6 @@
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] API 400: {\"error\":{\"details\":{\"error_visibility\":\"user_facing\"},\"message\":\"Invalid authorization\",\"type\":\"permission_error\"},\"type\":\"error\"}",
       "base_ref": "einsteinOS/dev-10eb409e5d"
-    },
-    "uf2f42f4db3": {
-      "kind": "review_fail",
-      "text": "RtpsMessageStructures R10 unported — rtps_messages.h on the pushed branch has no DataSubM_t (header, reader/writer EntityId, inlineQos list, SerializedPayload) despite claiming R1-R10; port TSV omits rtps_messages.h so gates did not catch it",
-      "base_ref": "einsteinOS/dev-10eb409e5d"
     }
   },
   "in_progress": {
@@ -94,33 +104,7 @@
       "base_sha": "a5ee82c26a4f9ed5b8a7e22601c3094b848ba842"
     }
   },
-  "passed_pushed": {
-    "uf2f42f4db3": {
-      "pushed": "einsteinOS/dev-10eb409e5d",
-      "sha": "60ae5e80b215cdcf316a71679487e3961c9ff425",
-      "kernel": "executable abe8cf011bf6",
-      "at": "2026-12-16T14:59:08.015634521Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "49084fd8-8ca6-4ccb-9315-7ac5521e6f46",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/uf2f42f4db3.tsv",
-        ".einsteinOS/verify/uf2f42f4db3/check_port.sh",
-        "build/uf2f42f4db3/CMakeFiles/CMakeOutput.log"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "uf2f42f4db3": {
-      "compile": "pass",
-      "dev_conv": "49084fd8-8ca6-4ccb-9315-7ac5521e6f46",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "pcf1f959e16",
