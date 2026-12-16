@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T15:37:52.154900817Z"
+    "renewed": "2026-12-16T15:38:52.026708772Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -94,7 +94,7 @@
     "pac2b9869ef": {
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] API 400: {\"error\":{\"details\":{\"error_visibility\":\"user_facing\"},\"message\":\"Invalid authorization\",\"type\":\"permission_error\"},\"type\":\"error\"}",
-      "base_ref": "einsteinOS/dev-10eb409e5d"
+      "base_ref": ""
     },
     "pcf1f959e16": {
       "kind": "nothing_written",
@@ -159,6 +159,9 @@
       ]
     }
   ],
+  "port_pass": {
+    "pac2b9869ef": true
+  },
   "verify_seen": {
     "ue443a04c35": true,
     "uf2f42f4db3": true,
