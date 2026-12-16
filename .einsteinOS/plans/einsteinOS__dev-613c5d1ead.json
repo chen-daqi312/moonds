@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T08:51:52.287848544Z"
+    "renewed": "2026-12-16T08:54:14.200802077Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -22,14 +22,34 @@
       "modules": [
         "AgentInvocationModel.lean"
       ],
+      "children": [
+        "u1ff889fed0",
+        "u3a6d6d1cf6"
+      ],
       "reason": "initial plan",
       "conv": "f0cef305-1fbd-442e-b502-4747ffc13723"
+    },
+    {
+      "id": "u1ff889fed0",
+      "parent": "u05cb99e983",
+      "modules": [
+        "AgentInvocationModel.lean"
+      ],
+      "scope": "items: GenaiContent, GenaiSpeechConfig, GenaiAudioTranscriptionConfig, Event, GoError, GoContext, Seq, Seq2, Seq.drive, Seq2.drive, Seq.drive_all, Seq.drive_prefix, Seq.drive_break, Seq2.drive_all, Seq2.drive_prefix, StreamingMode, StreamingMode.none, StreamingMode.sse, StreamingMode.bidi, StreamingMode.zero, StreamingMode.none_val, StreamingMode.sse_val, StreamingMode.bidi_val, StreamingMode.named_distinct, StreamingMode.zero_not_named, StreamingMode.conv_roundtrip, RunConfig, RunConfig.zero, RunConfig.zero_speechConfig, RunConfig.zero_outputAudioTranscriptionConfig, RunConfig.zero_responseModalities, RunConfig.zero_streamingMode, RunConfig.zero_saveInputBlobsAsArtifacts, RunConfig.zero_supportCFC, RunConfig.zero_maxLLMCalls, RunConfig.maxLLMCalls_unconstrained, RunConfig.set_streamingMode, RunConfig.eta, InvocationContext, InvocationContext.zero, InvocationContext.zero_invocationID, InvocationContext.zero_branch, InvocationContext.zero_agent, InvocationContext.zero_endInvocation, InvocationContext.zero_userContent, InvocationContext.zero_runConfig, InvocationContext.end_idempotent, InvocationContext.eta, AgentOps, AgentOps.Lawful, AgentOps.parent_ne_self, AgentOps.root_orphan, AgentOps.root_idem, AgentOps.sub_parent, AgentOps.parent_lists_child, AgentOps.sub_same_root, AgentOps.findSubAgent, AgentOps.findSubAgent_sound, AgentInfo, AgentInfo.description_accessor, AgentOps.run_drained, AgentOps.runLive_prefix, demoOps, demoOps_lawful, hexDigit, hexByte, hexBytes, byteAt, setVersion4, setVariantRFC, uuidGroups, newInvocationID, uuidGroups_lengths, newInvocationID_layout, newInvocationID_length, setVersion4_high, setVariantRFC_high, newInvocationID_version, newInvocationID_variant, isLowerHex, hexDigit_lowerHex, hexByte_lowerHex, hexBytes_lowerHex, stamps_lt",
+      "reason": "3 fix attempts used"
+    },
+    {
+      "id": "u3a6d6d1cf6",
+      "parent": "u05cb99e983",
+      "modules": [
+        "AgentInvocationModel.lean"
+      ],
+      "scope": "items: newInvocationID_charset, RunConfig.set_speechConfig, RunConfig.set_outputAudioTranscriptionConfig, RunConfig.set_responseModalities, RunConfig.set_saveInputBlobsAsArtifacts, RunConfig.set_supportCFC, RunConfig.set_maxLLMCalls, InvocationContext.set_invocationID, InvocationContext.set_branch, InvocationContext.set_agent, InvocationContext.set_endInvocation, InvocationContext.set_userContent, InvocationContext.set_runConfig, package_provides_agents, AgentOps.eta, AgentOps.lawful_relabel, AgentOps.demo_description, AgentOps.findSubAgent_complete, AgentOps.is_root_iff, InvocationContext.binds_agent, RunConfig.presence_distinct, hexDigit_inj, hexByte_inj, newInvocationID_fresh, entryContext, package_agent_entry, import_context, import_iter, import_event, import_uuid, import_genai, import_block_size, Agent_interface_seven_methods, InvocationContext_six_fields, todo_ArtifactService_absent, todo_SessionService_absent, todo_Session_absent, todo_TranscriptionCache_absent, const_block_three_modes, RunConfig_seven_fields, NewInvocationID_pure, import_group_closed, Agent_interface_closed, Run_ctx_live_ne_cancelled, Run_parentCtx_pointer, Run_result_paired, InvocationContext_struct_closed, RunLive_ctx_shared, RunLive_input_finite, const_group_closed, RunConfig_struct_closed, NewInvocationID_returns, Seq2.drive_break, Run_event_nullable, Run_error_nil_success, AgentOps.subAgents_at, AgentOps_not_always_lawful, RunLive_result_paired, RunLive_parentCtxs_nullable, AgentOps.name_nonfailing, AgentOps.description_nonfailing, AgentOps.root_always_some, AgentOps.subAgents_finite, InvocationContext.id_primary_key, InvocationContext.eq_same_id, GoError_message_Error, GoError_distinct, InvocationContext.branch_discriminates, InvocationContext.agent_discriminates, InvocationContext.endInvocation_discriminates, InvocationContext.userContent_discriminates, InvocationContext.runConfig_discriminates, InvocationContext.eq_iff_all_fields, InvocationContext.agent_optional_pattern, InvocationContext.runConfig_optional_pattern, RunConfig.responseModalities_list_semantics, InvocationContext.endInvocation_binary, RunConfig.saveInputBlobsAsArtifacts_binary, RunConfig.supportCFC_binary, RunConfig.speechConfig_optional, RunConfig.outputAudioTranscriptionConfig_optional, InvocationContext.userContent_optional, RunLive_ctx_live_ne_cancelled, RunLive_event_nullable, RunLive_error_nil_success",
+      "reason": "3 fix attempts used"
     }
   ],
   "state": {},
-  "fix_attempts": {
-    "u05cb99e983": 3
-  },
+  "fix_attempts": {},
   "fail_history": {
     "u05cb99e983": [
       "review_fail",
@@ -37,13 +57,7 @@
       "review_fail"
     ]
   },
-  "last_failure": {
-    "u05cb99e983": {
-      "kind": "review_fail",
-      "text": "agent_runner_test ignores CHECK failures after line 211 (unconditional return 0 at line 876), and 3 checks fail on every run (lines 391, 392, 724: wrong expected values), so smoke=pass doesn't verify most of the test; the agent.h port on the branch itself is correct",
-      "base_ref": "einsteinOS/dev-613c5d1ead"
-    }
-  },
+  "last_failure": {},
   "infra_fails": 0,
   "verify_seen": {
     "u05cb99e983": true
