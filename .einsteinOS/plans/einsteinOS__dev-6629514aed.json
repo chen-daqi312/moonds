@@ -1,0 +1,18 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 18200,
+    "started": "2026-12-16T03:54:34.123039034Z",
+    "renewed": "2026-12-16T04:07:08.125380608Z"
+  },
+  "version": 1,
+  "ref": "chen-daqi312/moonds",
+  "ref_sha": "4301c287e7116a307ad447689d8be92d52526c0f",
+  "theory_hash": "e3b0c44298fc",
+  "modules": {},
+  "nodes": null,
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
