@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T14:30:40.025307943Z"
+    "renewed": "2026-12-16T14:34:04.083642608Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -40,7 +40,7 @@
         "RtpsHeaderEncoding.lean"
       ],
       "reason": "added after theory changed",
-      "conv": "b34ff944-7801-4948-8c92-658bb7bf3536"
+      "conv": "c176ab2b-7c6d-47f8-a5ec-8b748ad2c395"
     },
     {
       "id": "ue443a04c35",
@@ -90,8 +90,8 @@
     "uf2f42f4db3": {
       "kind": "port_count_in_script",
       "text": "port_count_in_script: .einsteinOS/verify/uf2f42f4db3/check_port.sh (line 8) read the port map — the kernel checks .einsteinOS/port/uf2f42f4db3.tsv against the 14 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
-      "base_ref": "einsteinOS/dev-10eb409e5d-wip-uf2f42f4db3-cont",
-      "base_sha": "c1517131d9a0690c9cd4cc5dd8c2d29929187baa"
+      "base_ref": "einsteinOS/dev-10eb409e5d-wip-uf2f42f4db3",
+      "base_sha": "91fba73ddaf3cc0b067d5d55cc1d162f4324b0da"
     },
     "uf85c58a5ba": {
       "kind": "port_incomplete",
