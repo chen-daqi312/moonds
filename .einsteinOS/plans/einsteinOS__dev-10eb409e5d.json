@@ -3,7 +3,7 @@
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
     "pid": 24435,
     "started": "2026-12-16T01:10:36.857332327Z",
-    "renewed": "2026-12-16T01:32:07.362349288Z"
+    "renewed": "2026-12-16T01:32:28.801995936Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -91,6 +91,16 @@
       "reason": "port: reference files of src/cpp/submessages no theory unit covers",
       "sources": [
         "src/cpp/submessages/DataSubMessage.hpp"
+      ]
+    },
+    {
+      "id": "pce4c729c91",
+      "modules": null,
+      "reason": "port: reference files of include/eprosimartps no theory unit covers",
+      "sources": [
+        "include/eprosimartps/rtps_all.h",
+        "include/eprosimartps/rtps_error_codes.h",
+        "include/eprosimartps/rtps_messages.h"
       ]
     }
   ],
