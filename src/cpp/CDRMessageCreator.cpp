@@ -58,7 +58,7 @@ bool CDRMessageCreator::initCDRMsg(CDRMessage_t* msg, uint32_t size)
 //     the message is left untouched on overflow (throw precedes memcpy).
 // S6: on success, copy the bytes at w_pos and advance w_pos by length.
 // S7: max_size and msg_endian are never altered.
-void CDRMessageCreator::addData(CDRMessage_t* msg, octet* data, uint32_t length)
+void CDRMessageCreator::addData(CDRMessage_t* msg, const octet* data, uint32_t length)
 {
     if (msg->w_pos + length > msg->max_size) {
         throw ERR_CDRMESSAGE_BUFFER_FULL;
@@ -72,7 +72,7 @@ void CDRMessageCreator::addData(CDRMessage_t* msg, octet* data, uint32_t length)
 // ---------------------------------------------------------------------------
 // S8: same capacity check as addData; writes data[length-1-i] at position
 //     w_pos+i (i = 0 … length-1), i.e. the bytes in reverse order.
-void CDRMessageCreator::addDataReversed(CDRMessage_t* msg, octet* data, uint32_t length)
+void CDRMessageCreator::addDataReversed(CDRMessage_t* msg, const octet* data, uint32_t length)
 {
     if (msg->w_pos + length > msg->max_size) {
         throw ERR_CDRMESSAGE_BUFFER_FULL;
@@ -150,9 +150,9 @@ void CDRMessageCreator::addParameter(CDRMessage_t* msg, const Parameter_t* p)
     addUshort(msg, p->parameterId);
     addUshort(msg, p->length);
     if (msg->msg_endian == DEFAULT_ENDIAN) {
-        addData(msg, p->value, p->length);
+        addData(msg, p->value.data(), p->length);
     } else {
-        addDataReversed(msg, p->value, p->length);
+        addDataReversed(msg, p->value.data(), p->length);
     }
 }
 

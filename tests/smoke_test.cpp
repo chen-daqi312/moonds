@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <vector>
+#include <utility>
 
 #define FAIL(msg) do { fprintf(stderr, "FAIL: %s\n", msg); exit(1); } while(0)
 #define EXPECT(cond, msg) do { if (!(cond)) FAIL(msg); } while(0)
@@ -137,8 +139,7 @@ int main()
     octet pval[2] = {0x11, 0x22};
     Parameter_t param;
     param.parameterId = 0x0001u;
-    param.length      = 2u;
-    param.value       = pval;
+    param.setValue(pval, 2u);
 
     CDRMessageCreator::initCDRMsg(&msg, 64u);
     msg.msg_endian = LITTLEEND;
@@ -206,6 +207,123 @@ int main()
     uint16_t written_size_le = (uint16_t)(msg.buffer[2] | ((uint16_t)msg.buffer[3] << 8u));
     EXPECT(written_size == 100u || written_size_le == 100u,
            "createSubmessageHeader: submsgsize 100 must be encoded");
+
+
+    // -----------------------------------------------------------------------
+    // R2/R3. Header_t defaults; overwriting only guidPrefix keeps the rest.
+    // -----------------------------------------------------------------------
+    {
+        Header_t h;
+        EXPECT(h.protocolVersion.major == PROTOCOLVERSION.major &&
+               h.protocolVersion.minor == PROTOCOLVERSION.minor,
+               "R2: default header uses PROTOCOLVERSION");
+        EXPECT(memcmp(h.vendorId.vendor, VENDORID_UNKNOWN.vendor, 2) == 0,
+               "R2: default header uses VENDORID_UNKNOWN");
+        EXPECT(memcmp(h.guidPrefix.value, GUIDPREFIX_UNKNOWN.value, 12) == 0,
+               "R2: default header uses GUIDPREFIX_UNKNOWN");
+        GuidPrefix_t g;
+        for (int i = 0; i < 12; ++i) g.value[i] = (uint8_t)(0x30 + i);
+        h.guidPrefix = g;
+        EXPECT(h.protocolVersion.major == PROTOCOLVERSION.major &&
+               h.protocolVersion.minor == PROTOCOLVERSION.minor &&
+               memcmp(h.vendorId.vendor, VENDORID_UNKNOWN.vendor, 2) == 0 &&
+               memcmp(h.guidPrefix.value, g.value, 12) == 0,
+               "R3: setting only guidPrefix keeps default version and vendor");
+        // R4: 2 + 2 + 12 field octets, 20 with the magic.
+        EXPECT(sizeof(h.protocolVersion) + sizeof(h.vendorId) + sizeof(h.guidPrefix) == 16u &&
+               4u + 16u == RTPSMESSAGE_HEADER_SIZE,
+               "R4: header fields are 16 octets, 20 with the RTPS magic");
+    }
+
+    // -----------------------------------------------------------------------
+    // R5-R8. SubmessageKind id table: 13 kinds, distinct ids, all < 0x17.
+    // -----------------------------------------------------------------------
+    {
+        const SubmessageKind kinds[] = {PAD, ACKNACK, HEARTBEAT, GAP, INFO_TS,
+            INFO_SRC, INFO_REPLY_IP4, INFO_DST, INFO_REPLY, NACK_FRAG,
+            HEARTBEAT_FRAG, DATA, DATA_FRAG};
+        const unsigned expected[] = {0x01, 0x06, 0x07, 0x08, 0x09, 0x0c, 0x0d,
+            0x0e, 0x0f, 0x12, 0x13, 0x15, 0x16};
+        const size_t n = sizeof(kinds) / sizeof(kinds[0]);
+        EXPECT(n == 13u, "R6: exactly thirteen submessage kinds");
+        for (size_t i = 0; i < n; ++i) {
+            EXPECT((unsigned)kinds[i] == expected[i], "R5: SubmessageKind id table");
+            EXPECT((unsigned)kinds[i] < 0x17u, "R8: every id is below 0x17");
+            EXPECT((octet)kinds[i] == (unsigned)kinds[i], "R8: every id fits in one octet");
+            for (size_t j = i + 1; j < n; ++j)
+                EXPECT(kinds[i] != kinds[j], "R7: distinct kinds have distinct ids");
+        }
+        // R9: eight flags and a 16-bit length.
+        SubmessageHeader_t sh;
+        EXPECT(sizeof(sh.flags) / sizeof(sh.flags[0]) == 8u &&
+               sizeof(sh.submessageLength) == 2u,
+               "R9: submessage header has eight flags and a 16-bit length");
+    }
+
+    // -----------------------------------------------------------------------
+    // R10. DataSubM_t: header, reader/writer EntityId, ordered inlineQos,
+    //      serialized payload (bytes + 16-bit length), all held by value.
+    // -----------------------------------------------------------------------
+    {
+        DataSubM_t d;
+        EXPECT(d.inlineQos.empty() && d.serializedPayload.length == 0u &&
+               d.serializedPayload.data.empty(),
+               "R10: default DataSubM_t has no inline QoS and an empty payload");
+
+        d.SubmessageHeader.submessageId = (octet)DATA;
+        d.SubmessageHeader.submessageLength = 40u;
+        d.readerId.entityKey[0] = 0x01; d.readerId.entityKind = 0x04;
+        d.writerId.entityKey[0] = 0x02; d.writerId.entityKind = 0x03;
+
+        Parameter_t p1, p2;
+        {
+            octet v1[4] = {0xA1, 0xA2, 0xA3, 0xA4};
+            octet v2[2] = {0xB1, 0xB2};
+            p1.parameterId = 0x0070u; p1.setValue(v1, 4u);
+            p2.parameterId = 0x0071u; p2.setValue(v2, 2u);
+        } // v1/v2 go out of scope: the parameters must not depend on them
+        d.inlineQos.push_back(p1);
+        d.inlineQos.push_back(p2);
+
+        std::vector<octet>* heapBytes = new std::vector<octet>{0xC1, 0xC2, 0xC3};
+        d.serializedPayload.setData(heapBytes->data(), 3u);
+        delete heapBytes;               // payload must own a copy
+
+        EXPECT(d.SubmessageHeader.submessageId == 0x15u &&
+               d.SubmessageHeader.submessageLength == 40u,
+               "R10: DataSubM_t keeps its submessage header");
+        EXPECT(d.readerId.entityKey[0] == 0x01 && d.readerId.entityKind == 0x04 &&
+               d.writerId.entityKey[0] == 0x02 && d.writerId.entityKind == 0x03,
+               "R10: reader and writer ids are distinct fields");
+        EXPECT(d.inlineQos.size() == 2u &&
+               d.inlineQos[0].parameterId == 0x0070u &&
+               d.inlineQos[1].parameterId == 0x0071u &&
+               d.inlineQos[0].length == 4u && d.inlineQos[0].value[3] == 0xA4,
+               "R10: inline QoS keeps parameters and their bytes in order");
+        EXPECT(d.serializedPayload.length == 3u &&
+               d.serializedPayload.data.size() == 3u &&
+               d.serializedPayload.data[0] == 0xC1 && d.serializedPayload.data[2] == 0xC3,
+               "R10: payload holds its own bytes and 16-bit length");
+
+        // Order is significant: [p1,p2] and [p2,p1] are different lists.
+        DataSubM_t swapped = d;
+        std::swap(swapped.inlineQos[0], swapped.inlineQos[1]);
+        EXPECT(swapped.inlineQos[0].parameterId == 0x0071u &&
+               d.inlineQos[0].parameterId == 0x0070u,
+               "R10: reordering inline QoS yields a different submessage; copies are independent");
+
+        // The inline QoS list serializes in list order through addParameter.
+        CDRMessage_t q;
+        CDRMessageCreator::initCDRMsg(&q, 64u);
+        q.msg_endian = BIGEND;
+        for (size_t i = 0; i < d.inlineQos.size(); ++i)
+            CDRMessageCreator::addParameter(&q, &d.inlineQos[i]);
+        EXPECT(q.w_pos == 4u + 4u + 4u + 2u,
+               "R10: two inline QoS parameters serialize to 14 octets");
+        EXPECT(q.buffer[0] == 0x00 && q.buffer[1] == 0x70 &&
+               q.buffer[8] == 0x00 && q.buffer[9] == 0x71,
+               "R10: inline QoS is written in list order");
+    }
 
     printf("OK: all CDRMessageCreator smoke tests passed\n");
     return 0;
