@@ -1,0 +1,56 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 19647,
+    "started": "2026-12-16T04:09:55.722759463Z",
+    "renewed": "2026-12-16T20:35:00.571553634Z"
+  },
+  "version": 1,
+  "ref": "gong-sisi2131/einsteinOS",
+  "ref_sha": "9340a979ca22a6fb1766b1e18196edb4966c6990",
+  "theory_hash": "417eef3b5cff",
+  "modules": {
+    "AgentInvocationContext.lean": {
+      "name": "AgentInvocationContext.lean",
+      "hash": "507650b461d1",
+      "bytes": 10563
+    },
+    "EventModel.lean": {
+      "name": "EventModel.lean",
+      "hash": "f8792580358f",
+      "bytes": 13135
+    },
+    "LlmModelContract.lean": {
+      "name": "LlmModelContract.lean",
+      "hash": "201001b9d9e7",
+      "bytes": 9388
+    },
+    "RunnerInvocation.lean": {
+      "name": "RunnerInvocation.lean",
+      "hash": "f9a7eb207cb9",
+      "bytes": 8563
+    },
+    "SessionService.lean": {
+      "name": "SessionService.lean",
+      "hash": "9e4ebb8f0b5c",
+      "bytes": 11728
+    }
+  },
+  "nodes": [
+    {
+      "id": "u01293a4fba",
+      "modules": [
+        "AgentInvocationContext.lean",
+        "EventModel.lean",
+        "SessionService.lean",
+        "LlmModelContract.lean",
+        "RunnerInvocation.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
