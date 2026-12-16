@@ -1,66 +1,17 @@
 {
   "holder": {
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
-    "pid": 39466,
-    "started": "2026-12-15T15:17:13.270325651Z",
-    "renewed": "2026-12-15T22:48:53.905987Z"
+    "pid": 24435,
+    "started": "2026-12-16T01:10:36.857332327Z",
+    "renewed": "2026-12-16T01:17:41.022929298Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
   "ref_sha": "eee4c74bbef921639323fab1f8107616c4c13874",
-  "theory_hash": "faec438c5fee",
-  "modules": {
-    "AgentInvocationContext.lean": {
-      "name": "AgentInvocationContext.lean",
-      "hash": "e639c1fd3d70",
-      "bytes": 20649
-    },
-    "RunnerEntryPoint.lean": {
-      "name": "RunnerEntryPoint.lean",
-      "hash": "57411b152dd7",
-      "bytes": 6696
-    }
-  },
-  "nodes": [
-    {
-      "id": "u8109caaa85",
-      "modules": [
-        "AgentInvocationContext.lean",
-        "RunnerEntryPoint.lean"
-      ],
-      "children": [
-        "u75d06a2fd9",
-        "u74d06f9d32"
-      ],
-      "reason": "initial plan",
-      "conv": "d1f27249-5fbe-43f3-a05d-34da7af7aae5"
-    },
-    {
-      "id": "u75d06a2fd9",
-      "parent": "u8109caaa85",
-      "modules": [
-        "AgentInvocationContext.lean"
-      ],
-      "reason": "3 fix attempts used",
-      "conv": "d37315b9-9311-4480-8c0b-007155e29a72"
-    },
-    {
-      "id": "u74d06f9d32",
-      "parent": "u8109caaa85",
-      "modules": [
-        "RunnerEntryPoint.lean"
-      ],
-      "reason": "3 fix attempts used",
-      "conv": "0d298af0-4a6f-46f6-92b4-9d918fcc2165"
-    }
-  ],
-  "state": {
-    "RunnerEntryPoint.lean": {
-      "hash": "57411b152dd7",
-      "pass": true,
-      "unit_id": "u74d06f9d32"
-    }
-  },
+  "theory_hash": "e3b0c44298fc",
+  "modules": {},
+  "nodes": null,
+  "state": {},
   "fix_attempts": {
     "u75d06a2fd9": 2
   },
