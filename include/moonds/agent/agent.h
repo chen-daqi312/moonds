@@ -83,7 +83,21 @@ struct InvocationContext {
   bool EndInvocation = false;
   std::shared_ptr<genai::Content> UserContent;
   std::shared_ptr<agent::RunConfig> RunConfig;
+
+  // Setting EndInvocation = true: only that flag changes, every other field
+  // keeps its value (finish_spec), and finishing twice equals finishing once
+  // (finish_idem).  [InvocationContext.finish]
+  InvocationContext& Finish() noexcept {
+    EndInvocation = true;
+    return *this;
+  }
 };
+
+// The value form of finish: a copy of c with EndInvocation set.
+inline InvocationContext Finished(InvocationContext c) noexcept {
+  c.Finish();
+  return c;
+}
 
 using EventSeq = iter::Seq2<const event::Event*, const Error*>;
 using InvocationContextSeq = iter::Seq<InvocationContext*>;
@@ -113,16 +127,28 @@ class Agent {
 // CanonicalUUID and DecodeUUID — helpers used by NewInvocationID.
 // Defined before NewInvocationID so the inline call site compiles.
 
+// uuid.NewString() layout, total on any input: take 8, '-', 4, '-', 4, '-',
+// 4, '-', then the rest. On 32 digits this is 36 characters (hyphenate_length)
+// and removing the hyphens gives the digits back (hyphenate_strip).  [hyphenate]
+inline std::string Hyphenate(const std::string& h) {
+  auto take = [&h](std::size_t from, std::size_t n) {
+    return from < h.size() ? h.substr(from, n) : std::string();
+  };
+  return take(0, 8) + '-' + take(8, 4) + '-' + take(12, 4) + '-' + take(16, 4) + '-' +
+         take(20, std::string::npos);
+}
+
+// Lower-case hexadecimal digit; never '-' (isHex_ne_hyphen).  [isHex]
+inline constexpr bool IsHex(char c) noexcept {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+}
+
 // Groups hex32 (exactly 32 lowercase hex digits) as 8-4-4-4-12 with hyphens.
 inline std::string CanonicalUUID(const std::string& hex32) {
   if (hex32.size() != 32) throw std::invalid_argument("CanonicalUUID: need 32 hex digits");
-  std::string out;
-  out.reserve(36);
-  for (std::size_t i = 0; i < 32; ++i) {
-    if (i == 8 || i == 12 || i == 16 || i == 20) out.push_back('-');
-    out.push_back(hex32[i]);
-  }
-  return out;
+  for (char c : hex32)
+    if (!IsHex(c)) throw std::invalid_argument("CanonicalUUID: not a lowercase hex digit");
+  return Hyphenate(hex32);
 }
 
 // Inverse of CanonicalUUID: strips hyphens, returning 32 raw hex digits.
@@ -169,6 +195,15 @@ inline std::string NewInvocationID() {
     hex.push_back(kHex[x & 0x0fu]);
   }
   return CanonicalUUID(hex);  // always 36 chars (newInvocationID_length)
+}
+
+// NewInvocationID over an explicit digit source: formats the digits gen
+// produces in state n. When gen yields hex digits and never repeats, the IDs
+// never repeat (newInvocationID_injective); 32 digits give 36 characters
+// (newInvocationID_length).  [newInvocationID gen n = hyphenate (gen n)]
+template <class Gen>
+std::string NewInvocationIDFrom(Gen&& gen, std::uint64_t n) {
+  return Hyphenate(std::forward<Gen>(gen)(n));
 }
 
 // RunConfigZero() / InvocationContextZero() — named factories for the zero values.

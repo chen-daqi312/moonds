@@ -93,7 +93,6 @@ class EchoRunner : public Runner {
   std::shared_ptr<RunConfig> last_cfg;
 };
 
-bool IsHex(char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }
 
 }  // namespace
 
