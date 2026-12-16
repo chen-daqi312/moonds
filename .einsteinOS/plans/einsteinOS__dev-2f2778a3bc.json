@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T18:51:47.230991461Z"
+    "renewed": "2026-12-16T18:52:13.953184266Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -49,6 +49,11 @@
       "hash": "3a76e2c0a579",
       "pass": true,
       "unit_id": "u66202627bf"
+    },
+    "DataSubmessageAssembly.lean": {
+      "hash": "04d05c9f9513",
+      "pass": true,
+      "unit_id": "u01322322a8"
     },
     "RtpsWireEncoding.lean": {
       "hash": "609ffb778a37",
