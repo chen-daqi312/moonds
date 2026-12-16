@@ -12,9 +12,8 @@
 #include <string.h>
 #include "rtps_common.h"
 
-#ifdef __cplusplus
 #include <cstdlib>
-#endif
+#include <vector>
 
 // ---------------------------------------------------------------------------
 // CDRMessage_t  (CdrMessageBuffer.lean: S2-S6)
@@ -53,7 +52,7 @@ typedef struct CDRMessage_t {
 } CDRMessage_t;
 
 // ---------------------------------------------------------------------------
-// EntityId_t  (RtpsMessageStructures.lean: R10, CdrMessageBuffer.lean: S13)
+// EntityId_t  (RtpsMessageStructures.lean: R10 reader/writer ids, CdrMessageBuffer.lean: S13)
 // ---------------------------------------------------------------------------
 typedef struct EntityId_t {
     octet entityKey[3];
@@ -66,11 +65,17 @@ typedef struct EntityId_t {
 // Parameter_t  (CdrMessageBuffer.lean: S14)
 // ---------------------------------------------------------------------------
 typedef struct Parameter_t {
-    uint16_t parameterId;
-    uint16_t length;
-    octet*   value;        // points to `length` octets of payload
+    uint16_t           parameterId;
+    uint16_t           length;
+    std::vector<octet> value;   // owns its `length` octets (R10: value is a byte list)
 
-    Parameter_t() : parameterId(0), length(0), value(nullptr) {}
+    Parameter_t() : parameterId(0), length(0) {}
+
+    // Sets value and length together so they cannot disagree.
+    void setValue(const octet* bytes, uint16_t n) {
+        value.assign(bytes, bytes + n);
+        length = n;
+    }
 } Parameter_t;
 
 // ---------------------------------------------------------------------------
@@ -110,6 +115,16 @@ typedef enum SubmessageKind {
     DATA_FRAG       = 0x16
 } SubmessageKind;
 
+// R5: the DATA id carried by every DataSubM_t header is 0x15 (DATA_FRAG is 0x16).
+static_assert(DATA == 0x15, "R5: DATA submessage id must be 0x15");
+static_assert(DATA_FRAG == 0x16, "R5: DATA_FRAG submessage id must be 0x16");
+// R8: every id fits in one octet (all below 0x17).
+static_assert(PAD < 0x17 && ACKNACK < 0x17 && HEARTBEAT < 0x17 && GAP < 0x17 &&
+              INFO_TS < 0x17 && INFO_SRC < 0x17 && INFO_REPLY_IP4 < 0x17 &&
+              INFO_DST < 0x17 && INFO_REPLY < 0x17 && NACK_FRAG < 0x17 &&
+              HEARTBEAT_FRAG < 0x17 && DATA < 0x17 && DATA_FRAG < 0x17,
+              "R8: every submessage id must fit in one octet");
+
 // ---------------------------------------------------------------------------
 // SubmessageHeader_t  (RtpsMessageStructures.lean: R9)
 // ---------------------------------------------------------------------------
@@ -127,14 +142,36 @@ typedef struct SubmessageHeader_t {
 } SubmessageHeader_t;
 
 // ---------------------------------------------------------------------------
-// SerializedPayload_t
+// SerializedPayload_t  (RtpsMessageStructures.lean: R10 — bytes plus 16-bit length)
 // ---------------------------------------------------------------------------
 typedef struct SerializedPayload_t {
-    uint16_t length;
-    octet*   data;
+    uint16_t           length;
+    std::vector<octet> data;    // owned copy of the payload octets
 
-    SerializedPayload_t() : length(0), data(nullptr) {}
+    SerializedPayload_t() : length(0) {}
+
+    void setData(const octet* bytes, uint16_t n) {
+        data.assign(bytes, bytes + n);
+        length = n;
+    }
 } SerializedPayload_t;
+
+// ---------------------------------------------------------------------------
+// DataSubM_t  (RtpsMessageStructures.lean: R10)
+// ---------------------------------------------------------------------------
+// A DATA submessage: its submessage header, the reader and writer entity ids,
+// the inline-QoS parameters in wire order, and the serialized payload.
+// All five parts are held by value, so a DataSubM_t never refers to storage
+// owned by its caller.
+typedef struct DataSubM_t {
+    SubmessageHeader_t       SubmessageHeader;
+    EntityId_t               readerId;
+    EntityId_t               writerId;
+    std::vector<Parameter_t> inlineQos;          // order is significant
+    SerializedPayload_t      serializedPayload;
+
+    DataSubM_t() {}
+} DataSubM_t;
 
 #endif /* EPROSIMARTPS_RTPS_MESSAGES_H_ */
 

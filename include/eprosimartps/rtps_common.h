@@ -31,11 +31,15 @@ typedef uint8_t Endianness_t;
 
 // RTPS fixed header occupies exactly 20 octets
 // (4-byte magic + 2-byte version + 2-byte vendor-id + 12-byte GUID prefix).
+#ifndef RTPSMESSAGE_HEADER_SIZE   // overridable: H5/H12 are tested with smaller sizes
 #define RTPSMESSAGE_HEADER_SIZE 20u
+#endif
 
 // Every submessage starts with a 4-octet submessage header
 // (1-byte id + 1-byte flags + 2-byte submessage-length).
+#ifndef RTPSMESSAGE_SUBMESSAGEHEADER_SIZE   // overridable: H5/H12 are tested with smaller sizes
 #define RTPSMESSAGE_SUBMESSAGEHEADER_SIZE 4u
+#endif
 
 // Offset from the first octet after the submessage header to the inline-QoS
 // block of a DATA submessage (extra-flags ushort + octetsToInlineQos ushort = 4).

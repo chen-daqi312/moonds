@@ -29,10 +29,10 @@ public:
                            uint32_t size = RTPSMESSAGE_MAX_SIZE);
 
     // S5/S6: append `length` bytes from `data`; throw on overflow.
-    static void addData(CDRMessage_t* msg, octet* data, uint32_t length);
+    static void addData(CDRMessage_t* msg, const octet* data, uint32_t length);
 
     // S8: append `length` bytes in reverse order; throw on overflow.
-    static void addDataReversed(CDRMessage_t* msg, octet* data, uint32_t length);
+    static void addDataReversed(CDRMessage_t* msg, const octet* data, uint32_t length);
 
     // S9: append one octet; throw on overflow.
     static void addOctet(CDRMessage_t* msg, octet o);

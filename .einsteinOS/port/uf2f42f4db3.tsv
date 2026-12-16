@@ -12,4 +12,3 @@ src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::createSubmessageHeader	src/cpp/
 src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::initCDRMsg	src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::initCDRMsg
 src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::~CDRMessageCreator	src/cpp/CDRMessageCreator.cpp	CDRMessageCreator::~CDRMessageCreator
 src/cpp/CDRMessageCreator.cpp	DEFAULT_ENDIAN	src/cpp/CDRMessageCreator.cpp	DEFAULT_ENDIAN
-

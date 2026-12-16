@@ -58,12 +58,19 @@ bool CDRMessageCreator::initCDRMsg(CDRMessage_t* msg, uint32_t size)
 //     the message is left untouched on overflow (throw precedes memcpy).
 // S6: on success, copy the bytes at w_pos and advance w_pos by length.
 // S7: max_size and msg_endian are never altered.
-void CDRMessageCreator::addData(CDRMessage_t* msg, octet* data, uint32_t length)
+void CDRMessageCreator::addData(CDRMessage_t* msg, const octet* data, uint32_t length)
 {
-    if (msg->w_pos + length > msg->max_size) {
+    // S5/S16: written as `length > max_size - w_pos` so a huge length cannot
+    // wrap the uint32 sum and slip past the check; w_pos <= max_size holds
+    // before the call, so the subtraction never underflows.
+    if (msg->w_pos > msg->max_size || length > msg->max_size - msg->w_pos) {
         throw ERR_CDRMESSAGE_BUFFER_FULL;
     }
-    memcpy(msg->buffer + msg->w_pos, data, length);
+    if (length == 0u) {
+        return;            // nothing to copy; buffer/data may be null
+    }
+    // memmove: appendMsg(m, m) copies a buffer onto itself (S15).
+    memmove(msg->buffer + msg->w_pos, data, length);
     msg->w_pos += length;
 }
 
@@ -72,9 +79,12 @@ void CDRMessageCreator::addData(CDRMessage_t* msg, octet* data, uint32_t length)
 // ---------------------------------------------------------------------------
 // S8: same capacity check as addData; writes data[length-1-i] at position
 //     w_pos+i (i = 0 … length-1), i.e. the bytes in reverse order.
-void CDRMessageCreator::addDataReversed(CDRMessage_t* msg, octet* data, uint32_t length)
+void CDRMessageCreator::addDataReversed(CDRMessage_t* msg, const octet* data, uint32_t length)
 {
-    if (msg->w_pos + length > msg->max_size) {
+    // S5/S16: written as `length > max_size - w_pos` so a huge length cannot
+    // wrap the uint32 sum and slip past the check; w_pos <= max_size holds
+    // before the call, so the subtraction never underflows.
+    if (msg->w_pos > msg->max_size || length > msg->max_size - msg->w_pos) {
         throw ERR_CDRMESSAGE_BUFFER_FULL;
     }
     for (uint32_t i = 0; i < length; ++i) {
@@ -150,9 +160,9 @@ void CDRMessageCreator::addParameter(CDRMessage_t* msg, const Parameter_t* p)
     addUshort(msg, p->parameterId);
     addUshort(msg, p->length);
     if (msg->msg_endian == DEFAULT_ENDIAN) {
-        addData(msg, p->value, p->length);
+        addData(msg, p->value.data(), p->length);
     } else {
-        addDataReversed(msg, p->value, p->length);
+        addDataReversed(msg, p->value.data(), p->length);
     }
 }
 
