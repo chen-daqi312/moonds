@@ -9,3 +9,5 @@ BUILD_DIR="${REPO_ROOT}/build/uf2f42f4db3"
 
 "${BUILD_DIR}/smoke_test"
 "${BUILD_DIR}/smoke_test_small"
+"${BUILD_DIR}/cdr_message_buffer_test"
+"${BUILD_DIR}/rtps_header_encoding_test"
