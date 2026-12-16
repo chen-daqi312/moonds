@@ -210,6 +210,23 @@ int main()
 
 
     // -----------------------------------------------------------------------
+    // R1. Header_t holds a protocol version, a vendor id and a GUID prefix,
+    //     each set independently of the other two.
+    // -----------------------------------------------------------------------
+    {
+        Header_t h;
+        h.protocolVersion.major = 0x07u;
+        h.vendorId.vendor[1] = 0x2Au;
+        h.guidPrefix.value[11] = 0x5Cu;
+        EXPECT(h.protocolVersion.major == 0x07u && h.vendorId.vendor[1] == 0x2Au &&
+               h.guidPrefix.value[11] == 0x5Cu &&
+               h.protocolVersion.minor == PROTOCOLVERSION.minor &&
+               h.vendorId.vendor[0] == VENDORID_UNKNOWN.vendor[0] &&
+               h.guidPrefix.value[0] == GUIDPREFIX_UNKNOWN.value[0],
+               "R1: header holds version, vendor and prefix as separate fields");
+    }
+
+    // -----------------------------------------------------------------------
     // R2/R3. Header_t defaults; overwriting only guidPrefix keeps the rest.
     // -----------------------------------------------------------------------
     {
