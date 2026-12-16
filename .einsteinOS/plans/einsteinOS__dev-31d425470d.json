@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T20:35:00.571553634Z"
+    "renewed": "2026-12-16T20:46:55.722245032Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -46,11 +46,27 @@
         "LlmModelContract.lean",
         "RunnerInvocation.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "f4cc088c-4a37-45c5-9093-b12401cad8de"
     }
   ],
   "state": {},
-  "fix_attempts": {},
-  "last_failure": {},
-  "infra_fails": 0
+  "fix_attempts": {
+    "u01293a4fba": 1
+  },
+  "fail_history": {
+    "u01293a4fba": [
+      "port_count_in_script"
+    ]
+  },
+  "last_failure": {
+    "u01293a4fba": {
+      "kind": "port_count_in_script",
+      "text": "port_count_in_script: .einsteinOS/verify/u01293a4fba/test.sh (line 10) read the port map — the kernel checks .einsteinOS/port/u01293a4fba.tsv against the 30 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
+      "base_ref": "einsteinOS/dev-31d425470d-wip-u01293a4fba",
+      "base_sha": "26feaf3faf44eddb3856cbdca185b968b147a42e"
+    }
+  },
+  "infra_fails": 0,
+  "gates": "build+test+gpu+isa+port+integration"
 }
