@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T08:29:08.068367637Z"
+    "renewed": "2026-12-16T08:42:31.030587358Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -23,7 +23,7 @@
         "AgentInvocationModel.lean"
       ],
       "reason": "initial plan",
-      "conv": "1b5ec13c-dc34-414c-bd97-a6cdb4bf914f"
+      "conv": "f0cef305-1fbd-442e-b502-4747ffc13723"
     }
   ],
   "state": {},
@@ -45,6 +45,13 @@
     }
   },
   "infra_fails": 0,
+  "review_pending": {
+    "u05cb99e983": {
+      "compile": "pass",
+      "dev_conv": "f0cef305-1fbd-442e-b502-4747ffc13723",
+      "smoke": "pass"
+    }
+  },
   "verify_seen": {
     "u05cb99e983": true
   },
