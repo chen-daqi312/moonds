@@ -1,6 +1,6 @@
 # Cyber 基线：pod a2c4a1f8 实测记录（2026-12-11）
 
-moonds 的完成标准是 Apollo Cyber 自己的测试（`//cyber/...`）。本文件记录在 pod 上测这条基线时实测到的环境事实，以及每一步为什么这样做。脚本是同目录的 `scripts/cyber_baseline.sh`。
+Ref 的完成标准是 Apollo Cyber 自己的测试（`//cyber/...`）。本文件记录在 pod 上测这条基线时实测到的环境事实，以及每一步为什么这样做。脚本是同目录的 `scripts/cyber_baseline.sh`。
 
 ## 固定版本
 
@@ -88,7 +88,7 @@ Apollo `d53aa3d`，原装 Fast-RTPS 1.5.0（含 Apollo 补丁），Apollo 自己
 - `ShmTransmitter::Enable()`（`shm_transmitter.h` 第 160–168 行）要求先用 `Enable(对端属性)` 登记接收端，接收端计数为 0 时只打印 `please enable shm transmitter by passing role attr.` 就返回，`Transmit` 因此恒为 `false`；
 - 这个判断只看计数器，与路径、`/dev/shm`、System V 限制、fakechroot 都无关，在 Apollo 的 docker 里同样会失败。pod 的 `shmmax`、`shmall` 为上限值，`shmmni` 为 4096。
 
-**走 RTPS 的测试全部通过。** 对 moonds 的验收：这 81 个必须保持通过；这 2 个共享内存测试不经过 Fast-RTPS，换成 moonds 后结果不变。
+**走 RTPS 的测试全部通过。** 对 Ref 的验收：这 81 个必须保持通过；这 2 个共享内存测试不经过 Fast-RTPS，换成 Ref 后结果不变。
 
 注：完整测试那一轮里 `logger_util_test` 也失败了（shim 的问题，见下文），修复后单独重跑通过。一次运行内全部 81 个都通过的干净结果，要用修好的脚本再跑一遍完整测试。
 

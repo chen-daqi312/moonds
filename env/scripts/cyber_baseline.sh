@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# cyber_baseline.sh — the baseline of moonds' completion standard: Apollo Cyber's own tests,
+# cyber_baseline.sh — the baseline of Ref' completion standard: Apollo Cyber's own tests,
 # started by Apollo's own scripts in Apollo's own dev image, against the Fast-RTPS 1.5.0 (with
-# Apollo's patch) that image ships at /usr/local/fast-rtps. What passes here is what moonds,
+# Apollo's patch) that image ships at /usr/local/fast-rtps. What passes here is what Ref,
 # installed in its place, must pass; a failure is the reference's only if it fails again alone.
 #
 #   bash cyber_baseline.sh env       # can this pod run Apollo's container at all
@@ -21,7 +21,7 @@
 #   bash cyber_baseline.sh diag      # why bazel's actions cannot start under fakechroot
 #   bash cyber_baseline.sh jobs      # Apollo's command on one target at 128, 16 and 1 concurrent
 #   bash cyber_baseline.sh why       # the tests failing alone again, with Cyber's log: why
-#   bash cyber_baseline.sh accept DIR  # moonds' acceptance: Cyber's tests with DIR in place of Fast-RTPS, compared
+#   bash cyber_baseline.sh accept DIR  # Ref' acceptance: Cyber's tests with DIR in place of Fast-RTPS, compared
 #   bash cyber_baseline.sh accept-src SRC  # the same, SRC (a CMake project) built inside the image first
 #   bash cyber_baseline.sh compare   # the candidate's run against the baseline
 set -u
@@ -958,7 +958,7 @@ why)  # each test recheck found failing alone, run again with Cyber's own log on
   done
   echo WHY_DONE
   ;;
-accept)  # moonds' completion standard: Cyber's own tests, by Apollo's own entry, with a candidate in
+accept)  # Ref' completion standard: Cyber's own tests, by Apollo's own entry, with a candidate in
   # place of the image's Fast-RTPS; then compare. The candidate is an install tree giving the 1.x API Cyber
   # is written against (include/fastrtps/Domain.h, lib/libfastrtps.so*), built for the image (glibc 2.27)
   cand=${2:?give the candidate install directory (include/fastrtps/..., lib/libfastrtps.so*)}
