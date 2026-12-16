@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T13:57:04.791615602Z"
+    "renewed": "2026-12-16T14:01:00.499960592Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -53,7 +53,8 @@
   "state": {},
   "fix_attempts": {
     "pac2b9869ef": 2,
-    "pcf1f959e16": 2
+    "pcf1f959e16": 2,
+    "uf2f42f4db3": 1
   },
   "fail_history": {
     "pac2b9869ef": [
@@ -63,6 +64,9 @@
     "pcf1f959e16": [
       "nothing_written",
       "nothing_written"
+    ],
+    "uf2f42f4db3": [
+      "review_fail"
     ]
   },
   "last_failure": {
@@ -75,6 +79,11 @@
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] API 400: {\"error\":{\"details\":{\"error_visibility\":\"user_facing\"},\"message\":\"Invalid authorization\",\"type\":\"permission_error\"},\"type\":\"error\"}",
       "base_ref": "einsteinOS/dev-10eb409e5d"
+    },
+    "uf2f42f4db3": {
+      "kind": "review_fail",
+      "text": "RtpsMessageStructures R10 unported — rtps_messages.h on the pushed branch has no DataSubM_t (header, reader/writer EntityId, inlineQos list, SerializedPayload) despite claiming R1-R10; port TSV omits rtps_messages.h so gates did not catch it",
+      "base_ref": "einsteinOS/dev-10eb409e5d"
     }
   },
   "in_progress": {
@@ -85,42 +94,7 @@
       "base_sha": "a5ee82c26a4f9ed5b8a7e22601c3094b848ba842"
     }
   },
-  "passed_pushed": {
-    "uf2f42f4db3": {
-      "pushed": "einsteinOS/dev-10eb409e5d",
-      "sha": "a79729755d40258d5af7532fc40382a5caf14421",
-      "kernel": "executable abe8cf011bf6",
-      "at": "2026-12-16T13:55:02.580971887Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "0022a559-e9da-43ab-b101-f7d2b2fe4792",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/uf2f42f4db3.tsv",
-        ".einsteinOS/verify/uf2f42f4db3/build.sh",
-        ".einsteinOS/verify/uf2f42f4db3/test.sh",
-        ".gitignore",
-        "CMakeLists.txt",
-        "include/eprosimartps/CDRMessageCreator.h",
-        "include/eprosimartps/rtps_all.h",
-        "include/eprosimartps/rtps_common.h",
-        "include/eprosimartps/rtps_error_codes.h",
-        "include/eprosimartps/rtps_messages.h",
-        "src/cpp/CDRMessageCreator.cpp",
-        "tests/smoke_test.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "uf2f42f4db3": {
-      "compile": "pass",
-      "dev_conv": "0022a559-e9da-43ab-b101-f7d2b2fe4792",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "pcf1f959e16",
