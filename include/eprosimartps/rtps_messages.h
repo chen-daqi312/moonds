@@ -111,9 +111,19 @@ typedef enum SubmessageKind {
     INFO_REPLY      = 0x0f,
     NACK_FRAG       = 0x12,
     HEARTBEAT_FRAG  = 0x13,
-    DATA            = 0x14,
+    DATA            = 0x15,
     DATA_FRAG       = 0x16
 } SubmessageKind;
+
+// R5: the DATA id carried by every DataSubM_t header is 0x15 (DATA_FRAG is 0x16).
+static_assert(DATA == 0x15, "R5: DATA submessage id must be 0x15");
+static_assert(DATA_FRAG == 0x16, "R5: DATA_FRAG submessage id must be 0x16");
+// R8: every id fits in one octet (all below 0x17).
+static_assert(PAD < 0x17 && ACKNACK < 0x17 && HEARTBEAT < 0x17 && GAP < 0x17 &&
+              INFO_TS < 0x17 && INFO_SRC < 0x17 && INFO_REPLY_IP4 < 0x17 &&
+              INFO_DST < 0x17 && INFO_REPLY < 0x17 && NACK_FRAG < 0x17 &&
+              HEARTBEAT_FRAG < 0x17 && DATA < 0x17 && DATA_FRAG < 0x17,
+              "R8: every submessage id must fit in one octet");
 
 // ---------------------------------------------------------------------------
 // SubmessageHeader_t  (RtpsMessageStructures.lean: R9)
