@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T08:42:31.030587358Z"
+    "renewed": "2026-12-16T08:51:52.287848544Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -28,30 +28,23 @@
   ],
   "state": {},
   "fix_attempts": {
-    "u05cb99e983": 2
+    "u05cb99e983": 3
   },
   "fail_history": {
     "u05cb99e983": [
       "review_fail",
-      "port_incomplete"
+      "port_incomplete",
+      "review_fail"
     ]
   },
   "last_failure": {
     "u05cb99e983": {
-      "kind": "port_incomplete",
-      "text": "port_incomplete: 3 of the 8 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  agent/agent.go StreamingModeNone → include/moonds/agent/agent.h:StreamingModeNone: not defined in that file\n  agent/agent.go StreamingModeSSE → include/moonds/agent/agent.h:StreamingModeSSE: not defined in that file\n  agent/agent.go StreamingModeBidi → include/moonds/agent/agent.h:StreamingModeBidi: not defined in that file",
-      "base_ref": "einsteinOS/dev-613c5d1ead-wip-u05cb99e983",
-      "base_sha": "aed2de03ce1d7f4285193ceed85716a0545d407b"
+      "kind": "review_fail",
+      "text": "agent_runner_test ignores CHECK failures after line 211 (unconditional return 0 at line 876), and 3 checks fail on every run (lines 391, 392, 724: wrong expected values), so smoke=pass doesn't verify most of the test; the agent.h port on the branch itself is correct",
+      "base_ref": "einsteinOS/dev-613c5d1ead"
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "u05cb99e983": {
-      "compile": "pass",
-      "dev_conv": "f0cef305-1fbd-442e-b502-4747ffc13723",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u05cb99e983": true
   },
