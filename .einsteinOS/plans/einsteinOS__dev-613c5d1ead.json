@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T11:01:41.561384971Z"
+    "renewed": "2026-12-16T11:04:33.192986046Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -49,7 +49,13 @@
       "reason": "3 fix attempts used"
     }
   ],
-  "state": {},
+  "state": {
+    "AgentInvocationModel.lean#items: GenaiContent, GenaiSpeechConfig, GenaiAudioTranscriptionConfig, Event, GoError, GoContext, Seq, Seq2, Seq.drive, Seq2.drive, Seq.drive_all, Seq.drive_prefix, Seq.drive_break, Seq2.drive_all, Seq2.drive_prefix, StreamingMode, StreamingMode.none, StreamingMode.sse, StreamingMode.bidi, StreamingMode.zero, StreamingMode.none_val, StreamingMode.sse_val, StreamingMode.bidi_val, StreamingMode.named_distinct, StreamingMode.zero_not_named, StreamingMode.conv_roundtrip, RunConfig, RunConfig.zero, RunConfig.zero_speechConfig, RunConfig.zero_outputAudioTranscriptionConfig, RunConfig.zero_responseModalities, RunConfig.zero_streamingMode, RunConfig.zero_saveInputBlobsAsArtifacts, RunConfig.zero_supportCFC, RunConfig.zero_maxLLMCalls, RunConfig.maxLLMCalls_unconstrained, RunConfig.set_streamingMode, RunConfig.eta, InvocationContext, InvocationContext.zero, InvocationContext.zero_invocationID, InvocationContext.zero_branch, InvocationContext.zero_agent, InvocationContext.zero_endInvocation, InvocationContext.zero_userContent, InvocationContext.zero_runConfig, InvocationContext.end_idempotent, InvocationContext.eta, AgentOps, AgentOps.Lawful, AgentOps.parent_ne_self, AgentOps.root_orphan, AgentOps.root_idem, AgentOps.sub_parent, AgentOps.parent_lists_child, AgentOps.sub_same_root, AgentOps.findSubAgent, AgentOps.findSubAgent_sound, AgentInfo, AgentInfo.description_accessor, AgentOps.run_drained, AgentOps.runLive_prefix, demoOps, demoOps_lawful, hexDigit, hexByte, hexBytes, byteAt, setVersion4, setVariantRFC, uuidGroups, newInvocationID, uuidGroups_lengths, newInvocationID_layout, newInvocationID_length, setVersion4_high, setVariantRFC_high, newInvocationID_version, newInvocationID_variant, isLowerHex, hexDigit_lowerHex, hexByte_lowerHex, hexBytes_lowerHex, stamps_lt": {
+      "hash": "52e7bab62889",
+      "pass": true,
+      "unit_id": "u1ff889fed0"
+    }
+  },
   "fix_attempts": {},
   "fail_history": {
     "u05cb99e983": [
@@ -60,13 +66,6 @@
   },
   "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "u1ff889fed0": {
-      "compile": "pass",
-      "dev_conv": "d3a18593-7783-49c9-bfc0-aeecc339bb70",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u05cb99e983": true,
     "u1ff889fed0": true
