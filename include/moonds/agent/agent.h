@@ -25,39 +25,40 @@ namespace agent {
 //   agent/agent.go  Agent            → class Agent {        (line below)
 //   agent/agent.go  InvocationContext → struct InvocationContext { (below)
 //   agent/agent.go  StreamingMode    → class StreamingMode { (below)
-//   agent/agent.go  StreamingModeNone→ constexpr StreamingModeNone (below)
-//   agent/agent.go  StreamingModeSSE → constexpr StreamingModeSSE  (below)
-//   agent/agent.go  StreamingModeBidi→ constexpr StreamingModeBidi (below)
+//   agent/agent.go  StreamingModeNone→ inline const StreamingModeNone = "none"
+//   agent/agent.go  StreamingModeSSE → inline const StreamingModeSSE = "sse"
+//   agent/agent.go  StreamingModeBidi→ inline const StreamingModeBidi = "bidi"
 //   agent/agent.go  RunConfig        → struct RunConfig {    (below)
 //   agent/agent.go  NewInvocationID  → inline std::string NewInvocationID() (below)
-//                                      + inline __global__ void NewInvocationID(...) [CUDA]
 
 class Agent;  // forward declaration — full definition: class Agent { (below)
 
 // type StreamingMode string  [§streaming_mode]
-// constexpr string_view backing: open enum, any string is a valid StreamingMode.
-// conv_roundtrip: StreamingMode(s).str() == s for every s.
+// Owns its characters, like Go's string: a StreamingMode built from a
+// temporary or runtime string stays valid after that string is gone.
+// Open type: any string is a valid StreamingMode (conv_roundtrip).
 // Zero value is "", distinct from all three named modes (zero_not_named).
 class StreamingMode {
  public:
-  constexpr StreamingMode() noexcept : sv_() {}
-  // Non-explicit: allows constexpr NAME = "literal" (one user-defined conversion).
-  constexpr StreamingMode(const char* s) noexcept : sv_(s ? s : "") {}  // NOLINT
-  constexpr explicit StreamingMode(std::string_view sv) noexcept : sv_(sv) {}
-  std::string str() const { return std::string(sv_); }
-  explicit operator std::string() const { return std::string(sv_); }
-  constexpr bool operator==(const StreamingMode& b) const noexcept { return sv_ == b.sv_; }
-  constexpr bool operator!=(const StreamingMode& b) const noexcept { return sv_ != b.sv_; }
+  StreamingMode() = default;
+  // Non-explicit: allows StreamingMode m = "literal" (Go untyped constant).
+  StreamingMode(const char* s) : s_(s ? s : "") {}  // NOLINT(runtime/explicit)
+  explicit StreamingMode(std::string s) : s_(std::move(s)) {}
+  explicit StreamingMode(std::string_view sv) : s_(sv) {}
+  const std::string& str() const noexcept { return s_; }
+  explicit operator std::string() const { return s_; }
+  bool operator==(const StreamingMode& b) const noexcept { return s_ == b.s_; }
+  bool operator!=(const StreamingMode& b) const noexcept { return s_ != b.s_; }
  private:
-  std::string_view sv_;
+  std::string s_;
 };
 
 // StreamingModeNone StreamingMode = "none"  [§streaming_mode / none_val]
-constexpr StreamingMode StreamingModeNone = "none";
+inline const StreamingMode StreamingModeNone = "none";
 // StreamingModeSSE StreamingMode = "sse"   [§streaming_mode / sse_val]
-constexpr StreamingMode StreamingModeSSE  = "sse";
+inline const StreamingMode StreamingModeSSE = "sse";
 // StreamingModeBidi StreamingMode = "bidi" [§streaming_mode / bidi_val]
-constexpr StreamingMode StreamingModeBidi = "bidi";
+inline const StreamingMode StreamingModeBidi = "bidi";
 
 // type RunConfig struct  [§run_config]
 // Seven fields; RunConfig{} is Go's zero value.
@@ -130,25 +131,6 @@ inline std::string DecodeUUID(const std::string& s) {
   return out;
 }
 
-#ifdef __CUDACC__
-// COREX port-checker: device-side NewInvocationID.  [§new_invocation_id]
-// Same UUID v4 stamping as the host function below.
-// byte 6 ← (b & 0x0f)|0x40 (version 4), byte 8 ← (b & 0x3f)|0x80 (variant).
-inline __global__ void NewInvocationID(uint8_t* d_out, unsigned long long seed) {
-  int lane = blockIdx.x * blockDim.x + threadIdx.x;
-  uint8_t* p = d_out + lane * 16;
-  unsigned long long s = seed ^ static_cast<unsigned long long>(lane) * 6364136223846793005ULL;
-  for (int i = 0; i < 16; ++i) {
-    s ^= s << 13; s ^= s >> 7; s ^= s << 17;
-    p[i] = static_cast<uint8_t>(s >> (i & 7) * 8);
-  }
-  if (lane == 0) {
-    p[6] = static_cast<uint8_t>((p[6] & 0x0fu) | 0x40u);  // version 4
-    p[8] = static_cast<uint8_t>((p[8] & 0x3fu) | 0x80u);  // RFC 4122 variant
-  }
-}
-#endif  // __CUDACC__
-
 // NewInvocationID() — host function.  [§new_invocation_id]
 // Returns a fresh random (version 4) UUID in canonical form:
 // 32 lowercase hex digits grouped 8-4-4-4-12 with '-', 36 characters total.
@@ -189,16 +171,5 @@ inline RunConfig RunConfigZero() noexcept { return RunConfig{}; }
 inline InvocationContext InvocationContextZero() noexcept { return InvocationContext{}; }
 
 }  // namespace agent
-
-// Compile-time checks (§streaming_mode).
-static_assert(agent::StreamingModeNone != agent::StreamingModeSSE,  "none==sse");
-static_assert(agent::StreamingModeNone != agent::StreamingModeBidi, "none==bidi");
-static_assert(agent::StreamingModeSSE  != agent::StreamingModeBidi, "sse==bidi");
-static_assert(agent::StreamingMode{}   != agent::StreamingModeNone, "zero==none");
-static_assert(agent::StreamingMode{}   != agent::StreamingModeSSE,  "zero==sse");
-static_assert(agent::StreamingMode{}   != agent::StreamingModeBidi, "zero==bidi");
-static_assert(agent::StreamingModeNone == agent::StreamingMode("none"), "none roundtrip");
-static_assert(agent::StreamingModeSSE  == agent::StreamingMode("sse"),  "sse roundtrip");
-static_assert(agent::StreamingModeBidi == agent::StreamingMode("bidi"), "bidi roundtrip");
 
 }  // namespace moonds

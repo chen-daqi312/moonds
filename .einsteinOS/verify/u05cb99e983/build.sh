@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds moonds; validates that constexpr StreamingMode, inline NewInvocationID, and __global__ CUDA kernel compile.
+# Builds moonds; builds the agent library and tests (owning StreamingMode, host-only NewInvocationID).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 BUILD="$ROOT/build"

@@ -360,15 +360,41 @@ int main() {
   const char* r16_strings[] = {"", "none", "sse", "bidi", "custom", "NONE", "123"};
   for (const char* r16_s : r16_strings) {
     moonds::agent::StreamingMode r16_m(r16_s);
-    std::string r16_got = r16_m.str();  // materialise before use (string_view backing)
+    std::string r16_got = r16_m.str();
     CHECK(r16_got == std::string(r16_s));  // conv_roundtrip: str() == original
     // The type is open: "NONE" and "123" are valid, distinct modes
     CHECK(r16_m.str() == std::string(r16_s));  // deterministic
   }
-  // Named constants have distinct values (named_distinct)
-  static_assert(moonds::agent::StreamingModeNone != moonds::agent::StreamingModeSSE, "");
-  static_assert(moonds::agent::StreamingModeNone != moonds::agent::StreamingModeBidi, "");
-  static_assert(moonds::agent::StreamingModeSSE  != moonds::agent::StreamingModeBidi, "");
+  // Named constants have distinct values (named_distinct) — runtime CHECKs
+  // because inline const (non-constexpr) cannot appear in static_assert.
+  CHECK(moonds::agent::StreamingModeNone != moonds::agent::StreamingModeSSE);
+  CHECK(moonds::agent::StreamingModeNone != moonds::agent::StreamingModeBidi);
+  CHECK(moonds::agent::StreamingModeSSE  != moonds::agent::StreamingModeBidi);
+  // zero_not_named: empty string is none of the three named modes
+  CHECK(moonds::agent::StreamingMode{} != moonds::agent::StreamingModeNone);
+  CHECK(moonds::agent::StreamingMode{} != moonds::agent::StreamingModeSSE);
+  CHECK(moonds::agent::StreamingMode{} != moonds::agent::StreamingModeBidi);
+  // Ownership regression (ASan): a StreamingMode must outlive any string
+  // it was built from — the old string_view backed dangled here.
+  {
+    moonds::agent::StreamingMode r16_owned;
+    moonds::agent::RunConfig r16_rc;
+    {
+      std::string r16_tmp = std::string("s") + std::string("se");
+      r16_tmp.insert(0, 1, 's');  // "sse", heap-allocated
+      r16_tmp.resize(3);
+      r16_tmp.shrink_to_fit();
+      r16_owned = moonds::agent::StreamingMode(r16_tmp);
+      r16_rc.StreamingMode =
+          moonds::agent::StreamingMode(std::string("custom-") + "mode-runtime");
+    }  // r16_tmp and the temporary are gone
+    CHECK(r16_owned == moonds::agent::StreamingModeSSE);
+    CHECK(r16_owned.str() == "sse");
+    CHECK(r16_rc.StreamingMode.str() == "custom-mode-runtime");
+    moonds::agent::RunConfig r16_copy = r16_rc;
+    r16_rc.StreamingMode = moonds::agent::StreamingModeNone;
+    CHECK(r16_copy.StreamingMode.str() == "custom-mode-runtime");
+  }
 
     // InvocationContext.eta: a context is determined by exactly its 6 fields
   // (Lean: InvocationContext.eta — c = ⟨c.invocationID, c.branch, ... ⟩)
