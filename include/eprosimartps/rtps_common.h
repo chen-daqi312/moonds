@@ -27,7 +27,9 @@ typedef uint8_t Endianness_t;
 // ---------------------------------------------------------------------------
 
 // Maximum wire-level RTPS message.
+#ifndef RTPSMESSAGE_MAX_SIZE   // overridable: D6/D14 are tested with smaller sizes
 #define RTPSMESSAGE_MAX_SIZE 65536u
+#endif
 
 // RTPS fixed header occupies exactly 20 octets
 // (4-byte magic + 2-byte version + 2-byte vendor-id + 12-byte GUID prefix).
