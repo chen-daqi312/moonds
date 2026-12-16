@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T17:34:50.178324394Z"
+    "renewed": "2026-12-16T17:36:58.936481576Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -32,17 +32,21 @@
       "conv": "6d0a8029-77bb-48fa-a642-4889638660ae"
     }
   ],
-  "state": {},
+  "state": {
+    "AgentInvocation.lean": {
+      "hash": "d616d0b07308",
+      "pass": true,
+      "unit_id": "u7401adad46"
+    },
+    "SessionRunner.lean": {
+      "hash": "6d239494a0fb",
+      "pass": true,
+      "unit_id": "u7401adad46"
+    }
+  },
   "fix_attempts": {},
   "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "u7401adad46": {
-      "compile": "pass",
-      "dev_conv": "6d0a8029-77bb-48fa-a642-4889638660ae",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u7401adad46": true
   },
