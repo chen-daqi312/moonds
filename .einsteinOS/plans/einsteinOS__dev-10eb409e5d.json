@@ -1,16 +1,42 @@
 {
   "holder": {
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
-    "pid": 39466,
-    "started": "2026-12-15T15:17:13.270325651Z",
-    "renewed": "2026-12-15T23:18:57.592944155Z"
+    "pid": 24435,
+    "started": "2026-12-16T01:10:36.857332327Z",
+    "renewed": "2026-12-16T01:32:07.362349288Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
   "ref_sha": "cd99adeb2963713335ebdb2be564c373a453a551",
-  "theory_hash": "e3b0c44298fc",
-  "modules": {},
-  "nodes": null,
+  "theory_hash": "ef4160c4036d",
+  "modules": {
+    "DataSubmessageAssembly.lean": {
+      "name": "DataSubmessageAssembly.lean",
+      "hash": "07e7d2b785a8",
+      "bytes": 45780
+    },
+    "RtpsMessageSerialization.lean": {
+      "name": "RtpsMessageSerialization.lean",
+      "hash": "df95534f0f71",
+      "bytes": 24421
+    }
+  },
+  "nodes": [
+    {
+      "id": "uf85c58a5ba",
+      "modules": [
+        "RtpsMessageSerialization.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "u01322322a8",
+      "modules": [
+        "DataSubmessageAssembly.lean"
+      ],
+      "reason": "added after theory changed"
+    }
+  ],
   "state": {},
   "fix_attempts": {
     "pac2b9869ef": 2,
