@@ -25,9 +25,9 @@ namespace agent {
 //   agent/agent.go  Agent            → class Agent {        (line below)
 //   agent/agent.go  InvocationContext → struct InvocationContext { (below)
 //   agent/agent.go  StreamingMode    → class StreamingMode { (below)
-//   agent/agent.go  StreamingModeNone→ inline const StreamingModeNone (below)
-//   agent/agent.go  StreamingModeSSE → inline const StreamingModeSSE  (below)
-//   agent/agent.go  StreamingModeBidi→ inline const StreamingModeBidi (below)
+//   agent/agent.go  StreamingModeNone→ inline const StreamingModeNone = "none"
+//   agent/agent.go  StreamingModeSSE → inline const StreamingModeSSE = "sse"
+//   agent/agent.go  StreamingModeBidi→ inline const StreamingModeBidi = "bidi"
 //   agent/agent.go  RunConfig        → struct RunConfig {    (below)
 //   agent/agent.go  NewInvocationID  → inline std::string NewInvocationID() (below)
 
@@ -54,11 +54,11 @@ class StreamingMode {
 };
 
 // StreamingModeNone StreamingMode = "none"  [§streaming_mode / none_val]
-inline const StreamingMode StreamingModeNone{"none"};
+inline const StreamingMode StreamingModeNone = "none";
 // StreamingModeSSE StreamingMode = "sse"   [§streaming_mode / sse_val]
-inline const StreamingMode StreamingModeSSE{"sse"};
+inline const StreamingMode StreamingModeSSE = "sse";
 // StreamingModeBidi StreamingMode = "bidi" [§streaming_mode / bidi_val]
-inline const StreamingMode StreamingModeBidi{"bidi"};
+inline const StreamingMode StreamingModeBidi = "bidi";
 
 // type RunConfig struct  [§run_config]
 // Seven fields; RunConfig{} is Go's zero value.
