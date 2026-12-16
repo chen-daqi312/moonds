@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T21:28:11.535860981Z"
+    "renewed": "2026-12-16T22:41:04.787705401Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -50,31 +50,41 @@
       "conv": "b79c6e97-5b35-4b02-908f-ab4fc93aad92"
     }
   ],
-  "state": {},
-  "fix_attempts": {
-    "u01293a4fba": 1
+  "state": {
+    "AgentInvocationContext.lean": {
+      "hash": "507650b461d1",
+      "pass": true,
+      "unit_id": "u01293a4fba"
+    },
+    "EventModel.lean": {
+      "hash": "f8792580358f",
+      "pass": true,
+      "unit_id": "u01293a4fba"
+    },
+    "LlmModelContract.lean": {
+      "hash": "201001b9d9e7",
+      "pass": true,
+      "unit_id": "u01293a4fba"
+    },
+    "RunnerInvocation.lean": {
+      "hash": "f9a7eb207cb9",
+      "pass": true,
+      "unit_id": "u01293a4fba"
+    },
+    "SessionService.lean": {
+      "hash": "9e4ebb8f0b5c",
+      "pass": true,
+      "unit_id": "u01293a4fba"
+    }
   },
+  "fix_attempts": {},
   "fail_history": {
     "u01293a4fba": [
       "port_count_in_script"
     ]
   },
-  "last_failure": {
-    "u01293a4fba": {
-      "kind": "port_count_in_script",
-      "text": "port_count_in_script: .einsteinOS/verify/u01293a4fba/test.sh (line 10) read the port map — the kernel checks .einsteinOS/port/u01293a4fba.tsv against the 30 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
-      "base_ref": "einsteinOS/dev-31d425470d-wip-u01293a4fba",
-      "base_sha": "26feaf3faf44eddb3856cbdca185b968b147a42e"
-    }
-  },
+  "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "u01293a4fba": {
-      "compile": "pass",
-      "dev_conv": "b79c6e97-5b35-4b02-908f-ab4fc93aad92",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u01293a4fba": true
   },
