@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T11:04:33.192986046Z"
+    "renewed": "2026-12-16T11:05:07.515300442Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -54,6 +54,11 @@
       "hash": "52e7bab62889",
       "pass": true,
       "unit_id": "u1ff889fed0"
+    },
+    "AgentInvocationModel.lean#items: newInvocationID_charset, RunConfig.set_speechConfig, RunConfig.set_outputAudioTranscriptionConfig, RunConfig.set_responseModalities, RunConfig.set_saveInputBlobsAsArtifacts, RunConfig.set_supportCFC, RunConfig.set_maxLLMCalls, InvocationContext.set_invocationID, InvocationContext.set_branch, InvocationContext.set_agent, InvocationContext.set_endInvocation, InvocationContext.set_userContent, InvocationContext.set_runConfig, package_provides_agents, AgentOps.eta, AgentOps.lawful_relabel, AgentOps.demo_description, AgentOps.findSubAgent_complete, AgentOps.is_root_iff, InvocationContext.binds_agent, RunConfig.presence_distinct, hexDigit_inj, hexByte_inj, newInvocationID_fresh, entryContext, package_agent_entry, import_context, import_iter, import_event, import_uuid, import_genai, import_block_size, Agent_interface_seven_methods, InvocationContext_six_fields, todo_ArtifactService_absent, todo_SessionService_absent, todo_Session_absent, todo_TranscriptionCache_absent, const_block_three_modes, RunConfig_seven_fields, NewInvocationID_pure, import_group_closed, Agent_interface_closed, Run_ctx_live_ne_cancelled, Run_parentCtx_pointer, Run_result_paired, InvocationContext_struct_closed, RunLive_ctx_shared, RunLive_input_finite, const_group_closed, RunConfig_struct_closed, NewInvocationID_returns, Seq2.drive_break, Run_event_nullable, Run_error_nil_success, AgentOps.subAgents_at, AgentOps_not_always_lawful, RunLive_result_paired, RunLive_parentCtxs_nullable, AgentOps.name_nonfailing, AgentOps.description_nonfailing, AgentOps.root_always_some, AgentOps.subAgents_finite, InvocationContext.id_primary_key, InvocationContext.eq_same_id, GoError_message_Error, GoError_distinct, InvocationContext.branch_discriminates, InvocationContext.agent_discriminates, InvocationContext.endInvocation_discriminates, InvocationContext.userContent_discriminates, InvocationContext.runConfig_discriminates, InvocationContext.eq_iff_all_fields, InvocationContext.agent_optional_pattern, InvocationContext.runConfig_optional_pattern, RunConfig.responseModalities_list_semantics, InvocationContext.endInvocation_binary, RunConfig.saveInputBlobsAsArtifacts_binary, RunConfig.supportCFC_binary, RunConfig.speechConfig_optional, RunConfig.outputAudioTranscriptionConfig_optional, InvocationContext.userContent_optional, RunLive_ctx_live_ne_cancelled, RunLive_event_nullable, RunLive_error_nil_success": {
+      "hash": "52e7bab62889",
+      "pass": true,
+      "unit_id": "u3a6d6d1cf6"
     }
   },
   "fix_attempts": {},
