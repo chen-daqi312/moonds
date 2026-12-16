@@ -58,3 +58,10 @@ target_compile_definitions(moonds_rtps_dsm_small PUBLIC
     RTPSMESSAGE_SUBMESSAGEHEADER_SIZE=64u)
 add_executable(data_submessage_test_small tests/data_submessage_test_small.cpp)
 target_link_libraries(data_submessage_test_small moonds_rtps_dsm_small)
+
+# ---------------------------------------------------------------------------
+# Error-code test (unit pcf1f959e16): ERR_CDRMESSAGE_BUFFER_FULL macro
+# Tests E1-E6: value==10, thrown as int on overflow, caught by callers.
+# ---------------------------------------------------------------------------
+add_executable(rtps_error_codes_test tests/rtps_error_codes_test.cpp)
+target_link_libraries(rtps_error_codes_test moonds_rtps)
