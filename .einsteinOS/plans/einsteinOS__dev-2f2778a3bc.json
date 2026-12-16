@@ -1,0 +1,50 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 19647,
+    "started": "2026-12-16T04:09:55.722759463Z",
+    "renewed": "2026-12-16T18:38:11.639234098Z"
+  },
+  "version": 1,
+  "ref": "eProsima/Fast-DDS",
+  "ref_sha": "61e617ecbdd3c1b41ae8de2471e8a5d1ba50f7f1",
+  "theory_hash": "5cfd1d147117",
+  "modules": {
+    "CdrMessageBuffer.lean": {
+      "name": "CdrMessageBuffer.lean",
+      "hash": "3a76e2c0a579",
+      "bytes": 12276
+    },
+    "DataSubmessageAssembly.lean": {
+      "name": "DataSubmessageAssembly.lean",
+      "hash": "04d05c9f9513",
+      "bytes": 28473
+    },
+    "RtpsWireEncoding.lean": {
+      "name": "RtpsWireEncoding.lean",
+      "hash": "609ffb778a37",
+      "bytes": 24824
+    }
+  },
+  "nodes": [
+    {
+      "id": "u66202627bf",
+      "modules": [
+        "CdrMessageBuffer.lean",
+        "RtpsWireEncoding.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u01322322a8",
+      "modules": [
+        "DataSubmessageAssembly.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
