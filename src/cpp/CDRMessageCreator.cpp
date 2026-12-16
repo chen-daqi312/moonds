@@ -249,6 +249,13 @@ bool CDRMessageCreator::createSubmessageHeader(CDRMessage_t* msg,
 }
 
 // ---------------------------------------------------------------------------
+// DataSubmessageEncoding.lean (D1-D15): createSubmessageData, createMessageData
+// Inline definitions live in the header; include once here to compile them into
+// this translation unit.
+// ---------------------------------------------------------------------------
+#include "submessages/DataSubMessage.hpp"
+
+// ---------------------------------------------------------------------------
 // CDRMessageCreator::CDRMessageCreator  (constructor)
 // ---------------------------------------------------------------------------
 CDRMessageCreator::CDRMessageCreator()

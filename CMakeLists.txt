@@ -40,3 +40,21 @@ add_executable(cdr_message_buffer_test tests/cdr_message_buffer_test.cpp)
 target_link_libraries(cdr_message_buffer_test moonds_rtps)
 add_executable(rtps_header_encoding_test tests/rtps_header_encoding_test.cpp)
 target_link_libraries(rtps_header_encoding_test moonds_rtps)
+
+# ---------------------------------------------------------------------------
+# DATA submessage encoding tests (DataSubmessageEncoding.lean D1-D15)
+# ---------------------------------------------------------------------------
+add_executable(data_submessage_test tests/data_submessage_test.cpp)
+target_link_libraries(data_submessage_test moonds_rtps)
+
+# Small-constant variant: RTPSMESSAGE_MAX_SIZE=10 triggers D6/D14 paths.
+# RTPSMESSAGE_SUBMESSAGEHEADER_SIZE and RTPSMESSAGE_HEADER_SIZE left at their
+# overridable defaults from rtps_common.h (20 and 4 respectively) since the
+# "small" behaviour we need here is only the tiny MAX_SIZE for body overflow.
+add_library(moonds_rtps_dsm_small STATIC src/cpp/CDRMessageCreator.cpp)
+target_compile_definitions(moonds_rtps_dsm_small PUBLIC
+    RTPSMESSAGE_MAX_SIZE=10u
+    RTPSMESSAGE_HEADER_SIZE=64u
+    RTPSMESSAGE_SUBMESSAGEHEADER_SIZE=64u)
+add_executable(data_submessage_test_small tests/data_submessage_test_small.cpp)
+target_link_libraries(data_submessage_test_small moonds_rtps_dsm_small)

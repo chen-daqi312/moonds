@@ -60,6 +60,22 @@ public:
     static bool createSubmessageHeader(CDRMessage_t* msg,
                                        SubmessageHeader_t* smh,
                                        uint32_t submsgsize);
+
+    // D1-D9: build a DATA submessage body in a fresh internal buffer and
+    // write (submessage header + body) into `msg`.
+    // Returns false when the body overflows RTPSMESSAGE_MAX_SIZE (D6).
+    // A throw from the final appendMsg is NOT caught (D7); it propagates to
+    // the caller, leaving `msg` with only the 4-octet submessage header (D9).
+    static bool createSubmessageData(CDRMessage_t* msg, DataSubM_t* DataSubM);
+
+    // D11-D15: write the 20-octet RTPS header (default Header_t with guidPrefix
+    // replaced) then the DATA submessage into `msg`.
+    // Returns false if any exception is thrown (D11/D13).
+    // With the RTPS size constants this always returns false for a body that fits,
+    // leaving only the 20 header octets (D13).
+    static bool createMessageData(CDRMessage_t* msg,
+                                  const GuidPrefix_t& guidPrefix,
+                                  DataSubM_t* DataSubM);
 };
 
 #endif /* EPROSIMARTPS_CDRMESSAGECREATOR_H_ */
