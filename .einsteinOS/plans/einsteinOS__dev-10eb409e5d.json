@@ -3,7 +3,7 @@
     "host": "cc-091c4f44-9421-4217-8084-64f8016eb593-0",
     "pid": 24435,
     "started": "2026-12-16T01:10:36.857332327Z",
-    "renewed": "2026-12-16T01:40:30.815998082Z"
+    "renewed": "2026-12-16T01:40:59.932518508Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -62,6 +62,14 @@
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] API 400: {\"error\":{\"details\":{\"error_visibility\":\"user_facing\"},\"message\":\"Invalid authorization\",\"type\":\"permission_error\"},\"type\":\"error\"}",
       "base_ref": "einsteinOS/dev-10eb409e5d"
+    }
+  },
+  "in_progress": {
+    "uf85c58a5ba": {
+      "kind": "port_incomplete",
+      "text": "port_incomplete: 1 of the 14 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  src/cpp/CDRMessageCreator.cpp func CDRMessageCreator::~CDRMessageCreator → src/cpp/CDRMessageCreator.cpp:CDRMessageCreator::~CDRMessageCreator: only declared there — a function's counterpart is its definition, with its body, in the file the row names",
+      "base_ref": "einsteinOS/dev-10eb409e5d-wip-uf85c58a5ba",
+      "base_sha": "968a70c70e441de219f29041101fe0e914e12a84"
     }
   },
   "infra_fails": 0,
