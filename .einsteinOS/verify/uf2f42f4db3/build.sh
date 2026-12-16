@@ -29,4 +29,4 @@ fi
     -DCMAKE_CXX_FLAGS="-Wall -Wextra" \
     2>&1
 
-"${CMAKE_BIN}" --build . --target moonds_rtps smoke_test -- -j"$(nproc)" 2>&1
+"${CMAKE_BIN}" --build . --target moonds_rtps smoke_test moonds_rtps_small smoke_test_small -- -j"$(nproc)" 2>&1

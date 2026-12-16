@@ -22,3 +22,13 @@ target_include_directories(moonds_rtps PUBLIC
 add_executable(smoke_test tests/smoke_test.cpp)
 target_link_libraries(smoke_test moonds_rtps)
 
+
+# ---------------------------------------------------------------------------
+# Undersized-header variant: exercises the overflow branches of createHeader
+# (H5) and createSubmessageHeader (H12), unreachable with the default sizes.
+# ---------------------------------------------------------------------------
+add_library(moonds_rtps_small STATIC src/cpp/CDRMessageCreator.cpp)
+target_compile_definitions(moonds_rtps_small PUBLIC
+    RTPSMESSAGE_HEADER_SIZE=8u RTPSMESSAGE_SUBMESSAGEHEADER_SIZE=3u)
+add_executable(smoke_test_small tests/smoke_test_small.cpp)
+target_link_libraries(smoke_test_small moonds_rtps_small)
