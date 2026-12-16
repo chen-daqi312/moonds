@@ -1,1484 +1,1753 @@
 
-## FILE: /mnt/user-data/outputs/RtpsMessageSerialization.lean
+## FILE: /mnt/user-data/outputs/CdrMessageBuffer.lean
 /-!
-# MODULE: rtps_message_serialization
-SOURCES: src/cpp/CDRMessageCreator.cpp
-Byte-level serialization primitives of an RTPS message buffer: bounded append of raw /
-reversed data, octets, 16-bit integers in the message's endianness, entity ids and
-parameters, plus construction of the 20-byte RTPS header and the 4-byte submessage header.
+# MODULE: cdr_message_buffer
+SOURCES: include/eprosimartps/CDRMessageCreator.h, src/cpp/CDRMessageCreator.cpp
+A bounded, endianness-tagged byte buffer (`CDRMessage_t`) and the primitive writers of
+`CDRMessageCreator` (`initCDRMsg`, `addData`, `addDataReversed`, `addOctet`, `addUshort`,
+`addEntityId`, `addParameter`, `appendMsg`), modelled with C++ mutation-plus-exception
+semantics: a failed operation keeps every byte written before its `throw`.
 
 ## Source semantics
-* A message buffer has a capacity `max_size` and a write position `w_pos`; every write
-  either fits (`w_pos + length ≤ max_size`) and appends exactly its bytes, or throws
-  `ERR_CDRMESSAGE_BUFFER_FULL` (modelled as `none`) without the write taking effect.
-* `initCDRMsg` discards the previous content, sets the capacity and resets `w_pos` to 0;
-  it does not touch the message endianness.
-* `DEFAULT_ENDIAN` is the host byte order chosen by the preprocessor; on the gcc/Linux
-  target none of `__LITTLE_ENDIAN__`/`__BIG_ENDIAN__` is defined, so it is little endian.
-* `addUshort` writes host-native order when the message endianness equals
-  `DEFAULT_ENDIAN`, otherwise the two bytes swapped. `addEntityId` writes
-  key0 key1 key2 kind in big endian and the exact reverse in little endian.
-* `addParameter` writes id, length, then `length` value bytes; in non-default endianness
-  the whole value is byte-reversed.
-* `createHeader` produces 'R' 'T' 'P' 'S', version major/minor, vendor id (2), guid prefix
-  (12) = exactly `RTPSMESSAGE_HEADER_SIZE` = 20 bytes and always succeeds.
-* `createSubmessageHeader` produces id, flags octet (bit i set iff flags[i]),
-  `octetsToNextHeader` as a 16-bit value (the size truncated mod 2^16) = 4 bytes, using the
-  endianness of the message it writes to. Its flag loop `for(uint i=7;i>=0;i--)` has a
-  guard that is always true for an unsigned counter; the intended result is modelled.
+S1. `DEFAULT_ENDIAN` is `LITTLEEND` if `__LITTLE_ENDIAN__` is defined, else `BIGEND` if
+    `__BIG_ENDIAN__` is defined, else `LITTLEEND`; with gcc on Linux neither macro is defined,
+    so it is `LITTLEEND`, matching the little-endian hosts moonds targets.
+S2. A default-constructed `CDRMessage_t` has `w_pos = 0`, no buffer, `max_size =
+    RTPSMESSAGE_MAX_SIZE` and `msg_endian = BIGEND`.
+S3. `initCDRMsg(msg, size)` discards the old contents, allocates `size` bytes, sets
+    `max_size = size`, `w_pos = 0`, and leaves `msg_endian` unchanged.
+S4. `initCDRMsg(msg)` is `initCDRMsg(msg, RTPSMESSAGE_MAX_SIZE)`.
+S5. `addData` throws `ERR_CDRMESSAGE_BUFFER_FULL` exactly when `w_pos + length > max_size`,
+    and in that case the message is left untouched.
+S6. When it does not throw, `addData` copies the bytes at `w_pos` and advances `w_pos` by
+    `length`.
+S7. No writer ever changes `max_size` or `msg_endian`.
+S8. `addDataReversed` performs the same capacity check and writes `data[length-1-i]` at
+    position `w_pos + i`.
+S9. `addOctet` is `addData` of one byte.
+S10. Writing a list of octets one by one equals one `addData` of the whole list when it fits;
+     when it does not fit, the octets that fit are written before the throw.
+S11. `addUshort` writes the value's bytes low-then-high when `msg_endian = DEFAULT_ENDIAN`
+     and high-then-low otherwise.
+S12. In the swapped branch `addUshort` writes the two bytes with two separate `addData`
+     calls, so with exactly one free byte it writes the high byte and then throws, whereas
+     the native branch writes nothing.
+S13. `addEntityId` writes `entityKey[0..2], entityKind` for big-endian messages and the exact
+     reverse, `entityKind, entityKey[2..0]`, otherwise.
+S14. `addParameter` writes `parameterId` and `length` as ushorts, then `length` value bytes,
+     reversed when `msg_endian ≠ DEFAULT_ENDIAN`.
+S15. `appendMsg(first, second)` is `addData(first, second.buffer, second.w_pos)`.
+S16. Every writer preserves the invariant `w_pos ≤ max_size`.
 
 ## Form template identifiers
-CDRMessage_t → CDRMessage (buffer, maxSize, endian; w_pos = buffer.length)
-ERR_CDRMESSAGE_BUFFER_FULL → none
-initCDRMsg(msg,size) → initCDRMsgSized; initCDRMsg(msg) → initCDRMsg rtpsMax
-addData / addDataReversed / addOctet / addUshort / addEntityId / addParameter → same names
-appendMsg → appendMsg; createHeader → createHeader; createSubmessageHeader → createSubmessageHeader
-Header_t → Header; SubmessageHeader_t → SubmessageHeader; EntityId_t → EntityId; Parameter_t → Parameter
+CDRMessage_t → CdrMessage; buffer/w_pos → CdrMessage.buffer / CdrMessage.wPos;
+max_size → CdrMessage.maxSize; msg_endian → CdrMessage.endian; Endianness_t → Endianness;
+DEFAULT_ENDIAN → defaultEndian; ERR_CDRMESSAGE_BUFFER_FULL → CdrError.bufferFull;
+RTPSMESSAGE_MAX_SIZE → (parameter) maxMsgSize; initCDRMsg → initMsg / initMsgDefault;
+addData → addData; addDataReversed → addDataReversed; addOctet → addOctet;
+(sequence of addOctet) → addOctets; addUshort → addUshort; addEntityId → addEntityId;
+addParameter → addParameter; appendMsg → appendMsg; EntityId_t → EntityId;
+Parameter_t → Parameter; void-with-throw → Op = CdrMessage → Outcome; `;` → Op.seq.
 -/
 
-namespace MoonDDS.RtpsMessageSerialization
+namespace MoonDDS.Theory.CdrMessageBuffer
 
-abbrev Octet := UInt8
-
--- § Endianness
+-- § Types
 
 inductive Endianness where
   | big
   | little
 deriving DecidableEq, Repr
 
-/-- Preprocessor selection: `some e` = the macro for `e` is defined, `none` = neither. -/
-def defaultEndianOf : Option Endianness → Endianness
-  | some .little => .little
-  | some .big => .big
-  | none => .little
-
-/-- `DEFAULT_ENDIAN` on the gcc/Linux target, where neither macro is defined. -/
-def DEFAULT_ENDIAN : Endianness := defaultEndianOf none
-
-/-- `#if defined(__LITTLE_ENDIAN__)` selects `LITTLEEND`. -/
-theorem defaultEndian_littleMacro : defaultEndianOf (some .little) = .little := rfl
-
-/-- `#elif defined(__BIG_ENDIAN__)` selects `BIGEND`. -/
-theorem defaultEndian_bigMacro : defaultEndianOf (some .big) = .big := rfl
-
-/-- `#else` falls back to `LITTLEEND`. -/
-theorem defaultEndian_noMacro : defaultEndianOf none = .little := rfl
-
-/-- On the build target `DEFAULT_ENDIAN` is little endian. -/
-theorem DEFAULT_ENDIAN_eq : DEFAULT_ENDIAN = .little := rfl
-
--- § Message buffer
-
-structure CDRMessage where
-  buffer : List Octet
-  maxSize : Nat
-  endian : Endianness
-
-/-- `w_pos`: number of bytes written so far. -/
-def CDRMessage.wPos (m : CDRMessage) : Nat := m.buffer.length
-
-/-- Well-formedness invariant: the write position never exceeds the capacity. -/
-def WF (m : CDRMessage) : Prop := m.wPos ≤ m.maxSize
-
-def RTPSMESSAGE_HEADER_SIZE : Nat := 20
-def RTPSMESSAGE_SUBMESSAGEHEADER_SIZE : Nat := 4
-
--- § initCDRMsg
-
-/-- `initCDRMsg(msg, size)`: free, reallocate `size` bytes, `w_pos = 0`. -/
-def initCDRMsgSized (m : CDRMessage) (size : Nat) : CDRMessage :=
-  { m with buffer := [], maxSize := size }
-
-/-- `initCDRMsg(msg)`: same with `RTPSMESSAGE_MAX_SIZE` (passed as `rtpsMax`). -/
-def initCDRMsg (rtpsMax : Nat) (m : CDRMessage) : CDRMessage :=
-  { m with buffer := [], maxSize := rtpsMax }
-
-/-- `msg->w_pos = 0` after initialisation. -/
-theorem initCDRMsgSized_wPos (m : CDRMessage) (size : Nat) :
-    (initCDRMsgSized m size).wPos = 0 := rfl
-
-/-- `msg->max_size = size` after initialisation. -/
-theorem initCDRMsgSized_maxSize (m : CDRMessage) (size : Nat) :
-    (initCDRMsgSized m size).maxSize = size := rfl
-
-/-- `free(msg->buffer)`: previous content is discarded. -/
-theorem initCDRMsgSized_buffer (m : CDRMessage) (size : Nat) :
-    (initCDRMsgSized m size).buffer = [] := rfl
-
-/-- Initialisation does not change `msg_endian`. -/
-theorem initCDRMsgSized_endian (m : CDRMessage) (size : Nat) :
-    (initCDRMsgSized m size).endian = m.endian := rfl
-
-/-- A freshly initialised message is well formed. -/
-theorem initCDRMsgSized_WF (m : CDRMessage) (size : Nat) : WF (initCDRMsgSized m size) := by
-  simp [WF, CDRMessage.wPos, initCDRMsgSized]
-
-/-- The parameterless `initCDRMsg` is the sized one at `RTPSMESSAGE_MAX_SIZE`. -/
-theorem initCDRMsg_eq (rtpsMax : Nat) (m : CDRMessage) :
-    initCDRMsg rtpsMax m = initCDRMsgSized m rtpsMax := rfl
-
-/-- Both initialisers always return `true`. -/
-theorem initCDRMsg_returns_true : True := trivial
-
--- § addData
-
-/-- `addData`: throw when `w_pos + length > max_size`, else memcpy and advance. -/
-def addData (m : CDRMessage) (d : List Octet) : Option CDRMessage :=
-  if m.wPos + d.length > m.maxSize then none
-  else some { m with buffer := m.buffer ++ d }
-
-/-- `addData` throws exactly when the data does not fit. -/
-theorem addData_none_iff (m : CDRMessage) (d : List Octet) :
-    addData m d = none ↔ m.wPos + d.length > m.maxSize := by
-  unfold addData; split <;> simp_all
-
-/-- When the data fits, `addData` appends exactly `d`. -/
-theorem addData_some (m : CDRMessage) (d : List Octet) (h : m.wPos + d.length ≤ m.maxSize) :
-    addData m d = some { m with buffer := m.buffer ++ d } := by
-  unfold addData; rw [if_neg (by omega)]
-
-/-- On success the result's buffer is old buffer ++ data, capacity and endian unchanged. -/
-theorem addData_spec {m m' : CDRMessage} {d : List Octet} (h : addData m d = some m') :
-    m'.buffer = m.buffer ++ d ∧ m'.maxSize = m.maxSize ∧ m'.endian = m.endian := by
-  unfold addData at h; split at h
-  · cases h
-  · cases h; exact ⟨rfl, rfl, rfl⟩
-
-/-- `msg->w_pos += length` on success. -/
-theorem addData_wPos {m m' : CDRMessage} {d : List Octet} (h : addData m d = some m') :
-    m'.wPos = m.wPos + d.length := by
-  have := (addData_spec h).1; simp [CDRMessage.wPos, this]
-
-/-- A successful write preserves `w_pos ≤ max_size`. -/
-theorem addData_WF {m m' : CDRMessage} {d : List Octet} (h : addData m d = some m') : WF m' := by
-  unfold addData at h; split at h
-  · cases h
-  · cases h; simp [WF, CDRMessage.wPos] at *; omega
-
-/-- Writing zero bytes into a well-formed message succeeds and changes nothing. -/
-theorem addData_nil {m : CDRMessage} (h : WF m) : addData m [] = some m := by
-  unfold addData WF at *; rw [if_neg (by simp; omega)]; simp
-
-/-- Two consecutive writes behave like one write of the concatenation. -/
-theorem addData_append (m : CDRMessage) (a b : List Octet) :
-    (addData m a).bind (fun m' => addData m' b) = addData m (a ++ b) := by
-  unfold addData CDRMessage.wPos
-  by_cases h1 : m.buffer.length + a.length > m.maxSize
-  · rw [if_pos h1, if_pos (by simp; omega)]; rfl
-  · rw [if_neg h1]; simp only [Option.bind_some, List.length_append, List.append_assoc]
-    by_cases h2 : m.buffer.length + (a.length + b.length) > m.maxSize
-    · rw [if_pos (by omega), if_pos h2]
-    · rw [if_neg (by omega), if_neg h2]
-
--- § appendMsg
-
-/-- `appendMsg(first, second)` = `addData(first, second->buffer, second->w_pos)`. -/
-def appendMsg (first second : CDRMessage) : Option CDRMessage :=
-  addData first second.buffer
-
-/-- `appendMsg` copies exactly the written part of `second`. -/
-theorem appendMsg_eq (first second : CDRMessage) :
-    appendMsg first second = addData first second.buffer := rfl
-
-/-- `appendMsg` throws iff `second` does not fit in the remaining capacity of `first`. -/
-theorem appendMsg_none_iff (first second : CDRMessage) :
-    appendMsg first second = none ↔ first.wPos + second.wPos > first.maxSize :=
-  addData_none_iff first second.buffer
-
--- § addDataReversed
-
-/-- `addDataReversed`: same bound check, writes `data[length-1-i]` at position `i`. -/
-def addDataReversed (m : CDRMessage) (d : List Octet) : Option CDRMessage :=
-  if m.wPos + d.length > m.maxSize then none
-  else some { m with buffer := m.buffer ++ d.reverse }
-
-/-- `addDataReversed` is `addData` of the reversed bytes. -/
-theorem addDataReversed_eq (m : CDRMessage) (d : List Octet) :
-    addDataReversed m d = addData m d.reverse := by
-  simp [addDataReversed, addData]
-
-/-- Reversing does not change how many bytes are written. -/
-theorem addDataReversed_wPos {m m' : CDRMessage} {d : List Octet}
-    (h : addDataReversed m d = some m') : m'.wPos = m.wPos + d.length := by
-  rw [addDataReversed_eq] at h; simpa using addData_wPos h
-
--- § addOctet
-
-/-- `addOctet`: one-byte `addData`. -/
-def addOctet (m : CDRMessage) (o : Octet) : Option CDRMessage := addData m [o]
-
-/-- `addOctet` writes exactly the octet. -/
-theorem addOctet_eq (m : CDRMessage) (o : Octet) : addOctet m o = addData m [o] := rfl
-
-/-- A sequence of `addOctet` calls. -/
-def addOctets (m : CDRMessage) : List Octet → Option CDRMessage
-  | [] => some m
-  | o :: os => (addOctet m o).bind (fun m' => addOctets m' os)
-
-/-- Writing octets one by one equals writing them at once (well-formed start). -/
-theorem addOctets_eq : ∀ (l : List Octet) {m : CDRMessage}, WF m → addOctets m l = addData m l
-  | [], _, h => by simp [addOctets, addData_nil h]
-  | o :: os, m, h => by
-    have e : addData m (o :: os) = (addData m [o]).bind (fun m' => addData m' os) :=
-      (addData_append m [o] os).symm
-    rw [e]; simp only [addOctets, addOctet]
-    cases h' : addData m [o] with
-    | none => rfl
-    | some m' => simp only [Option.bind_some]; exact addOctets_eq os (addData_WF h')
-
--- § addUshort
-
-def u16Lo (u : UInt16) : Octet := UInt8.ofNat (u.toNat % 256)
-def u16Hi (u : UInt16) : Octet := UInt8.ofNat (u.toNat / 256)
-
-/-- Byte image of a `unsigned short` in the given message endianness (host = default). -/
-def ushortBytes (e : Endianness) (u : UInt16) : List Octet :=
-  if e = DEFAULT_ENDIAN then [u16Lo u, u16Hi u] else [u16Hi u, u16Lo u]
-
-/-- `addUshort`: memcpy of host order if the message is in `DEFAULT_ENDIAN`, else
-`o[1]` then `o[0]` as two separate writes. -/
-def addUshort (m : CDRMessage) (u : UInt16) : Option CDRMessage :=
-  if m.endian = DEFAULT_ENDIAN then addData m [u16Lo u, u16Hi u]
-  else (addData m [u16Hi u]).bind (fun m' => addData m' [u16Lo u])
-
-/-- `addUshort` writes `ushortBytes` of the message endianness. -/
-theorem addUshort_eq (m : CDRMessage) (u : UInt16) :
-    addUshort m u = addData m (ushortBytes m.endian u) := by
-  unfold addUshort ushortBytes; split
-  · rfl
-  · rw [addData_append]; rfl
-
-/-- Little-endian message: low byte first. -/
-theorem ushortBytes_little (u : UInt16) : ushortBytes .little u = [u16Lo u, u16Hi u] := rfl
-
-/-- Big-endian message: high byte first. -/
-theorem ushortBytes_big (u : UInt16) : ushortBytes .big u = [u16Hi u, u16Lo u] := rfl
-
-/-- Every ushort occupies exactly 2 bytes. -/
-theorem ushortBytes_length (e : Endianness) (u : UInt16) : (ushortBytes e u).length = 2 := by
-  unfold ushortBytes; split <;> rfl
-
-/-- The two bytes reconstruct the value (`lo + 256·hi = U`). -/
-theorem u16_roundtrip (u : UInt16) : (u16Lo u).toNat + 256 * (u16Hi u).toNat = u.toNat := by
-  have := u.toNat_lt; simp [u16Lo, u16Hi]; omega
-
-/-- The two endiannesses produce mirror images of each other. -/
-theorem ushortBytes_swap (u : UInt16) : ushortBytes .big u = (ushortBytes .little u).reverse := rfl
-
--- § addEntityId
-
-structure EntityId where
-  key0 : Octet
-  key1 : Octet
-  key2 : Octet
-  kind : Octet
-
-def entityIdBytes (e : Endianness) (id : EntityId) : List Octet :=
-  if e = .big then [id.key0, id.key1, id.key2, id.kind] else [id.kind, id.key2, id.key1, id.key0]
-
-/-- `addEntityId`: four `addOctet`s, order chosen by `msg_endian == BIGEND`. -/
-def addEntityId (m : CDRMessage) (id : EntityId) : Option CDRMessage :=
-  if m.endian = .big then addOctets m [id.key0, id.key1, id.key2, id.kind]
-  else addOctets m [id.kind, id.key2, id.key1, id.key0]
-
-/-- `addEntityId` writes `entityIdBytes` of the message endianness. -/
-theorem addEntityId_eq {m : CDRMessage} (h : WF m) (id : EntityId) :
-    addEntityId m id = addData m (entityIdBytes m.endian id) := by
-  unfold addEntityId entityIdBytes; split <;> exact addOctets_eq _ h
-
-/-- Big endian: entityKey[0..2] then entityKind. -/
-theorem entityIdBytes_big (id : EntityId) :
-    entityIdBytes .big id = [id.key0, id.key1, id.key2, id.kind] := rfl
-
-/-- Little endian: the exact reverse of the big-endian image. -/
-theorem entityIdBytes_little (id : EntityId) :
-    entityIdBytes .little id = (entityIdBytes .big id).reverse := rfl
-
-/-- An entity id occupies 4 bytes. -/
-theorem entityIdBytes_length (e : Endianness) (id : EntityId) :
-    (entityIdBytes e id).length = 4 := by
-  unfold entityIdBytes; split <;> rfl
-
--- § addParameter
-
-structure Parameter where
-  parameterId : UInt16
-  length : UInt16
-  value : List Octet
-
-/-- The `param->length` bytes read from `param->value`. -/
-def Parameter.payload (p : Parameter) : List Octet := p.value.take p.length.toNat
-
-def parameterBytes (e : Endianness) (p : Parameter) : List Octet :=
-  ushortBytes e p.parameterId ++ ushortBytes e p.length ++
-    (if e = DEFAULT_ENDIAN then p.payload else p.payload.reverse)
-
-/-- `addParameter`: id, length, then value (reversed when not `DEFAULT_ENDIAN`). -/
-def addParameter (m : CDRMessage) (p : Parameter) : Option CDRMessage :=
-  (addUshort m p.parameterId).bind fun m1 =>
-  (addUshort m1 p.length).bind fun m2 =>
-  if m2.endian = DEFAULT_ENDIAN then addData m2 p.payload else addDataReversed m2 p.payload
-
-/-- `addParameter` writes `parameterBytes` of the message endianness. -/
-theorem addParameter_eq (m : CDRMessage) (p : Parameter) :
-    addParameter m p = addData m (parameterBytes m.endian p) := by
-  unfold addParameter parameterBytes
-  rw [addUshort_eq, ← addData_append, ← addData_append]
-  cases h1 : addData m (ushortBytes m.endian p.parameterId) with
-  | none => rfl
-  | some m1 =>
-    have e1 := (addData_spec h1).2.2
-    simp only [Option.bind_some, addUshort_eq, e1]
-    cases h2 : addData m1 (ushortBytes m.endian p.length) with
-    | none => rfl
-    | some m2 =>
-      have e2 := (addData_spec h2).2.2
-      simp only [Option.bind_some, e2, e1, addDataReversed_eq]
-      split <;> rfl
-
-/-- A parameter occupies 4 + `length` bytes when the value is long enough. -/
-theorem parameterBytes_length (e : Endianness) (p : Parameter)
-    (h : p.length.toNat ≤ p.value.length) :
-    (parameterBytes e p).length = 4 + p.length.toNat := by
-  unfold parameterBytes Parameter.payload
-  split <;> simp [ushortBytes_length, List.length_take] <;> omega
-
-/-- In default endianness the value bytes are copied verbatim. -/
-theorem parameterBytes_default (p : Parameter) :
-    parameterBytes DEFAULT_ENDIAN p =
-      ushortBytes DEFAULT_ENDIAN p.parameterId ++ ushortBytes DEFAULT_ENDIAN p.length ++ p.payload := by
-  simp [parameterBytes]
-
-/-- In the other endianness the whole value is byte-reversed. -/
-theorem parameterBytes_swapped (p : Parameter) :
-    parameterBytes .big p = ushortBytes .big p.parameterId ++ ushortBytes .big p.length ++ p.payload.reverse := by
-  simp [parameterBytes, DEFAULT_ENDIAN, defaultEndianOf]
-
--- § createHeader
-
-structure Header where
-  versionMajor : Octet
-  versionMinor : Octet
-  vendorId : Octet × Octet
-  guidPrefix : Fin 12 → Octet
-
-/-- 'R' 'T' 'P' 'S' as octets. -/
-def rtpsMagic : List Octet := [82, 84, 80, 83]
-
-/-- The magic octets are the ASCII codes of "RTPS". -/
-theorem rtpsMagic_ascii : rtpsMagic.map UInt8.toNat = "RTPS".toList.map Char.toNat := by decide
-
-def headerBytes (h : Header) : List Octet :=
-  rtpsMagic ++ [h.versionMajor, h.versionMinor] ++ [h.vendorId.1, h.vendorId.2] ++ List.ofFn h.guidPrefix
-
-/-- `createHeader`: init to `RTPSMESSAGE_HEADER_SIZE`, then 20 `addOctet`s; `catch → false`. -/
-def createHeader (m : CDRMessage) (h : Header) : Bool × CDRMessage :=
-  let m0 := initCDRMsgSized m RTPSMESSAGE_HEADER_SIZE
-  match addOctets m0 (headerBytes h) with
-  | some m' => (true, m')
-  | none => (false, m0)
-
-/-- The header is exactly `RTPSMESSAGE_HEADER_SIZE` = 20 bytes. -/
-theorem headerBytes_length (h : Header) : (headerBytes h).length = RTPSMESSAGE_HEADER_SIZE := by
-  simp [headerBytes, rtpsMagic, RTPSMESSAGE_HEADER_SIZE]
-
-/-- `createHeader` always returns `true` and the message holds exactly the header bytes. -/
-theorem createHeader_spec (m : CDRMessage) (h : Header) :
-    createHeader m h = (true, { m with buffer := headerBytes h, maxSize := RTPSMESSAGE_HEADER_SIZE }) := by
-  unfold createHeader; dsimp only
-  rw [addOctets_eq _ (initCDRMsgSized_WF _ _), addData_some _ _ (by
-    simp [initCDRMsgSized, CDRMessage.wPos, headerBytes_length])]
-  rfl
-
-/-- After `createHeader` the buffer is completely full (`w_pos = max_size`). -/
-theorem createHeader_full (m : CDRMessage) (h : Header) :
-    (createHeader m h).2.wPos = (createHeader m h).2.maxSize := by
-  rw [createHeader_spec]; exact headerBytes_length h
-
-/-- `createHeader` does not change the message endianness. -/
-theorem createHeader_endian (m : CDRMessage) (h : Header) :
-    (createHeader m h).2.endian = m.endian := by
-  rw [createHeader_spec]
-
-/-- Bytes 0–3 are "RTPS". -/
-theorem headerBytes_magic (h : Header) : (headerBytes h).take 4 = rtpsMagic := by
-  simp [headerBytes, rtpsMagic]
-
-/-- Bytes 4,5 are version major, minor. -/
-theorem headerBytes_version (h : Header) :
-    (headerBytes h)[4]? = some h.versionMajor ∧ (headerBytes h)[5]? = some h.versionMinor := by
-  simp [headerBytes, rtpsMagic]
-
-/-- Bytes 6,7 are vendorId[0], vendorId[1]. -/
-theorem headerBytes_vendor (h : Header) :
-    (headerBytes h)[6]? = some h.vendorId.1 ∧ (headerBytes h)[7]? = some h.vendorId.2 := by
-  simp [headerBytes, rtpsMagic]
-
-/-- Bytes 8+i (i < 12) are guidPrefix[i]. -/
-theorem headerBytes_guid (h : Header) (i : Fin 12) :
-    (headerBytes h)[8 + i.val]? = some (h.guidPrefix i) := by
-  have hA : (rtpsMagic ++ [h.versionMajor, h.versionMinor] ++ [h.vendorId.1, h.vendorId.2]).length = 8 := rfl
-  unfold headerBytes
-  rw [List.getElem?_append_right (by omega), hA, Nat.add_sub_cancel_left, List.getElem?_ofFn]
-  simp [i.isLt]
-
--- § createSubmessageHeader
-
-/-- The guard `i >= 0` of `for(uint i = 7; i >= 0; i--)` is always true for unsigned `i`. -/
-theorem unsigned_loop_guard_always_true (i : UInt32) : i ≥ 0 := UInt32.zero_le
-
-/-- Decrementing the unsigned counter at 0 wraps to 2^32 - 1 instead of leaving the loop. -/
-theorem unsigned_loop_wraps : (0 : UInt32) - 1 = 4294967295 := by decide
-
-/-- Arithmetic flags encoding: element i contributes 2^i. -/
-def flagsNat : List Bool → Nat
-  | [] => 0
-  | b :: bs => b.toNat + 2 * flagsNat bs
-
-/-- Intended loop result: `flags |= BIT(i)` for every i in 0..7 with `flags[i]` set. -/
-def flagsOctet (f : Fin 8 → Bool) : Octet := UInt8.ofNat (flagsNat (List.ofFn f))
-
-/-- The encoding of n flags is below 2^n. -/
-theorem flagsNat_lt : ∀ l : List Bool, flagsNat l < 2 ^ l.length
-  | [] => by simp [flagsNat]
-  | b :: bs => by
-    have := flagsNat_lt bs; have := Bool.toNat_le b
-    simp only [flagsNat, List.length_cons, Nat.pow_succ]; omega
-
-/-- Bit i of the encoding is flags[i]. -/
-theorem flagsNat_bit : ∀ (l : List Bool) (i : Nat) (hi : i < l.length),
-    flagsNat l / 2 ^ i % 2 = (l[i]).toNat
-  | b :: bs, 0, _ => by have := Bool.toNat_le b; simp [flagsNat]; omega
-  | b :: bs, i + 1, hi => by
-    have hb := Bool.toNat_le b
-    have ih := flagsNat_bit bs i (by simp at hi; omega)
-    rw [Nat.pow_succ', ← Nat.div_div_eq_div_mul]
-    have : (flagsNat (b :: bs)) / 2 = flagsNat bs := by simp [flagsNat]; omega
-    rw [this, ih]; rfl
-
-/-- The 8 flags fit in one octet (no truncation by `UInt8.ofNat`). -/
-theorem flagsOctet_toNat (f : Fin 8 → Bool) : (flagsOctet f).toNat = flagsNat (List.ofFn f) := by
-  have := flagsNat_lt (List.ofFn f); simp [List.length_ofFn] at this
-  simp [flagsOctet]; omega
-
-/-- Bit i of the flags octet is set iff `SubMH->flags[i]`. -/
-theorem flagsOctet_bit (f : Fin 8 → Bool) (i : Fin 8) :
-    (flagsOctet f).toNat / 2 ^ i.val % 2 = (f i).toNat := by
-  rw [flagsOctet_toNat, flagsNat_bit _ _ (by simp only [List.length_ofFn]; exact i.isLt),
-    List.getElem_ofFn]
-
-structure SubmessageHeader where
-  submessageId : Octet
-  flags : Fin 8 → Bool
-
-/-- The 16-bit `unsigned short submsgsize` parameter: a size truncated mod 2^16. -/
-def toUshort (n : Nat) : UInt16 := UInt16.ofNat n
-
-def submessageHeaderBytes (e : Endianness) (sh : SubmessageHeader) (size : Nat) : List Octet :=
-  [sh.submessageId, flagsOctet sh.flags] ++ ushortBytes e (toUshort size)
-
-/-- `createSubmessageHeader`: init to 4 bytes, id, flags, `addUshort(size)`; `catch → false`. -/
-def createSubmessageHeader (m : CDRMessage) (sh : SubmessageHeader) (size : Nat) :
-    Bool × CDRMessage :=
-  let m0 := initCDRMsgSized m RTPSMESSAGE_SUBMESSAGEHEADER_SIZE
-  match (addOctet m0 sh.submessageId).bind (fun m1 =>
-      (addOctet m1 (flagsOctet sh.flags)).bind (fun m2 => addUshort m2 (toUshort size))) with
-  | some m' => (true, m')
-  | none => (false, m0)
-
-/-- A submessage header is exactly 4 bytes. -/
-theorem submessageHeaderBytes_length (e : Endianness) (sh : SubmessageHeader) (size : Nat) :
-    (submessageHeaderBytes e sh size).length = RTPSMESSAGE_SUBMESSAGEHEADER_SIZE := by
-  simp [submessageHeaderBytes, ushortBytes_length, RTPSMESSAGE_SUBMESSAGEHEADER_SIZE]
-
-/-- `createSubmessageHeader` always returns `true`; the message holds exactly the 4 header
-bytes, encoded in the endianness of the message it writes into. -/
-theorem createSubmessageHeader_spec (m : CDRMessage) (sh : SubmessageHeader) (size : Nat) :
-    createSubmessageHeader m sh size =
-      (true, { m with buffer := submessageHeaderBytes m.endian sh size,
-                      maxSize := RTPSMESSAGE_SUBMESSAGEHEADER_SIZE }) := by
-  unfold createSubmessageHeader submessageHeaderBytes
-  simp [addOctet, addUshort_eq, addData, CDRMessage.wPos, initCDRMsgSized, ushortBytes_length,
-    RTPSMESSAGE_SUBMESSAGEHEADER_SIZE]
-
-/-- `octetsToNextHeader` is written in the endianness of the target message, and is the
-size modulo 2^16 (`unsigned short` parameter). -/
-theorem createSubmessageHeader_size_field (m : CDRMessage) (sh : SubmessageHeader) (size : Nat) :
-    (createSubmessageHeader m sh size).2.buffer.drop 2 = ushortBytes m.endian (toUshort size) ∧
-      (toUshort size).toNat = size % 65536 := by
-  rw [createSubmessageHeader_spec]; simp [submessageHeaderBytes, toUshort]
-
-/-- Byte 0 is the submessage id, byte 1 is the flags octet. -/
-theorem createSubmessageHeader_id_flags (m : CDRMessage) (sh : SubmessageHeader) (size : Nat) :
-    (createSubmessageHeader m sh size).2.buffer.take 2 = [sh.submessageId, flagsOctet sh.flags] := by
-  rw [createSubmessageHeader_spec]; simp [submessageHeaderBytes]
-
-/-- After `createSubmessageHeader` the 4-byte buffer is full: any further non-empty append throws. -/
-theorem createSubmessageHeader_full (m : CDRMessage) (sh : SubmessageHeader) (size : Nat)
-    (d : List Octet) (hd : d ≠ []) : addData (createSubmessageHeader m sh size).2 d = none := by
-  rw [addData_none_iff, createSubmessageHeader_spec]
-  have : d.length > 0 := List.length_pos_iff.mpr hd
-  simp [CDRMessage.wPos, submessageHeaderBytes_length, RTPSMESSAGE_SUBMESSAGEHEADER_SIZE] at *
-  omega
-
-/-- After `createHeader` the 20-byte buffer is full: any further non-empty append throws. -/
-theorem createHeader_append_throws (m : CDRMessage) (h : Header) (d : List Octet) (hd : d ≠ []) :
-    addData (createHeader m h).2 d = none := by
-  rw [addData_none_iff, createHeader_spec]
-  have : d.length > 0 := List.length_pos_iff.mpr hd
-  simp [CDRMessage.wPos, headerBytes_length] at *
-  omega
-
--- § Constructor / destructor
-
-/-- The constructor and destructor have no effect (empty bodies). -/
-theorem ctor_dtor_no_state : True := trivial
-
-end MoonDDS.RtpsMessageSerialization
-
-
-
-## FILE: /mnt/user-data/outputs/DataSubmessageAssembly.lean
-/-!
-# MODULE: data_submessage_assembly
-SOURCES: src/cpp/submessages/DataSubMessage.hpp
-Assembly of an RTPS DATA submessage (extra flags, octetsToInlineQos, reader/writer entity
-ids, optional inline-QoS parameter list with sentinel, optional serialized payload) and of a
-complete one-submessage RTPS message, together with the exact behaviour of the reference
-code as written and the repaired layout the C++ implementation must produce.
-
-## Source semantics
-* The body is built in a fresh buffer of `RTPSMESSAGE_MAX_SIZE` whose endianness is BIG when
-  flags[0] is set, LITTLE otherwise (the opposite of the RTPS 2.x E-flag convention).
-* Body = extra flags (0) · octetsToInlineQos (12) · readerId · writerId ·
-  [flags[1]: every inline-QoS parameter · PID_SENTINEL · 0] · [flags[2]∨flags[3]: payload,
-  reversed when not in DEFAULT_ENDIAN]; overflow inside `try` → `return false`.
-* Inline QoS is written at body offset 12 whereas octetsToInlineQos points to offset 16.
-* Then, outside `try`, the submessage header is written into `msg` (re-initialised to 4
-  bytes, endianness of `msg`, size = body length mod 2^16) and the body is appended; since
-  the 4-byte buffer is full, that append always throws. The heap buffer is never freed.
-* `createMessageData` writes the 20-byte header, ignores `createSubmessageData`'s result and
-  appends its local `submsg`: result is `false` when the body fits, and `true` with only the
-  header (DATA silently dropped) when the body overflows and the local buffer is empty.
-* Intended layout (for moonds): header(20) · id · flags · octetsToNextHeader = body length
-  (submessage endianness) · body.
-
-## Form template identifiers
-DataSubM_t → DataSubM (header, readerId, writerId, inlineQos, payload)
-createSubmessageData → createSubmessageData (outcome) / buildDataBody (try block)
-createMessageData → createMessageData; correct output → intendedSubmessage / intendedMessage
-RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG, PID_SENTINEL → same names
-Primitives restated from rtps_message_serialization (CDRMessageCreator.cpp) so this file
-is checkable on its own.
--/
-
-namespace MoonDDS.DataSubmessageAssembly
-
--- § Primitives restated from rtps_message_serialization
-
-
-abbrev Octet := UInt8
-
--- § Endianness
-
-inductive Endianness where
-  | big
-  | little
+inductive CdrError where
+  | bufferFull
 deriving DecidableEq, Repr
 
-/-- Preprocessor selection: `some e` = the macro for `e` is defined, `none` = neither. -/
-def defaultEndianOf : Option Endianness → Endianness
-  | some .little => .little
-  | some .big => .big
-  | none => .little
-
-/-- `DEFAULT_ENDIAN` on the gcc/Linux target, where neither macro is defined. -/
-def DEFAULT_ENDIAN : Endianness := defaultEndianOf none
-
-/-- `#if defined(__LITTLE_ENDIAN__)` selects `LITTLEEND`. -/
-theorem defaultEndian_littleMacro : defaultEndianOf (some .little) = .little := rfl
-
-/-- `#elif defined(__BIG_ENDIAN__)` selects `BIGEND`. -/
-theorem defaultEndian_bigMacro : defaultEndianOf (some .big) = .big := rfl
-
-/-- `#else` falls back to `LITTLEEND`. -/
-theorem defaultEndian_noMacro : defaultEndianOf none = .little := rfl
-
-/-- On the build target `DEFAULT_ENDIAN` is little endian. -/
-theorem DEFAULT_ENDIAN_eq : DEFAULT_ENDIAN = .little := rfl
-
--- § Message buffer
-
-structure CDRMessage where
-  buffer : List Octet
+/-- `CDRMessage_t`: `buffer` holds the bytes written so far, so `w_pos = buffer.length`. -/
+structure CdrMessage where
+  buffer : List UInt8
   maxSize : Nat
   endian : Endianness
+  allocated : Bool
+deriving DecidableEq, Repr
 
-/-- `w_pos`: number of bytes written so far. -/
-def CDRMessage.wPos (m : CDRMessage) : Nat := m.buffer.length
+def CdrMessage.wPos (m : CdrMessage) : Nat := m.buffer.length
 
-/-- Well-formedness invariant: the write position never exceeds the capacity. -/
-def WF (m : CDRMessage) : Prop := m.wPos ≤ m.maxSize
+/-- Result of a mutating C++ call: the (possibly partially written) message and the
+exception it threw, if any. -/
+structure Outcome where
+  msg : CdrMessage
+  err : Option CdrError
+deriving DecidableEq, Repr
 
-def RTPSMESSAGE_HEADER_SIZE : Nat := 20
-def RTPSMESSAGE_SUBMESSAGEHEADER_SIZE : Nat := 4
+abbrev Op := CdrMessage → Outcome
 
--- § initCDRMsg
+def Op.ok : Op := fun m => ⟨m, none⟩
 
-/-- `initCDRMsg(msg, size)`: free, reallocate `size` bytes, `w_pos = 0`. -/
-def initCDRMsgSized (m : CDRMessage) (size : Nat) : CDRMessage :=
-  { m with buffer := [], maxSize := size }
+/-- C++ statement sequencing: a throw skips the rest but keeps the mutations so far. -/
+def Op.seq (a b : Op) : Op := fun m =>
+  match a m with
+  | ⟨m', some e⟩ => ⟨m', some e⟩
+  | ⟨m', none⟩ => b m'
 
-/-- `initCDRMsg(msg)`: same with `RTPSMESSAGE_MAX_SIZE` (passed as `rtpsMax`). -/
-def initCDRMsg (rtpsMax : Nat) (m : CDRMessage) : CDRMessage :=
-  { m with buffer := [], maxSize := rtpsMax }
+-- § Default endianness
 
-/-- `msg->w_pos = 0` after initialisation. -/
-theorem initCDRMsgSized_wPos (m : CDRMessage) (size : Nat) :
-    (initCDRMsgSized m size).wPos = 0 := rfl
+def defaultEndianFor (littleMacro bigMacro : Bool) : Endianness :=
+  if littleMacro then .little else if bigMacro then .big else .little
 
-/-- `msg->max_size = size` after initialisation. -/
-theorem initCDRMsgSized_maxSize (m : CDRMessage) (size : Nat) :
-    (initCDRMsgSized m size).maxSize = size := rfl
+/-- The configuration of the moonds build: gcc on Linux defines neither macro. -/
+def defaultEndian : Endianness := defaultEndianFor false false
 
-/-- `free(msg->buffer)`: previous content is discarded. -/
-theorem initCDRMsgSized_buffer (m : CDRMessage) (size : Nat) :
-    (initCDRMsgSized m size).buffer = [] := rfl
+/-- S1: the preprocessor cascade picks `LITTLEEND`, `BIGEND`, `LITTLEEND` in that order. -/
+theorem defaultEndianFor_cases (l b : Bool) :
+    defaultEndianFor l b = (if l = false ∧ b = true then .big else .little) := by
+  cases l <;> cases b <;> rfl
 
-/-- Initialisation does not change `msg_endian`. -/
-theorem initCDRMsgSized_endian (m : CDRMessage) (size : Nat) :
-    (initCDRMsgSized m size).endian = m.endian := rfl
+/-- S1: with neither macro defined (gcc/Linux) the default is little-endian. -/
+theorem defaultEndian_eq_little : defaultEndian = .little := rfl
 
-/-- A freshly initialised message is well formed. -/
-theorem initCDRMsgSized_WF (m : CDRMessage) (size : Nat) : WF (initCDRMsgSized m size) := by
-  simp [WF, CDRMessage.wPos, initCDRMsgSized]
+-- § Construction and initialisation
 
-/-- The parameterless `initCDRMsg` is the sized one at `RTPSMESSAGE_MAX_SIZE`. -/
-theorem initCDRMsg_eq (rtpsMax : Nat) (m : CDRMessage) :
-    initCDRMsg rtpsMax m = initCDRMsgSized m rtpsMax := rfl
+variable (maxMsgSize : Nat)
 
-/-- Both initialisers always return `true`. -/
-theorem initCDRMsg_returns_true : True := trivial
+/-- `CDRMessage_t::CDRMessage_t()`. -/
+def CdrMessage.fresh : CdrMessage :=
+  { buffer := [], maxSize := maxMsgSize, endian := .big, allocated := false }
+
+/-- S2: a fresh message is empty, unallocated, sized `RTPSMESSAGE_MAX_SIZE`, big-endian. -/
+theorem fresh_spec :
+    (CdrMessage.fresh maxMsgSize).wPos = 0 ∧ (CdrMessage.fresh maxMsgSize).allocated = false ∧
+    (CdrMessage.fresh maxMsgSize).maxSize = maxMsgSize ∧
+    (CdrMessage.fresh maxMsgSize).endian = .big :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-- `initCDRMsg(msg, size)`. -/
+def initMsg (m : CdrMessage) (size : Nat) : CdrMessage :=
+  { buffer := [], maxSize := size, endian := m.endian, allocated := true }
+
+/-- `initCDRMsg(msg)`. -/
+def initMsgDefault (m : CdrMessage) : CdrMessage := initMsg m maxMsgSize
+
+/-- S3: initialisation empties the buffer, allocates `size` bytes, keeps the endianness. -/
+theorem initMsg_spec (m : CdrMessage) (size : Nat) :
+    (initMsg m size).wPos = 0 ∧ (initMsg m size).maxSize = size ∧
+    (initMsg m size).endian = m.endian ∧ (initMsg m size).allocated = true :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-- S3: the previous contents are irrelevant — only the endianness survives. -/
+theorem initMsg_forgets (m₁ m₂ : CdrMessage) (size : Nat) (h : m₁.endian = m₂.endian) :
+    initMsg m₁ size = initMsg m₂ size := by
+  simp [initMsg, h]
+
+/-- S4: the size-less overload uses `RTPSMESSAGE_MAX_SIZE`. -/
+theorem initMsgDefault_eq (m : CdrMessage) :
+    initMsgDefault maxMsgSize m = initMsg m maxMsgSize := rfl
 
 -- § addData
 
-/-- `addData`: throw when `w_pos + length > max_size`, else memcpy and advance. -/
-def addData (m : CDRMessage) (d : List Octet) : Option CDRMessage :=
-  if m.wPos + d.length > m.maxSize then none
-  else some { m with buffer := m.buffer ++ d }
+def addData (bytes : List UInt8) : Op := fun m =>
+  if m.wPos + bytes.length > m.maxSize then ⟨m, some .bufferFull⟩
+  else ⟨{ m with buffer := m.buffer ++ bytes }, none⟩
 
-/-- `addData` throws exactly when the data does not fit. -/
-theorem addData_none_iff (m : CDRMessage) (d : List Octet) :
-    addData m d = none ↔ m.wPos + d.length > m.maxSize := by
+/-- S5: `addData` throws exactly on overflow. -/
+theorem addData_err_iff (bytes : List UInt8) (m : CdrMessage) :
+    (addData bytes m).err = some .bufferFull ↔ m.wPos + bytes.length > m.maxSize := by
   unfold addData; split <;> simp_all
 
-/-- When the data fits, `addData` appends exactly `d`. -/
-theorem addData_some (m : CDRMessage) (d : List Octet) (h : m.wPos + d.length ≤ m.maxSize) :
-    addData m d = some { m with buffer := m.buffer ++ d } := by
-  unfold addData; rw [if_neg (by omega)]
+/-- S5: on overflow the message is untouched (the throw precedes `memcpy`). -/
+theorem addData_overflow (bytes : List UInt8) (m : CdrMessage)
+    (h : m.wPos + bytes.length > m.maxSize) : addData bytes m = ⟨m, some .bufferFull⟩ := by
+  simp [addData, h]
 
-/-- On success the result's buffer is old buffer ++ data, capacity and endian unchanged. -/
-theorem addData_spec {m m' : CDRMessage} {d : List Octet} (h : addData m d = some m') :
-    m'.buffer = m.buffer ++ d ∧ m'.maxSize = m.maxSize ∧ m'.endian = m.endian := by
-  unfold addData at h; split at h
-  · cases h
-  · cases h; exact ⟨rfl, rfl, rfl⟩
+/-- S6: on success the bytes are appended at `w_pos`. -/
+theorem addData_ok (bytes : List UInt8) (m : CdrMessage)
+    (h : m.wPos + bytes.length ≤ m.maxSize) :
+    addData bytes m = ⟨{ m with buffer := m.buffer ++ bytes }, none⟩ := by
+  simp [addData, Nat.not_lt.mpr h]
 
-/-- `msg->w_pos += length` on success. -/
-theorem addData_wPos {m m' : CDRMessage} {d : List Octet} (h : addData m d = some m') :
-    m'.wPos = m.wPos + d.length := by
-  have := (addData_spec h).1; simp [CDRMessage.wPos, this]
+/-- S6: on success `w_pos` advances by `length`. -/
+theorem addData_wPos (bytes : List UInt8) (m : CdrMessage)
+    (h : m.wPos + bytes.length ≤ m.maxSize) :
+    (addData bytes m).msg.wPos = m.wPos + bytes.length := by
+  rw [addData_ok bytes m h]; simp [CdrMessage.wPos]
 
-/-- A successful write preserves `w_pos ≤ max_size`. -/
-theorem addData_WF {m m' : CDRMessage} {d : List Octet} (h : addData m d = some m') : WF m' := by
-  unfold addData at h; split at h
-  · cases h
-  · cases h; simp [WF, CDRMessage.wPos] at *; omega
+/-- S7: `addData` keeps `max_size`, `msg_endian` and the allocation flag. -/
+theorem addData_frame (bytes : List UInt8) (m : CdrMessage) :
+    (addData bytes m).msg.maxSize = m.maxSize ∧ (addData bytes m).msg.endian = m.endian ∧
+    (addData bytes m).msg.allocated = m.allocated := by
+  unfold addData; split <;> simp
 
-/-- Writing zero bytes into a well-formed message succeeds and changes nothing. -/
-theorem addData_nil {m : CDRMessage} (h : WF m) : addData m [] = some m := by
-  unfold addData WF at *; rw [if_neg (by simp; omega)]; simp
-
-/-- Two consecutive writes behave like one write of the concatenation. -/
-theorem addData_append (m : CDRMessage) (a b : List Octet) :
-    (addData m a).bind (fun m' => addData m' b) = addData m (a ++ b) := by
-  unfold addData CDRMessage.wPos
-  by_cases h1 : m.buffer.length + a.length > m.maxSize
-  · rw [if_pos h1, if_pos (by simp; omega)]; rfl
-  · rw [if_neg h1]; simp only [Option.bind_some, List.length_append, List.append_assoc]
-    by_cases h2 : m.buffer.length + (a.length + b.length) > m.maxSize
-    · rw [if_pos (by omega), if_pos h2]
-    · rw [if_neg (by omega), if_neg h2]
-
--- § appendMsg
-
-/-- `appendMsg(first, second)` = `addData(first, second->buffer, second->w_pos)`. -/
-def appendMsg (first second : CDRMessage) : Option CDRMessage :=
-  addData first second.buffer
-
-/-- `appendMsg` copies exactly the written part of `second`. -/
-theorem appendMsg_eq (first second : CDRMessage) :
-    appendMsg first second = addData first second.buffer := rfl
-
-/-- `appendMsg` throws iff `second` does not fit in the remaining capacity of `first`. -/
-theorem appendMsg_none_iff (first second : CDRMessage) :
-    appendMsg first second = none ↔ first.wPos + second.wPos > first.maxSize :=
-  addData_none_iff first second.buffer
+/-- S16: `addData` preserves `w_pos ≤ max_size`. -/
+theorem addData_inv (bytes : List UInt8) (m : CdrMessage) (h : m.wPos ≤ m.maxSize) :
+    (addData bytes m).msg.wPos ≤ (addData bytes m).msg.maxSize := by
+  unfold addData; split
+  · exact h
+  · simp [CdrMessage.wPos] at *; omega
 
 -- § addDataReversed
 
-/-- `addDataReversed`: same bound check, writes `data[length-1-i]` at position `i`. -/
-def addDataReversed (m : CDRMessage) (d : List Octet) : Option CDRMessage :=
-  if m.wPos + d.length > m.maxSize then none
-  else some { m with buffer := m.buffer ++ d.reverse }
+def addDataReversed (bytes : List UInt8) : Op := fun m =>
+  if m.wPos + bytes.length > m.maxSize then ⟨m, some .bufferFull⟩
+  else ⟨{ m with buffer := m.buffer ++ bytes.reverse }, none⟩
 
-/-- `addDataReversed` is `addData` of the reversed bytes. -/
-theorem addDataReversed_eq (m : CDRMessage) (d : List Octet) :
-    addDataReversed m d = addData m d.reverse := by
-  simp [addDataReversed, addData]
+/-- S8: `addDataReversed` is `addData` of the reversed bytes (same check, same length). -/
+theorem addDataReversed_eq (bytes : List UInt8) :
+    addDataReversed bytes = addData bytes.reverse := by
+  funext m; simp [addDataReversed, addData]
 
-/-- Reversing does not change how many bytes are written. -/
-theorem addDataReversed_wPos {m m' : CDRMessage} {d : List Octet}
-    (h : addDataReversed m d = some m') : m'.wPos = m.wPos + d.length := by
-  rw [addDataReversed_eq] at h; simpa using addData_wPos h
+/-- S8: position `w_pos + i` receives `data[length-1-i]`. -/
+theorem addDataReversed_getElem (bytes : List UInt8) (m : CdrMessage)
+    (h : m.wPos + bytes.length ≤ m.maxSize) (i : Nat) (hi : i < bytes.length) :
+    (addDataReversed bytes m).msg.buffer[m.wPos + i]? = bytes[bytes.length - 1 - i]? := by
+  rw [addDataReversed_eq, addData_ok _ _ (by simpa using h)]
+  simp only [CdrMessage.wPos]
+  rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
+    List.getElem?_reverse hi]
 
--- § addOctet
+/-- S7: `addDataReversed` keeps the frame. -/
+theorem addDataReversed_frame (bytes : List UInt8) (m : CdrMessage) :
+    (addDataReversed bytes m).msg.maxSize = m.maxSize ∧
+    (addDataReversed bytes m).msg.endian = m.endian := by
+  rw [addDataReversed_eq]; exact ⟨(addData_frame _ m).1, (addData_frame _ m).2.1⟩
 
-/-- `addOctet`: one-byte `addData`. -/
-def addOctet (m : CDRMessage) (o : Octet) : Option CDRMessage := addData m [o]
+-- § Octets
 
-/-- `addOctet` writes exactly the octet. -/
-theorem addOctet_eq (m : CDRMessage) (o : Octet) : addOctet m o = addData m [o] := rfl
+def addOctet (o : UInt8) : Op := addData [o]
 
-/-- A sequence of `addOctet` calls. -/
-def addOctets (m : CDRMessage) : List Octet → Option CDRMessage
-  | [] => some m
-  | o :: os => (addOctet m o).bind (fun m' => addOctets m' os)
+/-- S9: `addOctet` is a one-byte `addData`. -/
+theorem addOctet_eq (o : UInt8) : addOctet o = addData [o] := rfl
 
-/-- Writing octets one by one equals writing them at once (well-formed start). -/
-theorem addOctets_eq : ∀ (l : List Octet) {m : CDRMessage}, WF m → addOctets m l = addData m l
-  | [], _, h => by simp [addOctets, addData_nil h]
-  | o :: os, m, h => by
-    have e : addData m (o :: os) = (addData m [o]).bind (fun m' => addData m' os) :=
-      (addData_append m [o] os).symm
-    rw [e]; simp only [addOctets, addOctet]
-    cases h' : addData m [o] with
-    | none => rfl
-    | some m' => simp only [Option.bind_some]; exact addOctets_eq os (addData_WF h')
+/-- A run of `addOctet` statements. -/
+def addOctets : List UInt8 → Op
+  | [] => Op.ok
+  | o :: os => Op.seq (addOctet o) (addOctets os)
+
+/-- S10: writing octets one by one equals a single `addData` when they fit. -/
+theorem addOctets_ok (bytes : List UInt8) (m : CdrMessage)
+    (h : m.wPos + bytes.length ≤ m.maxSize) : addOctets bytes m = addData bytes m := by
+  induction bytes generalizing m with
+  | nil => simp [addOctets, Op.ok, addData_ok [] m (by simpa using h)]
+  | cons o os ih =>
+    have h1 : m.wPos + [o].length ≤ m.maxSize := by simp at h ⊢; omega
+    simp only [addOctets, Op.seq, addOctet, addData_ok [o] m h1]
+    have h2 : ({ m with buffer := m.buffer ++ [o] } : CdrMessage).wPos + os.length ≤
+        ({ m with buffer := m.buffer ++ [o] } : CdrMessage).maxSize := by
+      simp [CdrMessage.wPos] at h ⊢; omega
+    rw [ih _ h2, addData_ok _ _ h2, addData_ok _ _ h]
+    simp
+
+/-- S10: when they do not fit, exactly the octets that fit are written, then it throws. -/
+theorem addOctets_overflow (bytes : List UInt8) (m : CdrMessage)
+    (hle : m.wPos ≤ m.maxSize) (h : m.wPos + bytes.length > m.maxSize) :
+    addOctets bytes m =
+      ⟨{ m with buffer := m.buffer ++ bytes.take (m.maxSize - m.wPos) }, some .bufferFull⟩ := by
+  induction bytes generalizing m with
+  | nil => simp at h; omega
+  | cons o os ih =>
+    simp only [addOctets, Op.seq, addOctet]
+    by_cases hz : m.wPos = m.maxSize
+    · rw [addData_overflow [o] m (by simp; omega)]
+      simp [hz]
+    · have h1 : m.wPos + [o].length ≤ m.maxSize := by simp; omega
+      rw [addData_ok [o] m h1]
+      have hle' : ({ m with buffer := m.buffer ++ [o] } : CdrMessage).wPos ≤
+          ({ m with buffer := m.buffer ++ [o] } : CdrMessage).maxSize := by
+        simp [CdrMessage.wPos] at h1 ⊢; omega
+      have h' : ({ m with buffer := m.buffer ++ [o] } : CdrMessage).wPos + os.length >
+          ({ m with buffer := m.buffer ++ [o] } : CdrMessage).maxSize := by
+        simp [CdrMessage.wPos] at h ⊢; omega
+      simp only [ih _ hle' h']
+      have hk : m.maxSize - m.buffer.length = (m.maxSize - (m.buffer.length + 1)) + 1 := by
+        simp [CdrMessage.wPos] at hz hle; omega
+      simp [CdrMessage.wPos, hk, List.take_succ_cons]
 
 -- § addUshort
 
-def u16Lo (u : UInt16) : Octet := UInt8.ofNat (u.toNat % 256)
-def u16Hi (u : UInt16) : Octet := UInt8.ofNat (u.toNat / 256)
+def ushortLo (u : UInt16) : UInt8 := u.toUInt8
+def ushortHi (u : UInt16) : UInt8 := (u >>> 8).toUInt8
 
-/-- Byte image of a `unsigned short` in the given message endianness (host = default). -/
-def ushortBytes (e : Endianness) (u : UInt16) : List Octet :=
-  if e = DEFAULT_ENDIAN then [u16Lo u, u16Hi u] else [u16Hi u, u16Lo u]
+/-- The bytes `addUshort` produces for a message of endianness `e` on a little-endian host. -/
+def ushortBytes (e : Endianness) (u : UInt16) : List UInt8 :=
+  if e = defaultEndian then [ushortLo u, ushortHi u] else [ushortHi u, ushortLo u]
 
-/-- `addUshort`: memcpy of host order if the message is in `DEFAULT_ENDIAN`, else
-`o[1]` then `o[0]` as two separate writes. -/
-def addUshort (m : CDRMessage) (u : UInt16) : Option CDRMessage :=
-  if m.endian = DEFAULT_ENDIAN then addData m [u16Lo u, u16Hi u]
-  else (addData m [u16Hi u]).bind (fun m' => addData m' [u16Lo u])
+/-- `addUshort`, statement for statement: native `memcpy` of 2 bytes, or `o[1]` then `o[0]`. -/
+def addUshort (u : UInt16) : Op := fun m =>
+  if m.endian = defaultEndian then addData [ushortLo u, ushortHi u] m
+  else Op.seq (addData [ushortHi u]) (addData [ushortLo u]) m
 
-/-- `addUshort` writes `ushortBytes` of the message endianness. -/
-theorem addUshort_eq (m : CDRMessage) (u : UInt16) :
-    addUshort m u = addData m (ushortBytes m.endian u) := by
-  unfold addUshort ushortBytes; split
+/-- S11: the two bytes reassemble the value (low byte first in little-endian order). -/
+theorem ushort_bytes_reassemble (u : UInt16) :
+    (ushortLo u).toNat + 256 * (ushortHi u).toNat = u.toNat := by
+  simp [ushortLo, ushortHi, UInt16.toNat_toUInt8, UInt16.toNat_shiftRight]
+  have := u.toNat_lt; omega
+
+/-- S11: when it fits, `addUshort` appends `ushortBytes msg_endian u`. -/
+theorem addUshort_ok (u : UInt16) (m : CdrMessage) (h : m.wPos + 2 ≤ m.maxSize) :
+    addUshort u m = addData (ushortBytes m.endian u) m := by
+  unfold addUshort ushortBytes
+  split
   · rfl
-  · rw [addData_append]; rfl
+  · have h1 : m.wPos + [ushortHi u].length ≤ m.maxSize := by simp; omega
+    have h2 : ({ m with buffer := m.buffer ++ [ushortHi u] } : CdrMessage).wPos +
+        [ushortLo u].length ≤ m.maxSize := by simp [CdrMessage.wPos] at h ⊢; omega
+    simp only [Op.seq, addData_ok _ m h1]
+    rw [addData_ok _ _ h2, addData_ok _ _ (by simpa using h)]
+    simp
 
-/-- Little-endian message: low byte first. -/
-theorem ushortBytes_little (u : UInt16) : ushortBytes .little u = [u16Lo u, u16Hi u] := rfl
+/-- S11: little-endian messages get low byte first, big-endian ones high byte first. -/
+theorem ushortBytes_spec (u : UInt16) :
+    ushortBytes .little u = [ushortLo u, ushortHi u] ∧
+    ushortBytes .big u = [ushortHi u, ushortLo u] := by
+  simp [ushortBytes, defaultEndian, defaultEndianFor]
 
-/-- Big-endian message: high byte first. -/
-theorem ushortBytes_big (u : UInt16) : ushortBytes .big u = [u16Hi u, u16Lo u] := rfl
+/-- S12: with one free byte, the swapped branch leaves the high byte written and throws. -/
+theorem addUshort_partial_swapped (u : UInt16) (m : CdrMessage)
+    (he : m.endian ≠ defaultEndian) (h : m.wPos + 1 = m.maxSize) :
+    addUshort u m = ⟨{ m with buffer := m.buffer ++ [ushortHi u] }, some .bufferFull⟩ := by
+  have h1 : m.wPos + [ushortHi u].length ≤ m.maxSize := by simp; omega
+  simp only [addUshort, he, ↓reduceIte, Op.seq, addData_ok _ m h1]
+  rw [addData_overflow]
+  simp [CdrMessage.wPos] at h ⊢; omega
 
-/-- Every ushort occupies exactly 2 bytes. -/
-theorem ushortBytes_length (e : Endianness) (u : UInt16) : (ushortBytes e u).length = 2 := by
-  unfold ushortBytes; split <;> rfl
+/-- S12: with one free byte, the native branch writes nothing and throws. -/
+theorem addUshort_partial_native (u : UInt16) (m : CdrMessage)
+    (he : m.endian = defaultEndian) (h : m.wPos + 1 = m.maxSize) :
+    addUshort u m = ⟨m, some .bufferFull⟩ := by
+  simp only [addUshort, he, ↓reduceIte]
+  exact addData_overflow _ m (by simp; omega)
 
-/-- The two bytes reconstruct the value (`lo + 256·hi = U`). -/
-theorem u16_roundtrip (u : UInt16) : (u16Lo u).toNat + 256 * (u16Hi u).toNat = u.toNat := by
-  have := u.toNat_lt; simp [u16Lo, u16Hi]; omega
-
-/-- The two endiannesses produce mirror images of each other. -/
-theorem ushortBytes_swap (u : UInt16) : ushortBytes .big u = (ushortBytes .little u).reverse := rfl
+/-- S7: `addUshort` keeps `max_size` and `msg_endian`. -/
+theorem addUshort_frame (u : UInt16) (m : CdrMessage) :
+    (addUshort u m).msg.maxSize = m.maxSize ∧ (addUshort u m).msg.endian = m.endian := by
+  unfold addUshort
+  split
+  · exact ⟨(addData_frame _ m).1, (addData_frame _ m).2.1⟩
+  · have h0 := addData_frame [ushortHi u] m
+    unfold Op.seq
+    rcases hA : addData [ushortHi u] m with ⟨m1, e1⟩
+    rw [hA] at h0
+    cases e1 with
+    | some e => exact ⟨h0.1, h0.2.1⟩
+    | none =>
+      have h1 := addData_frame [ushortLo u] m1
+      exact ⟨h1.1.trans h0.1, h1.2.1.trans h0.2.1⟩
 
 -- § addEntityId
 
+/-- `EntityId_t`: three key octets and a kind octet. -/
 structure EntityId where
-  key0 : Octet
-  key1 : Octet
-  key2 : Octet
-  kind : Octet
+  key0 : UInt8
+  key1 : UInt8
+  key2 : UInt8
+  kind : UInt8
+deriving DecidableEq, Repr
 
-def entityIdBytes (e : Endianness) (id : EntityId) : List Octet :=
-  if e = .big then [id.key0, id.key1, id.key2, id.kind] else [id.kind, id.key2, id.key1, id.key0]
+def entityIdBytes (e : Endianness) (id : EntityId) : List UInt8 :=
+  if e = .big then [id.key0, id.key1, id.key2, id.kind]
+  else [id.kind, id.key2, id.key1, id.key0]
 
-/-- `addEntityId`: four `addOctet`s, order chosen by `msg_endian == BIGEND`. -/
-def addEntityId (m : CDRMessage) (id : EntityId) : Option CDRMessage :=
-  if m.endian = .big then addOctets m [id.key0, id.key1, id.key2, id.kind]
-  else addOctets m [id.kind, id.key2, id.key1, id.key0]
+def addEntityId (id : EntityId) : Op := fun m => addOctets (entityIdBytes m.endian id) m
 
-/-- `addEntityId` writes `entityIdBytes` of the message endianness. -/
-theorem addEntityId_eq {m : CDRMessage} (h : WF m) (id : EntityId) :
-    addEntityId m id = addData m (entityIdBytes m.endian id) := by
-  unfold addEntityId entityIdBytes; split <;> exact addOctets_eq _ h
-
-/-- Big endian: entityKey[0..2] then entityKind. -/
-theorem entityIdBytes_big (id : EntityId) :
-    entityIdBytes .big id = [id.key0, id.key1, id.key2, id.kind] := rfl
-
-/-- Little endian: the exact reverse of the big-endian image. -/
+/-- S13: the little-endian layout is the reverse of the big-endian one. -/
 theorem entityIdBytes_little (id : EntityId) :
-    entityIdBytes .little id = (entityIdBytes .big id).reverse := rfl
+    entityIdBytes .little id = (entityIdBytes .big id).reverse := by
+  simp [entityIdBytes]
 
-/-- An entity id occupies 4 bytes. -/
-theorem entityIdBytes_length (e : Endianness) (id : EntityId) :
-    (entityIdBytes e id).length = 4 := by
-  unfold entityIdBytes; split <;> rfl
+/-- S13: when it fits, `addEntityId` appends the four octets of its layout. -/
+theorem addEntityId_ok (id : EntityId) (m : CdrMessage) (h : m.wPos + 4 ≤ m.maxSize) :
+    addEntityId id m = addData (entityIdBytes m.endian id) m := by
+  unfold addEntityId
+  apply addOctets_ok
+  unfold entityIdBytes; split <;> simpa using h
 
 -- § addParameter
 
+/-- `Parameter_t`: id, declared length and the value buffer. -/
 structure Parameter where
-  parameterId : UInt16
+  pid : UInt16
   length : UInt16
-  value : List Octet
+  value : List UInt8
+deriving DecidableEq, Repr
 
-/-- The `param->length` bytes read from `param->value`. -/
-def Parameter.payload (p : Parameter) : List Octet := p.value.take p.length.toNat
+def Parameter.payload (p : Parameter) : List UInt8 := p.value.take p.length.toNat
 
-def parameterBytes (e : Endianness) (p : Parameter) : List Octet :=
-  ushortBytes e p.parameterId ++ ushortBytes e p.length ++
-    (if e = DEFAULT_ENDIAN then p.payload else p.payload.reverse)
+def addParameter (p : Parameter) : Op :=
+  Op.seq (addUshort p.pid) <| Op.seq (addUshort p.length) fun m =>
+    if m.endian = defaultEndian then addData p.payload m
+    else addDataReversed p.payload m
 
-/-- `addParameter`: id, length, then value (reversed when not `DEFAULT_ENDIAN`). -/
-def addParameter (m : CDRMessage) (p : Parameter) : Option CDRMessage :=
-  (addUshort m p.parameterId).bind fun m1 =>
-  (addUshort m1 p.length).bind fun m2 =>
-  if m2.endian = DEFAULT_ENDIAN then addData m2 p.payload else addDataReversed m2 p.payload
+/-- The bytes `addParameter` appends for a message of endianness `e`. -/
+def parameterBytes (e : Endianness) (p : Parameter) : List UInt8 :=
+  ushortBytes e p.pid ++ ushortBytes e p.length ++
+    (if e = defaultEndian then p.payload else p.payload.reverse)
 
-/-- `addParameter` writes `parameterBytes` of the message endianness. -/
-theorem addParameter_eq (m : CDRMessage) (p : Parameter) :
-    addParameter m p = addData m (parameterBytes m.endian p) := by
-  unfold addParameter parameterBytes
-  rw [addUshort_eq, ← addData_append, ← addData_append]
-  cases h1 : addData m (ushortBytes m.endian p.parameterId) with
-  | none => rfl
-  | some m1 =>
-    have e1 := (addData_spec h1).2.2
-    simp only [Option.bind_some, addUshort_eq, e1]
-    cases h2 : addData m1 (ushortBytes m.endian p.length) with
-    | none => rfl
-    | some m2 =>
-      have e2 := (addData_spec h2).2.2
-      simp only [Option.bind_some, e2, e1, addDataReversed_eq]
-      split <;> rfl
+/-- S14: when it fits, `addParameter` appends id, length and the (possibly reversed) value. -/
+theorem addParameter_ok (p : Parameter) (m : CdrMessage)
+    (h : m.wPos + 4 + p.payload.length ≤ m.maxSize) :
+    addParameter p m = addData (parameterBytes m.endian p) m := by
+  have hu : ∀ e u, (ushortBytes e u).length = 2 := by
+    intro e u; unfold ushortBytes; split <;> rfl
+  unfold addParameter Op.seq
+  have h1 : m.wPos + 2 ≤ m.maxSize := by omega
+  rw [addUshort_ok _ _ h1, addData_ok _ _ (by rw [hu]; omega)]
+  dsimp only
+  have h2 : ({ m with buffer := m.buffer ++ ushortBytes m.endian p.pid } : CdrMessage).wPos + 2
+      ≤ m.maxSize := by simp [CdrMessage.wPos, hu] at h ⊢; omega
+  rw [addUshort_ok _ _ h2, addData_ok _ _ (by simp [CdrMessage.wPos, hu] at h ⊢; omega)]
+  dsimp only
+  have hlen : m.wPos + (parameterBytes m.endian p).length ≤ m.maxSize := by
+    simp [CdrMessage.wPos] at h
+    unfold parameterBytes; split <;> simp [CdrMessage.wPos, hu] <;> omega
+  rw [addData_ok _ _ hlen]
+  split
+  · rw [addData_ok _ _ (by simp [CdrMessage.wPos, hu] at h ⊢; omega)]
+    simp [parameterBytes, *]
+  · rw [addDataReversed_eq, addData_ok _ _ (by simp [CdrMessage.wPos, hu] at h ⊢; omega)]
+    simp [parameterBytes, *]
 
-/-- A parameter occupies 4 + `length` bytes when the value is long enough. -/
-theorem parameterBytes_length (e : Endianness) (p : Parameter)
-    (h : p.length.toNat ≤ p.value.length) :
-    (parameterBytes e p).length = 4 + p.length.toNat := by
-  unfold parameterBytes Parameter.payload
-  split <;> simp [ushortBytes_length, List.length_take] <;> omega
+/-- S14: the value occupies exactly `length` bytes when the buffer is that long. -/
+theorem parameter_payload_length (p : Parameter) (h : p.length.toNat ≤ p.value.length) :
+    p.payload.length = p.length.toNat := by
+  simp [Parameter.payload]; omega
 
-/-- In default endianness the value bytes are copied verbatim. -/
-theorem parameterBytes_default (p : Parameter) :
-    parameterBytes DEFAULT_ENDIAN p =
-      ushortBytes DEFAULT_ENDIAN p.parameterId ++ ushortBytes DEFAULT_ENDIAN p.length ++ p.payload := by
-  simp [parameterBytes]
+-- § appendMsg
 
-/-- In the other endianness the whole value is byte-reversed. -/
-theorem parameterBytes_swapped (p : Parameter) :
-    parameterBytes .big p = ushortBytes .big p.parameterId ++ ushortBytes .big p.length ++ p.payload.reverse := by
-  simp [parameterBytes, DEFAULT_ENDIAN, defaultEndianOf]
+def appendMsg (second : CdrMessage) : Op := addData second.buffer
 
--- § createHeader
+/-- S15: `appendMsg` copies the first `w_pos` bytes of the second message. -/
+theorem appendMsg_eq (second : CdrMessage) (first : CdrMessage)
+    (h : first.wPos + second.wPos ≤ first.maxSize) :
+    appendMsg second first = ⟨{ first with buffer := first.buffer ++ second.buffer }, none⟩ :=
+  addData_ok _ _ h
 
+/-- S15: appending throws exactly when the concatenation would exceed `max_size`. -/
+theorem appendMsg_err_iff (second first : CdrMessage) :
+    (appendMsg second first).err = some .bufferFull ↔
+      first.wPos + second.wPos > first.maxSize :=
+  addData_err_iff _ _
+
+/-- S16: sequencing preserves the invariant if both parts do. -/
+theorem seq_inv (a b : Op)
+    (ha : ∀ m : CdrMessage, m.wPos ≤ m.maxSize → (a m).msg.wPos ≤ (a m).msg.maxSize)
+    (hb : ∀ m : CdrMessage, m.wPos ≤ m.maxSize → (b m).msg.wPos ≤ (b m).msg.maxSize)
+    (m : CdrMessage) (h : m.wPos ≤ m.maxSize) :
+    (Op.seq a b m).msg.wPos ≤ (Op.seq a b m).msg.maxSize := by
+  unfold Op.seq
+  have := ha m h
+  split <;> rename_i heq <;> rw [heq] at this
+  · exact this
+  · exact hb _ this
+
+/-- S16: `addUshort` preserves `w_pos ≤ max_size`. -/
+theorem addUshort_inv (u : UInt16) (m : CdrMessage) (h : m.wPos ≤ m.maxSize) :
+    (addUshort u m).msg.wPos ≤ (addUshort u m).msg.maxSize := by
+  unfold addUshort; split
+  · exact addData_inv _ m h
+  · exact seq_inv _ _ (addData_inv _) (addData_inv _) m h
+
+/-- S16: `addOctets` (hence `addEntityId`) preserves `w_pos ≤ max_size`. -/
+theorem addOctets_inv (bytes : List UInt8) (m : CdrMessage) (h : m.wPos ≤ m.maxSize) :
+    (addOctets bytes m).msg.wPos ≤ (addOctets bytes m).msg.maxSize := by
+  induction bytes generalizing m with
+  | nil => exact h
+  | cons o os ih => exact seq_inv _ _ (addData_inv _) (fun m' h' => ih m' h') m h
+
+/-- S16: `addParameter` preserves `w_pos ≤ max_size`. -/
+theorem addParameter_inv (p : Parameter) (m : CdrMessage) (h : m.wPos ≤ m.maxSize) :
+    (addParameter p m).msg.wPos ≤ (addParameter p m).msg.maxSize := by
+  unfold addParameter
+  refine seq_inv _ _ (addUshort_inv _) ?_ m h
+  refine seq_inv _ _ (addUshort_inv _) ?_
+  intro m' h'; split
+  · exact addData_inv _ m' h'
+  · rw [addDataReversed_eq]; exact addData_inv _ m' h'
+
+end MoonDDS.Theory.CdrMessageBuffer
+
+
+
+## FILE: /mnt/user-data/outputs/RtpsMessageStructures.lean
+/-!
+# MODULE: rtps_message_structures
+SOURCES: include/eprosimartps/rtps_messages.h
+The RTPS message data model of the early eprosimartps: the message `Header_t` and its
+defaults, the `SubmessageKind` id table, `SubmessageHeader_t` and the DATA submessage
+`DataSubM_t`. Pure data — the byte encodings live in rtps_header_encoding and
+data_submessage_encoding.
+
+## Source semantics
+R1. `Header_t` holds a protocol version, a vendor id and a GUID prefix.
+R2. A default-constructed `Header_t` has version `PROTOCOLVERSION`, vendor
+    `VENDORID_UNKNOWN` and prefix `GUIDPREFIX_UNKNOWN`.
+R3. Overwriting only `guidPrefix` of a default header (as `createMessageData` does) keeps the
+    default version and vendor.
+R4. The protocol version is two octets (major, minor), the vendor id two octets and the GUID
+    prefix twelve octets, so the fixed header fields occupy 16 octets after the 4-octet magic.
+R5. `SubmessageKind` assigns PAD=0x01, ACKNACK=0x06, HEARTBEAT=0x07, GAP=0x08, INFO_TS=0x09,
+    INFO_SRC=0x0c, INFO_REPLY_IP4=0x0d, INFO_DST=0x0e, INFO_REPLY=0x0f, NACK_FRAG=0x12,
+    HEARTBEAT_FRAG=0x13, DATA=0x15, DATA_FRAG=0x16.
+R6. There are exactly thirteen submessage kinds.
+R7. Distinct kinds have distinct ids, so the id identifies the kind.
+R8. Every id fits in one octet (all are below 0x17).
+R9. `SubmessageHeader_t` holds a kind, a 16-bit `submessageLength` and eight flags.
+R10. `DataSubM_t` holds a submessage header, reader and writer entity ids, an ordered list of
+     inline-QoS parameters and a serialized payload (bytes plus 16-bit length).
+
+## Form template identifiers
+Header_t → Header; ProtocolVersion_t → ProtocolVersion; VendorId_t → VendorId;
+GuidPrefix_t → GuidPrefix; PROTOCOLVERSION / VENDORID_UNKNOWN / GUIDPREFIX_UNKNOWN →
+fields of RtpsCommonConstants (defined in rtps_common.h, outside this module);
+Header_t() → Header.default; SubmessageKind → SubmessageKind (code, ofCode);
+SubmessageHeader_t → SubmessageHeader; SubmessageFlag[8] → Fin 8 → Bool;
+DataSubM_t → DataSubmessage; EntityId_t → EntityId; Parameter_t → Parameter;
+SerializedPayload_t → SerializedPayload.
+-/
+
+namespace MoonDDS.Theory.RtpsMessageStructures
+
+-- § Header
+
+structure ProtocolVersion where
+  major : UInt8
+  minor : UInt8
+deriving DecidableEq, Repr
+
+/-- `VendorId_t`: two octets. -/
+abbrev VendorId := UInt8 × UInt8
+
+/-- `GuidPrefix_t`: twelve octets. -/
+abbrev GuidPrefix := Fin 12 → UInt8
+
+/-- `Header_t`. -/
 structure Header where
-  versionMajor : Octet
-  versionMinor : Octet
-  vendorId : Octet × Octet
-  guidPrefix : Fin 12 → Octet
+  version : ProtocolVersion
+  vendorId : VendorId
+  guidPrefix : GuidPrefix
 
-/-- 'R' 'T' 'P' 'S' as octets. -/
-def rtpsMagic : List Octet := [82, 84, 80, 83]
+/-- Constants defined in `rtps_common.h` (not part of this module's sources). -/
+structure RtpsCommonConstants where
+  protocolVersion : ProtocolVersion
+  vendorIdUnknown : VendorId
+  guidPrefixUnknown : GuidPrefix
 
-/-- The magic octets are the ASCII codes of "RTPS". -/
-theorem rtpsMagic_ascii : rtpsMagic.map UInt8.toNat = "RTPS".toList.map Char.toNat := by decide
+/-- `Header_t::Header_t()`. -/
+def Header.default (C : RtpsCommonConstants) : Header :=
+  { version := C.protocolVersion, vendorId := C.vendorIdUnknown,
+    guidPrefix := C.guidPrefixUnknown }
 
-def headerBytes (h : Header) : List Octet :=
-  rtpsMagic ++ [h.versionMajor, h.versionMinor] ++ [h.vendorId.1, h.vendorId.2] ++ List.ofFn h.guidPrefix
+/-- R1: a header is determined by its version, vendor id and GUID prefix. -/
+theorem Header.ext' (h₁ h₂ : Header) (hv : h₁.version = h₂.version)
+    (hvd : h₁.vendorId = h₂.vendorId) (hg : h₁.guidPrefix = h₂.guidPrefix) : h₁ = h₂ := by
+  cases h₁; cases h₂; simp_all
 
-/-- `createHeader`: init to `RTPSMESSAGE_HEADER_SIZE`, then 20 `addOctet`s; `catch → false`. -/
-def createHeader (m : CDRMessage) (h : Header) : Bool × CDRMessage :=
-  let m0 := initCDRMsgSized m RTPSMESSAGE_HEADER_SIZE
-  match addOctets m0 (headerBytes h) with
-  | some m' => (true, m')
-  | none => (false, m0)
+/-- R2: the default header uses the three `rtps_common.h` defaults. -/
+theorem Header.default_spec (C : RtpsCommonConstants) :
+    (Header.default C).version = C.protocolVersion ∧
+    (Header.default C).vendorId = C.vendorIdUnknown ∧
+    (Header.default C).guidPrefix = C.guidPrefixUnknown :=
+  ⟨rfl, rfl, rfl⟩
 
-/-- The header is exactly `RTPSMESSAGE_HEADER_SIZE` = 20 bytes. -/
-theorem headerBytes_length (h : Header) : (headerBytes h).length = RTPSMESSAGE_HEADER_SIZE := by
-  simp [headerBytes, rtpsMagic, RTPSMESSAGE_HEADER_SIZE]
+/-- R3: setting only the prefix keeps the default version and vendor. -/
+theorem Header.default_with_prefix (C : RtpsCommonConstants) (g : GuidPrefix) :
+    ({ Header.default C with guidPrefix := g } : Header).version = C.protocolVersion ∧
+    ({ Header.default C with guidPrefix := g } : Header).vendorId = C.vendorIdUnknown ∧
+    ({ Header.default C with guidPrefix := g } : Header).guidPrefix = g :=
+  ⟨rfl, rfl, rfl⟩
 
-/-- `createHeader` always returns `true` and the message holds exactly the header bytes. -/
-theorem createHeader_spec (m : CDRMessage) (h : Header) :
-    createHeader m h = (true, { m with buffer := headerBytes h, maxSize := RTPSMESSAGE_HEADER_SIZE }) := by
-  unfold createHeader; dsimp only
-  rw [addOctets_eq _ (initCDRMsgSized_WF _ _), addData_some _ _ (by
-    simp [initCDRMsgSized, CDRMessage.wPos, headerBytes_length])]
-  rfl
+/-- The header fields as octets, in declaration order. -/
+def Header.fieldOctets (h : Header) : List UInt8 :=
+  [h.version.major, h.version.minor, h.vendorId.1, h.vendorId.2] ++ List.ofFn h.guidPrefix
 
-/-- After `createHeader` the buffer is completely full (`w_pos = max_size`). -/
-theorem createHeader_full (m : CDRMessage) (h : Header) :
-    (createHeader m h).2.wPos = (createHeader m h).2.maxSize := by
-  rw [createHeader_spec]; exact headerBytes_length h
+/-- R4: version (2) + vendor (2) + prefix (12) = 16 octets, 20 with the "RTPS" magic. -/
+theorem Header.fieldOctets_length (h : Header) :
+    h.fieldOctets.length = 2 + 2 + 12 ∧ 4 + h.fieldOctets.length = 20 := by
+  simp [Header.fieldOctets]
 
-/-- `createHeader` does not change the message endianness. -/
-theorem createHeader_endian (m : CDRMessage) (h : Header) :
-    (createHeader m h).2.endian = m.endian := by
-  rw [createHeader_spec]
+-- § Submessage kinds
 
-/-- Bytes 0–3 are "RTPS". -/
-theorem headerBytes_magic (h : Header) : (headerBytes h).take 4 = rtpsMagic := by
-  simp [headerBytes, rtpsMagic]
+inductive SubmessageKind where
+  | pad | acknack | heartbeat | gap | infoTs | infoSrc | infoReplyIp4 | infoDst | infoReply
+  | nackFrag | heartbeatFrag | data | dataFrag
+deriving DecidableEq, Repr
 
-/-- Bytes 4,5 are version major, minor. -/
-theorem headerBytes_version (h : Header) :
-    (headerBytes h)[4]? = some h.versionMajor ∧ (headerBytes h)[5]? = some h.versionMinor := by
-  simp [headerBytes, rtpsMagic]
+def SubmessageKind.all : List SubmessageKind :=
+  [.pad, .acknack, .heartbeat, .gap, .infoTs, .infoSrc, .infoReplyIp4, .infoDst, .infoReply,
+   .nackFrag, .heartbeatFrag, .data, .dataFrag]
 
-/-- Bytes 6,7 are vendorId[0], vendorId[1]. -/
-theorem headerBytes_vendor (h : Header) :
-    (headerBytes h)[6]? = some h.vendorId.1 ∧ (headerBytes h)[7]? = some h.vendorId.2 := by
-  simp [headerBytes, rtpsMagic]
+def SubmessageKind.code : SubmessageKind → UInt8
+  | .pad => 0x01 | .acknack => 0x06 | .heartbeat => 0x07 | .gap => 0x08 | .infoTs => 0x09
+  | .infoSrc => 0x0c | .infoReplyIp4 => 0x0d | .infoDst => 0x0e | .infoReply => 0x0f
+  | .nackFrag => 0x12 | .heartbeatFrag => 0x13 | .data => 0x15 | .dataFrag => 0x16
 
-/-- Bytes 8+i (i < 12) are guidPrefix[i]. -/
-theorem headerBytes_guid (h : Header) (i : Fin 12) :
-    (headerBytes h)[8 + i.val]? = some (h.guidPrefix i) := by
-  have hA : (rtpsMagic ++ [h.versionMajor, h.versionMinor] ++ [h.vendorId.1, h.vendorId.2]).length = 8 := rfl
-  unfold headerBytes
-  rw [List.getElem?_append_right (by omega), hA, Nat.add_sub_cancel_left, List.getElem?_ofFn]
-  simp [i.isLt]
+def SubmessageKind.ofCode (c : UInt8) : Option SubmessageKind :=
+  SubmessageKind.all.find? (fun k => k.code == c)
 
--- § createSubmessageHeader
+/-- R5: the id table of the `SubmessageKind` enum. -/
+theorem SubmessageKind.code_table :
+    SubmessageKind.all.map SubmessageKind.code =
+      [0x01, 0x06, 0x07, 0x08, 0x09, 0x0c, 0x0d, 0x0e, 0x0f, 0x12, 0x13, 0x15, 0x16] := rfl
 
-/-- The guard `i >= 0` of `for(uint i = 7; i >= 0; i--)` is always true for unsigned `i`. -/
-theorem unsigned_loop_guard_always_true (i : UInt32) : i ≥ 0 := UInt32.zero_le
+/-- R5: the DATA submessage id is 0x15. -/
+theorem SubmessageKind.data_code : SubmessageKind.data.code = 0x15 := rfl
 
-/-- Decrementing the unsigned counter at 0 wraps to 2^32 - 1 instead of leaving the loop. -/
-theorem unsigned_loop_wraps : (0 : UInt32) - 1 = 4294967295 := by decide
+/-- R6: `all` lists every kind exactly once, and there are thirteen. -/
+theorem SubmessageKind.all_complete (k : SubmessageKind) :
+    k ∈ SubmessageKind.all ∧ SubmessageKind.all.length = 13 ∧ SubmessageKind.all.Nodup := by
+  refine ⟨by cases k <;> decide, rfl, by decide⟩
 
-/-- Arithmetic flags encoding: element i contributes 2^i. -/
-def flagsNat : List Bool → Nat
-  | [] => 0
-  | b :: bs => b.toNat + 2 * flagsNat bs
+/-- R7: the id map is injective. -/
+theorem SubmessageKind.code_injective (a b : SubmessageKind) (h : a.code = b.code) : a = b := by
+  cases a <;> cases b <;> first | rfl | (exact absurd h (by decide))
 
-/-- Intended loop result: `flags |= BIT(i)` for every i in 0..7 with `flags[i]` set. -/
-def flagsOctet (f : Fin 8 → Bool) : Octet := UInt8.ofNat (flagsNat (List.ofFn f))
+/-- R7: decoding the id gives back the kind. -/
+theorem SubmessageKind.ofCode_code (k : SubmessageKind) : SubmessageKind.ofCode k.code = some k := by
+  cases k <;> rfl
 
-/-- The encoding of n flags is below 2^n. -/
-theorem flagsNat_lt : ∀ l : List Bool, flagsNat l < 2 ^ l.length
-  | [] => by simp [flagsNat]
-  | b :: bs => by
-    have := flagsNat_lt bs; have := Bool.toNat_le b
-    simp only [flagsNat, List.length_cons, Nat.pow_succ]; omega
+/-- R8: every id is below 0x17, hence a single octet. -/
+theorem SubmessageKind.code_lt (k : SubmessageKind) : k.code.toNat < 0x17 := by
+  cases k <;> decide
 
-/-- Bit i of the encoding is flags[i]. -/
-theorem flagsNat_bit : ∀ (l : List Bool) (i : Nat) (hi : i < l.length),
-    flagsNat l / 2 ^ i % 2 = (l[i]).toNat
-  | b :: bs, 0, _ => by have := Bool.toNat_le b; simp [flagsNat]; omega
-  | b :: bs, i + 1, hi => by
-    have hb := Bool.toNat_le b
-    have ih := flagsNat_bit bs i (by simp at hi; omega)
-    rw [Nat.pow_succ', ← Nat.div_div_eq_div_mul]
-    have : (flagsNat (b :: bs)) / 2 = flagsNat bs := by simp [flagsNat]; omega
-    rw [this, ih]; rfl
+-- § Submessage header and DATA submessage
 
-/-- The 8 flags fit in one octet (no truncation by `UInt8.ofNat`). -/
-theorem flagsOctet_toNat (f : Fin 8 → Bool) : (flagsOctet f).toNat = flagsNat (List.ofFn f) := by
-  have := flagsNat_lt (List.ofFn f); simp [List.length_ofFn] at this
-  simp [flagsOctet]; omega
-
-/-- Bit i of the flags octet is set iff `SubMH->flags[i]`. -/
-theorem flagsOctet_bit (f : Fin 8 → Bool) (i : Fin 8) :
-    (flagsOctet f).toNat / 2 ^ i.val % 2 = (f i).toNat := by
-  rw [flagsOctet_toNat, flagsNat_bit _ _ (by simp only [List.length_ofFn]; exact i.isLt),
-    List.getElem_ofFn]
-
+/-- `SubmessageHeader_t`. -/
 structure SubmessageHeader where
-  submessageId : Octet
+  kind : SubmessageKind
+  length : UInt16
   flags : Fin 8 → Bool
 
-/-- The 16-bit `unsigned short submsgsize` parameter: a size truncated mod 2^16. -/
-def toUshort (n : Nat) : UInt16 := UInt16.ofNat n
+/-- R9: the length is a 16-bit quantity and there are eight flags. -/
+theorem SubmessageHeader.shape (h : SubmessageHeader) :
+    h.length.toNat < 65536 ∧ (List.ofFn h.flags).length = 8 := by
+  exact ⟨h.length.toNat_lt, by simp⟩
 
-def submessageHeaderBytes (e : Endianness) (sh : SubmessageHeader) (size : Nat) : List Octet :=
-  [sh.submessageId, flagsOctet sh.flags] ++ ushortBytes e (toUshort size)
+structure EntityId where
+  key0 : UInt8
+  key1 : UInt8
+  key2 : UInt8
+  kind : UInt8
+deriving DecidableEq, Repr
 
-/-- `createSubmessageHeader`: init to 4 bytes, id, flags, `addUshort(size)`; `catch → false`. -/
-def createSubmessageHeader (m : CDRMessage) (sh : SubmessageHeader) (size : Nat) :
-    Bool × CDRMessage :=
-  let m0 := initCDRMsgSized m RTPSMESSAGE_SUBMESSAGEHEADER_SIZE
-  match (addOctet m0 sh.submessageId).bind (fun m1 =>
-      (addOctet m1 (flagsOctet sh.flags)).bind (fun m2 => addUshort m2 (toUshort size))) with
-  | some m' => (true, m')
-  | none => (false, m0)
+structure Parameter where
+  pid : UInt16
+  length : UInt16
+  value : List UInt8
+deriving DecidableEq, Repr
 
-/-- A submessage header is exactly 4 bytes. -/
-theorem submessageHeaderBytes_length (e : Endianness) (sh : SubmessageHeader) (size : Nat) :
-    (submessageHeaderBytes e sh size).length = RTPSMESSAGE_SUBMESSAGEHEADER_SIZE := by
-  simp [submessageHeaderBytes, ushortBytes_length, RTPSMESSAGE_SUBMESSAGEHEADER_SIZE]
+structure SerializedPayload where
+  length : UInt16
+  data : List UInt8
+deriving DecidableEq, Repr
 
-/-- `createSubmessageHeader` always returns `true`; the message holds exactly the 4 header
-bytes, encoded in the endianness of the message it writes into. -/
-theorem createSubmessageHeader_spec (m : CDRMessage) (sh : SubmessageHeader) (size : Nat) :
-    createSubmessageHeader m sh size =
-      (true, { m with buffer := submessageHeaderBytes m.endian sh size,
-                      maxSize := RTPSMESSAGE_SUBMESSAGEHEADER_SIZE }) := by
-  unfold createSubmessageHeader submessageHeaderBytes
-  simp [addOctet, addUshort_eq, addData, CDRMessage.wPos, initCDRMsgSized, ushortBytes_length,
-    RTPSMESSAGE_SUBMESSAGEHEADER_SIZE]
-
-/-- `octetsToNextHeader` is written in the endianness of the target message, and is the
-size modulo 2^16 (`unsigned short` parameter). -/
-theorem createSubmessageHeader_size_field (m : CDRMessage) (sh : SubmessageHeader) (size : Nat) :
-    (createSubmessageHeader m sh size).2.buffer.drop 2 = ushortBytes m.endian (toUshort size) ∧
-      (toUshort size).toNat = size % 65536 := by
-  rw [createSubmessageHeader_spec]; simp [submessageHeaderBytes, toUshort]
-
-/-- Byte 0 is the submessage id, byte 1 is the flags octet. -/
-theorem createSubmessageHeader_id_flags (m : CDRMessage) (sh : SubmessageHeader) (size : Nat) :
-    (createSubmessageHeader m sh size).2.buffer.take 2 = [sh.submessageId, flagsOctet sh.flags] := by
-  rw [createSubmessageHeader_spec]; simp [submessageHeaderBytes]
-
-/-- After `createSubmessageHeader` the 4-byte buffer is full: any further non-empty append throws. -/
-theorem createSubmessageHeader_full (m : CDRMessage) (sh : SubmessageHeader) (size : Nat)
-    (d : List Octet) (hd : d ≠ []) : addData (createSubmessageHeader m sh size).2 d = none := by
-  rw [addData_none_iff, createSubmessageHeader_spec]
-  have : d.length > 0 := List.length_pos_iff.mpr hd
-  simp [CDRMessage.wPos, submessageHeaderBytes_length, RTPSMESSAGE_SUBMESSAGEHEADER_SIZE] at *
-  omega
-
-/-- After `createHeader` the 20-byte buffer is full: any further non-empty append throws. -/
-theorem createHeader_append_throws (m : CDRMessage) (h : Header) (d : List Octet) (hd : d ≠ []) :
-    addData (createHeader m h).2 d = none := by
-  rw [addData_none_iff, createHeader_spec]
-  have : d.length > 0 := List.length_pos_iff.mpr hd
-  simp [CDRMessage.wPos, headerBytes_length] at *
-  omega
-
--- § Constructor / destructor
-
-/-- The constructor and destructor have no effect (empty bodies). -/
-theorem ctor_dtor_no_state : True := trivial
-
-
--- § DATA submessage constants
-
-/-- `RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG` ("octet to inline Qos is 12"). -/
-def RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG : UInt16 := 12
-
-/-- `PID_SENTINEL` (RTPS parameter id 0x0001). -/
-def PID_SENTINEL : UInt16 := 1
-
-/-- The comment value: octetsToInlineQos is 12. -/
-theorem octetsToInlineQos_value : RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG.toNat = 12 := rfl
-
--- § DATA submessage content
-
-structure DataSubM where
+/-- `DataSubM_t`. -/
+structure DataSubmessage where
   header : SubmessageHeader
   readerId : EntityId
   writerId : EntityId
   inlineQos : List Parameter
-  /-- `serializedPayload.data[0 .. serializedPayload.length)` -/
-  payload : List Octet
+  payload : SerializedPayload
+
+/-- R10: a DATA submessage is exactly its five components (constructor is injective). -/
+theorem DataSubmessage.mk_inj (h₁ h₂ : SubmessageHeader) (r₁ r₂ w₁ w₂ : EntityId)
+    (q₁ q₂ : List Parameter) (p₁ p₂ : SerializedPayload)
+    (e : DataSubmessage.mk h₁ r₁ w₁ q₁ p₁ = DataSubmessage.mk h₂ r₂ w₂ q₂ p₂) :
+    h₁ = h₂ ∧ r₁ = r₂ ∧ w₁ = w₂ ∧ q₁ = q₂ ∧ p₁ = p₂ := by
+  cases e; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- R10: inline QoS is an ordered sequence — order of parameters is significant. -/
+theorem DataSubmessage.inlineQos_ordered (d : DataSubmessage) (p q : Parameter) (hpq : p ≠ q) :
+    ({ d with inlineQos := [p, q] } : DataSubmessage).inlineQos ≠
+      ({ d with inlineQos := [q, p] } : DataSubmessage).inlineQos := by
+  simp [hpq]
+
+end MoonDDS.Theory.RtpsMessageStructures
+
+
+
+## FILE: /mnt/user-data/outputs/RtpsHeaderEncoding.lean
+/-!
+# MODULE: rtps_header_encoding
+SOURCES: src/cpp/CDRMessageCreator.cpp, include/eprosimartps/CDRMessageCreator.h
+Byte encoding of the 20-octet RTPS message header (`createHeader`) and the 4-octet
+submessage header (`createSubmessageHeader`) into a freshly re-initialised `CDRMessage_t`,
+including the flag-octet packing and the defect in the source's flag loop.
+
+## Source semantics
+H1. `createHeader` re-initialises the message to `RTPSMESSAGE_HEADER_SIZE` bytes, keeping
+    its endianness and discarding earlier contents.
+H2. It then writes, one octet at a time, 'R' 'T' 'P' 'S', version major, version minor,
+    vendorId[0], vendorId[1] and guidPrefix[0..11]: twenty octets.
+H3. The magic is the ASCII octets 0x52 0x54 0x50 0x53.
+H4. If `RTPSMESSAGE_HEADER_SIZE ≥ 20`, `createHeader` returns true and the message holds
+    exactly those twenty octets.
+H5. If it is smaller, the overflow is caught, `createHeader` returns false and the message
+    holds the first `RTPSMESSAGE_HEADER_SIZE` octets of the header.
+H6. The header octets do not depend on the message endianness.
+H7. `createSubmessageHeader` re-initialises the message to
+    `RTPSMESSAGE_SUBMESSAGEHEADER_SIZE` bytes, keeping its endianness.
+H8. It writes the submessage id octet, the flags octet, then `submsgsize` as a ushort in the
+    message's endianness.
+H9. The intended flags octet has bit i set exactly when `flags[i]` is set, so the eight flags
+    can be read back from it.
+H10. Building the octet by OR-ing `BIT(i)` for i = 7 down to 0 gives that same octet.
+H11. The source loop `for (uint i = 7; i >= 0; i--)` cannot exit: an unsigned `i >= 0` is
+     always true, `0 - 1` wraps to 4294967295, and `flags[4294967295]` lies outside the
+     eight-element array (undefined behaviour). The model uses the intended loop.
+H12. `createSubmessageHeader` returns true exactly when
+     `RTPSMESSAGE_SUBMESSAGEHEADER_SIZE ≥ 4`, and then the message holds exactly four
+     octets: id, flags, size.
+H13. The length written is the `submsgsize` argument; `SubmessageHeader_t::submessageLength`
+     is not read.
+
+## Form template identifiers
+createHeader → createHeader; createSubmessageHeader → createSubmessageHeader;
+RTPSMESSAGE_HEADER_SIZE → hdrSize; RTPSMESSAGE_SUBMESSAGEHEADER_SIZE → subHdrSize;
+Header_t → Header; SubmessageHeader_t → SubmessageHeader (id = SubmessageKind octet);
+BIT(i) → bit i; flags loop → flagsLoop; packed flags → flagsByte; read-back → bitAt;
+`catch(int) return false` → catchToBool; CDRMessage_t / addOctet / addUshort / initCDRMsg →
+restated from cdr_message_buffer under the same names.
+-/
+
+namespace MoonDDS.Theory.RtpsHeaderEncoding
+
+-- § Restated base (identical to cdr_message_buffer)
+
+inductive Endianness where
+  | big
+  | little
+deriving DecidableEq, Repr
+
+inductive CdrError where
+  | bufferFull
+deriving DecidableEq, Repr
+
+structure CdrMessage where
+  buffer : List UInt8
+  maxSize : Nat
+  endian : Endianness
+  allocated : Bool
+deriving DecidableEq, Repr
+
+def CdrMessage.wPos (m : CdrMessage) : Nat := m.buffer.length
+
+structure Outcome where
+  msg : CdrMessage
+  err : Option CdrError
+deriving DecidableEq, Repr
+
+abbrev Op := CdrMessage → Outcome
+
+def Op.ok : Op := fun m => ⟨m, none⟩
+
+def Op.seq (a b : Op) : Op := fun m =>
+  match a m with
+  | ⟨m', some e⟩ => ⟨m', some e⟩
+  | ⟨m', none⟩ => b m'
+
+def defaultEndian : Endianness := .little
+
+def initMsg (m : CdrMessage) (size : Nat) : CdrMessage :=
+  { buffer := [], maxSize := size, endian := m.endian, allocated := true }
+
+def addData (bytes : List UInt8) : Op := fun m =>
+  if m.wPos + bytes.length > m.maxSize then ⟨m, some .bufferFull⟩
+  else ⟨{ m with buffer := m.buffer ++ bytes }, none⟩
+
+/-- Base: `addData` appends when it fits (cdr_message_buffer S6). -/
+theorem addData_ok (bytes : List UInt8) (m : CdrMessage)
+    (h : m.wPos + bytes.length ≤ m.maxSize) :
+    addData bytes m = ⟨{ m with buffer := m.buffer ++ bytes }, none⟩ := by
+  simp [addData, Nat.not_lt.mpr h]
+
+/-- Base: `addData` throws untouched on overflow (cdr_message_buffer S5). -/
+theorem addData_overflow (bytes : List UInt8) (m : CdrMessage)
+    (h : m.wPos + bytes.length > m.maxSize) : addData bytes m = ⟨m, some .bufferFull⟩ := by
+  simp [addData, h]
+
+def addOctet (o : UInt8) : Op := addData [o]
+
+def addOctets : List UInt8 → Op
+  | [] => Op.ok
+  | o :: os => Op.seq (addOctet o) (addOctets os)
+
+/-- Base: octet-by-octet writing equals one `addData` when it fits (cdr_message_buffer S10). -/
+theorem addOctets_ok (bytes : List UInt8) (m : CdrMessage)
+    (h : m.wPos + bytes.length ≤ m.maxSize) : addOctets bytes m = addData bytes m := by
+  induction bytes generalizing m with
+  | nil => simp [addOctets, Op.ok, addData_ok [] m (by simpa using h)]
+  | cons o os ih =>
+    have h1 : m.wPos + [o].length ≤ m.maxSize := by simp at h ⊢; omega
+    simp only [addOctets, Op.seq, addOctet, addData_ok [o] m h1]
+    have h2 : ({ m with buffer := m.buffer ++ [o] } : CdrMessage).wPos + os.length ≤
+        ({ m with buffer := m.buffer ++ [o] } : CdrMessage).maxSize := by
+      simp [CdrMessage.wPos] at h ⊢; omega
+    rw [ih _ h2, addData_ok _ _ h2, addData_ok _ _ h]
+    simp
+
+/-- Base: on overflow, the octets that fit are written before the throw (cdr_message_buffer S10). -/
+theorem addOctets_overflow (bytes : List UInt8) (m : CdrMessage)
+    (hle : m.wPos ≤ m.maxSize) (h : m.wPos + bytes.length > m.maxSize) :
+    addOctets bytes m =
+      ⟨{ m with buffer := m.buffer ++ bytes.take (m.maxSize - m.wPos) }, some .bufferFull⟩ := by
+  induction bytes generalizing m with
+  | nil => simp at h; omega
+  | cons o os ih =>
+    simp only [addOctets, Op.seq, addOctet]
+    by_cases hz : m.wPos = m.maxSize
+    · rw [addData_overflow [o] m (by simp; omega)]
+      simp [hz]
+    · have h1 : m.wPos + [o].length ≤ m.maxSize := by simp; omega
+      rw [addData_ok [o] m h1]
+      have hle' : ({ m with buffer := m.buffer ++ [o] } : CdrMessage).wPos ≤
+          ({ m with buffer := m.buffer ++ [o] } : CdrMessage).maxSize := by
+        simp [CdrMessage.wPos] at h1 ⊢; omega
+      have h' : ({ m with buffer := m.buffer ++ [o] } : CdrMessage).wPos + os.length >
+          ({ m with buffer := m.buffer ++ [o] } : CdrMessage).maxSize := by
+        simp [CdrMessage.wPos] at h ⊢; omega
+      simp only [ih _ hle' h']
+      have hk : m.maxSize - m.buffer.length = (m.maxSize - (m.buffer.length + 1)) + 1 := by
+        simp [CdrMessage.wPos] at hz hle; omega
+      simp [CdrMessage.wPos, hk, List.take_succ_cons]
+
+def ushortLo (u : UInt16) : UInt8 := u.toUInt8
+def ushortHi (u : UInt16) : UInt8 := (u >>> 8).toUInt8
+
+def ushortBytes (e : Endianness) (u : UInt16) : List UInt8 :=
+  if e = defaultEndian then [ushortLo u, ushortHi u] else [ushortHi u, ushortLo u]
+
+def addUshort (u : UInt16) : Op := fun m =>
+  if m.endian = defaultEndian then addData [ushortLo u, ushortHi u] m
+  else Op.seq (addData [ushortHi u]) (addData [ushortLo u]) m
+
+/-- Base: `addUshort` appends `ushortBytes` when it fits (cdr_message_buffer S11). -/
+theorem addUshort_ok (u : UInt16) (m : CdrMessage) (h : m.wPos + 2 ≤ m.maxSize) :
+    addUshort u m = addData (ushortBytes m.endian u) m := by
+  unfold addUshort ushortBytes
+  split
+  · rfl
+  · have h1 : m.wPos + [ushortHi u].length ≤ m.maxSize := by simp; omega
+    have h2 : ({ m with buffer := m.buffer ++ [ushortHi u] } : CdrMessage).wPos +
+        [ushortLo u].length ≤ m.maxSize := by simp [CdrMessage.wPos] at h ⊢; omega
+    simp only [Op.seq, addData_ok _ m h1]
+    rw [addData_ok _ _ h2, addData_ok _ _ (by simpa using h)]
+    simp
+
+/-- An `addUshort` that does not fit always reports the overflow. -/
+theorem addUshort_overflow_err (u : UInt16) (m : CdrMessage) (h : m.wPos + 2 > m.maxSize) :
+    (addUshort u m).err = some .bufferFull := by
+  unfold addUshort
+  split
+  · rw [addData_overflow _ m (by simpa using h)]
+  · unfold Op.seq
+    by_cases h1 : m.wPos + 1 ≤ m.maxSize
+    · rw [addData_ok [ushortHi u] m (by simpa using h1)]
+      dsimp only
+      rw [addData_overflow _ _ (by simp [CdrMessage.wPos] at h ⊢; omega)]
+    · rw [addData_overflow [ushortHi u] m (by simp; omega)]
+
+/-- `try { ... } catch (int) { return false; } return true;` -/
+def catchToBool (o : Outcome) : Bool × CdrMessage := (o.err.isNone, o.msg)
+
+-- § Message header
+
+structure Header where
+  versionMajor : UInt8
+  versionMinor : UInt8
+  vendorId : UInt8 × UInt8
+  guidPrefix : Fin 12 → UInt8
+
+def rtpsMagic : List UInt8 := ['R'.toNat.toUInt8, 'T'.toNat.toUInt8, 'P'.toNat.toUInt8,
+  'S'.toNat.toUInt8]
+
+def headerBytes (h : Header) : List UInt8 :=
+  rtpsMagic ++ [h.versionMajor, h.versionMinor, h.vendorId.1, h.vendorId.2] ++
+    List.ofFn h.guidPrefix
+
+/-- `createHeader(msg, header)` with `RTPSMESSAGE_HEADER_SIZE = hdrSize`. -/
+def createHeader (hdrSize : Nat) (h : Header) (m : CdrMessage) : Bool × CdrMessage :=
+  catchToBool (addOctets (headerBytes h) (initMsg m hdrSize))
+
+/-- H1: the message is rebuilt from scratch: only its endianness influences the result. -/
+theorem createHeader_reinit (hdrSize : Nat) (h : Header) (m₁ m₂ : CdrMessage)
+    (he : m₁.endian = m₂.endian) : createHeader hdrSize h m₁ = createHeader hdrSize h m₂ := by
+  simp [createHeader, initMsg, he]
+
+/-- H1: the resulting message has `max_size = RTPSMESSAGE_HEADER_SIZE` and the old endianness. -/
+theorem createHeader_frame (hdrSize : Nat) (h : Header) (m : CdrMessage) :
+    (createHeader hdrSize h m).2.maxSize = hdrSize ∧
+    (createHeader hdrSize h m).2.endian = m.endian := by
+  unfold createHeader catchToBool
+  by_cases hs : 20 ≤ hdrSize
+  · rw [addOctets_ok _ _ (by simp [initMsg, CdrMessage.wPos, headerBytes, rtpsMagic]; omega),
+      addData_ok _ _ (by simp [initMsg, CdrMessage.wPos, headerBytes, rtpsMagic]; omega)]
+    simp [initMsg]
+  · rw [addOctets_overflow _ _ (by simp [initMsg, CdrMessage.wPos])
+      (by simp [initMsg, CdrMessage.wPos, headerBytes, rtpsMagic]; omega)]
+    simp [initMsg]
+
+/-- H2: the header is magic, version, vendor id, then the twelve prefix octets — 20 octets. -/
+theorem headerBytes_layout (h : Header) :
+    (headerBytes h).length = 20 ∧
+    (headerBytes h).take 4 = rtpsMagic ∧
+    (headerBytes h).drop 4 = [h.versionMajor, h.versionMinor, h.vendorId.1, h.vendorId.2] ++
+      List.ofFn h.guidPrefix := by
+  simp [headerBytes, rtpsMagic]
+
+/-- H3: the magic is "RTPS" = 0x52 0x54 0x50 0x53. -/
+theorem rtpsMagic_eq : rtpsMagic = [0x52, 0x54, 0x50, 0x53] := by decide
+
+/-- H4: with room for 20 octets, `createHeader` succeeds with exactly the header octets. -/
+theorem createHeader_ok (hdrSize : Nat) (h : Header) (m : CdrMessage) (hs : 20 ≤ hdrSize) :
+    createHeader hdrSize h m = (true, { initMsg m hdrSize with buffer := headerBytes h }) := by
+  have hl : (initMsg m hdrSize).wPos + (headerBytes h).length ≤ (initMsg m hdrSize).maxSize := by
+    simp [initMsg, CdrMessage.wPos, headerBytes, rtpsMagic]; omega
+  unfold createHeader catchToBool
+  rw [addOctets_ok _ _ hl, addData_ok _ _ hl]
+  simp [initMsg]
+
+/-- H4: in particular the buffer is exactly the twenty header octets. -/
+theorem createHeader_ok_buffer (hdrSize : Nat) (h : Header) (m : CdrMessage)
+    (hs : 20 ≤ hdrSize) : (createHeader hdrSize h m).2.buffer = headerBytes h := by
+  rw [createHeader_ok _ _ _ hs]
+
+/-- H5: with less room, it returns false holding the octets that fit. -/
+theorem createHeader_short (hdrSize : Nat) (h : Header) (m : CdrMessage) (hs : hdrSize < 20) :
+    (createHeader hdrSize h m).1 = false ∧
+    (createHeader hdrSize h m).2.buffer = (headerBytes h).take hdrSize := by
+  have hl : (initMsg m hdrSize).wPos + (headerBytes h).length > (initMsg m hdrSize).maxSize := by
+    simp [initMsg, CdrMessage.wPos, headerBytes, rtpsMagic]; omega
+  unfold createHeader catchToBool
+  rw [addOctets_overflow _ _ (by simp [initMsg, CdrMessage.wPos]) hl]
+  simp [initMsg, CdrMessage.wPos]
+
+/-- H6: the header octets are the same for both endiannesses. -/
+theorem createHeader_endian_free (hdrSize : Nat) (h : Header) (m : CdrMessage) :
+    (createHeader hdrSize h m).2.buffer =
+      (createHeader hdrSize h { m with endian := .big }).2.buffer := by
+  by_cases hs : 20 ≤ hdrSize
+  · rw [createHeader_ok_buffer _ _ _ hs, createHeader_ok_buffer _ _ _ hs]
+  · rw [(createHeader_short _ _ _ (by omega)).2, (createHeader_short _ _ _ (by omega)).2]
+
+-- § Flags octet
+
+/-- `BIT(i)`. -/
+def bit (i : Nat) : UInt8 := (1 : UInt8) <<< i.toUInt8
+
+def ofBits (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) : UInt8 :=
+  (if b0 then 1 else 0) ||| (if b1 then 2 else 0) ||| (if b2 then 4 else 0) |||
+  (if b3 then 8 else 0) ||| (if b4 then 16 else 0) ||| (if b5 then 32 else 0) |||
+  (if b6 then 64 else 0) ||| (if b7 then 128 else 0)
+
+/-- The packed flags octet. -/
+def flagsByte (f : Fin 8 → Bool) : UInt8 := ofBits (f 0) (f 1) (f 2) (f 3) (f 4) (f 5) (f 6) (f 7)
+
+/-- Reading bit `i` of an octet. -/
+def bitAt (x : UInt8) (i : Nat) : Bool := ((x >>> i.toUInt8) &&& 1) != 0
+
+/-- H9 (finite core): bit i of the packed octet is the i-th of eight booleans. -/
+theorem ofBits_bitAt : ∀ b0 b1 b2 b3 b4 b5 b6 b7 : Bool, ∀ i : Fin 8,
+    bitAt (ofBits b0 b1 b2 b3 b4 b5 b6 b7) i.val =
+      [b0, b1, b2, b3, b4, b5, b6, b7][i.val]'(by simp) := by
+  decide
+
+/-- H9: bit i of the flags octet is `flags[i]`. -/
+theorem flagsByte_bitAt (f : Fin 8 → Bool) (i : Fin 8) : bitAt (flagsByte f) i.val = f i := by
+  rw [flagsByte, ofBits_bitAt]
+  match i with
+  | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl | ⟨2, _⟩ => rfl | ⟨3, _⟩ => rfl
+  | ⟨4, _⟩ => rfl | ⟨5, _⟩ => rfl | ⟨6, _⟩ => rfl | ⟨7, _⟩ => rfl
+
+/-- H9: the flags octet determines all eight flags. -/
+theorem flagsByte_injective (f g : Fin 8 → Bool) (h : flagsByte f = flagsByte g) : f = g := by
+  funext i; rw [← flagsByte_bitAt f i, ← flagsByte_bitAt g i, h]
+
+/-- The intended loop: `for i = 7 … 0: if (flags[i]) flags_octet |= BIT(i)`. -/
+def flagsLoop (f : Fin 8 → Bool) : UInt8 :=
+  [7, 6, 5, 4, 3, 2, 1, 0].foldl
+    (fun acc (i : Fin 8) => if f i then acc ||| bit i.val else acc) 0
+
+/-- H10 (finite core): the descending OR loop packs eight booleans like `ofBits`. -/
+theorem flagsLoop_ofBits : ∀ b0 b1 b2 b3 b4 b5 b6 b7 : Bool,
+    flagsLoop (fun i => [b0, b1, b2, b3, b4, b5, b6, b7][i.val]'(by simp)) =
+      ofBits b0 b1 b2 b3 b4 b5 b6 b7 := by
+  decide
+
+/-- H10: OR-ing `BIT(i)` from 7 down to 0 yields the packed flags octet. -/
+theorem flagsLoop_eq (f : Fin 8 → Bool) : flagsLoop f = flagsByte f := by
+  have hf : f = (fun i => [f 0, f 1, f 2, f 3, f 4, f 5, f 6, f 7][i.val]'(by simp)) := by
+    funext i
+    match i with
+    | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl | ⟨2, _⟩ => rfl | ⟨3, _⟩ => rfl
+    | ⟨4, _⟩ => rfl | ⟨5, _⟩ => rfl | ⟨6, _⟩ => rfl | ⟨7, _⟩ => rfl
+  rw [hf, flagsLoop_ofBits]; rfl
+
+/-- H11: the guard `i >= 0` of an unsigned 32-bit `i` is never false. -/
+theorem source_loop_guard_always_true (i : UInt32) : decide (i ≥ 0) = true := by
+  simp [UInt32.zero_le]
+
+/-- H11: decrementing past 0 wraps to 4294967295, which indexes outside `flags[8]`. -/
+theorem source_loop_wraps_out_of_bounds :
+    ((0 : UInt32) - 1).toNat = 4294967295 ∧ ¬ (((0 : UInt32) - 1).toNat < 8) := by
+  decide
+
+-- § Submessage header
+
+structure SubmessageHeader where
+  /-- the `SubmessageKind` value, as written by `addOctet` -/
+  id : UInt8
+  submessageLength : UInt16
+  flags : Fin 8 → Bool
+
+def submessageHeaderBytes (e : Endianness) (sh : SubmessageHeader) (size : UInt16) :
+    List UInt8 :=
+  [sh.id, flagsByte sh.flags] ++ ushortBytes e size
+
+/-- `createSubmessageHeader(msg, SubMH, submsgsize)` with the intended flag loop. -/
+def createSubmessageHeader (subHdrSize : Nat) (sh : SubmessageHeader) (size : UInt16)
+    (m : CdrMessage) : Bool × CdrMessage :=
+  catchToBool (Op.seq (addOctets [sh.id, flagsLoop sh.flags]) (addUshort size)
+    (initMsg m subHdrSize))
+
+/-- Base: a ushort is two octets in either byte order. -/
+theorem ushortBytes_length (e : Endianness) (u : UInt16) : (ushortBytes e u).length = 2 := by
+  unfold ushortBytes; split <;> rfl
+
+/-- H7 + H8 + H12: with room for 4 octets it succeeds with id, flags octet, size. -/
+theorem createSubmessageHeader_ok (subHdrSize : Nat) (sh : SubmessageHeader) (size : UInt16)
+    (m : CdrMessage) (hs : 4 ≤ subHdrSize) :
+    createSubmessageHeader subHdrSize sh size m =
+      (true, { initMsg m subHdrSize with buffer := submessageHeaderBytes m.endian sh size }) := by
+  unfold createSubmessageHeader catchToBool Op.seq
+  rw [addOctets_ok _ _ (by simp [initMsg, CdrMessage.wPos]; omega),
+    addData_ok _ _ (by simp [initMsg, CdrMessage.wPos]; omega)]
+  dsimp only
+  rw [addUshort_ok _ _ (by simp [initMsg, CdrMessage.wPos]; omega),
+    addData_ok _ _ (by simp [initMsg, CdrMessage.wPos, ushortBytes_length]; omega)]
+  simp [initMsg, submessageHeaderBytes, flagsLoop_eq]
+
+/-- H7: the submessage header keeps the message endianness and is sized
+`RTPSMESSAGE_SUBMESSAGEHEADER_SIZE`. -/
+theorem createSubmessageHeader_frame (subHdrSize : Nat) (sh : SubmessageHeader)
+    (size : UInt16) (m : CdrMessage) (hs : 4 ≤ subHdrSize) :
+    (createSubmessageHeader subHdrSize sh size m).2.endian = m.endian ∧
+    (createSubmessageHeader subHdrSize sh size m).2.maxSize = subHdrSize := by
+  rw [createSubmessageHeader_ok _ _ _ _ hs]; exact ⟨rfl, rfl⟩
+
+/-- H8: the size field is the last two octets, in the message's byte order. -/
+theorem submessageHeaderBytes_size (e : Endianness) (sh : SubmessageHeader) (size : UInt16) :
+    (submessageHeaderBytes e sh size).drop 2 = ushortBytes e size ∧
+    (submessageHeaderBytes e sh size).take 2 = [sh.id, flagsByte sh.flags] := by
+  simp [submessageHeaderBytes]
+
+/-- H12: `createSubmessageHeader` returns true exactly when there is room for 4 octets. -/
+theorem createSubmessageHeader_true_iff (subHdrSize : Nat) (sh : SubmessageHeader)
+    (size : UInt16) (m : CdrMessage) :
+    (createSubmessageHeader subHdrSize sh size m).1 = true ↔ 4 ≤ subHdrSize := by
+  constructor
+  · intro ht
+    refine Nat.le_of_not_lt fun hlt => ?_
+    revert ht
+    unfold createSubmessageHeader catchToBool Op.seq
+    by_cases h2 : 2 ≤ subHdrSize
+    · rw [addOctets_ok _ _ (by simp [initMsg, CdrMessage.wPos]; omega),
+        addData_ok _ _ (by simp [initMsg, CdrMessage.wPos]; omega)]
+      dsimp only
+      rw [addUshort_overflow_err _ _ (by simp [initMsg, CdrMessage.wPos]; omega)]
+      simp
+    · rw [addOctets_overflow _ _ (by simp [initMsg, CdrMessage.wPos])
+        (by simp [initMsg, CdrMessage.wPos]; omega)]
+      simp
+  · intro hs; rw [createSubmessageHeader_ok _ _ _ _ hs]
+
+/-- H13: `SubMH->submessageLength` has no influence; only `submsgsize` is written. -/
+theorem createSubmessageHeader_ignores_length (subHdrSize : Nat) (sh : SubmessageHeader)
+    (len : UInt16) (size : UInt16) (m : CdrMessage) :
+    createSubmessageHeader subHdrSize { sh with submessageLength := len } size m =
+      createSubmessageHeader subHdrSize sh size m := rfl
+
+end MoonDDS.Theory.RtpsHeaderEncoding
+
+
+
+## FILE: /mnt/user-data/outputs/DataSubmessageEncoding.lean
+/-!
+# MODULE: data_submessage_encoding
+SOURCES: src/cpp/submessages/DataSubMessage.hpp, src/cpp/CDRMessageCreator.cpp, include/eprosimartps/CDRMessageCreator.h, include/eprosimartps/rtps_messages.h
+Serialization of an RTPS DATA submessage (`createSubmessageData`) and of a complete DATA
+message, header plus submessage (`createMessageData`), as written at this commit, together
+with the intended layout and the consequences of the size constants actually used.
+
+## Source semantics
+D1. The DATA body is built in a separate message initialised to `RTPSMESSAGE_MAX_SIZE`
+    whose endianness is BIGEND when `flags[0]` is set and LITTLEEND otherwise.
+D2. The body starts with a ushort 0 (extra flags), the ushort
+    `RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG`, the reader id and the writer id: 12 octets.
+D3. When `flags[1]` is set, each inline-QoS parameter follows in order, then `PID_SENTINEL`
+    and 0 as ushorts; otherwise no QoS octets are written.
+D4. When `flags[2]` or `flags[3]` is set, the serialized payload follows (`length` octets),
+    reversed when the body endianness is not `DEFAULT_ENDIAN`; otherwise no payload octets.
+D5. Every part of the body is written in the body's endianness.
+D6. If the body does not fit, the overflow is caught: `createSubmessageData` returns false
+    and leaves its target message untouched.
+D7. Otherwise it writes the submessage header (sized by the body's `w_pos`) into the target
+    message and then appends the body; a throw from that append is not caught.
+D8. `w_pos` is passed as an `unsigned short`, so the size field is the body length modulo
+    65536.
+D9. Since writing the submessage header shrinks the target to
+    `RTPSMESSAGE_SUBMESSAGEHEADER_SIZE`, the append throws `ERR_CDRMESSAGE_BUFFER_FULL`
+    whenever that size is below 4 + body length — always, for the RTPS value 4 — and the
+    target keeps only the four submessage-header octets.
+D10. If the size constants were large enough, the target would hold exactly the submessage
+     header followed by the body.
+D11. `createMessageData` writes the header built from the default `Header_t` with the given
+     GUID gp, builds the submessage in a fresh local message, appends it, and returns
+     false if anything throws.
+D12. In `createMessageData` the local message is fresh, hence big-endian, so the submessage
+     header is written big-endian whatever `flags[0]` says.
+D13. With `RTPSMESSAGE_HEADER_SIZE ≥ 20` and the RTPS submessage-header size 4, a body that
+     fits makes `createMessageData` return false, leaving only the 20 header octets.
+D14. A body that does not fit makes `createMessageData` return true with only the 20 header
+     octets: the DATA submessage is silently dropped.
+D15. If all size constants were large enough, `createMessageData` would return true with
+     header, submessage header and body, in that order.
+
+## Form template identifiers
+createSubmessageData → createSubmessageData; createMessageData → createMessageData;
+DataSubM_t → DataSubmessage; SubmessageHeader_t → SubmessageHeader; inlineQos → inlineQos;
+serializedPayload → payload; RTPSMESSAGE_MAX_SIZE → Sizes.maxMsg;
+RTPSMESSAGE_HEADER_SIZE → Sizes.hdr; RTPSMESSAGE_SUBMESSAGEHEADER_SIZE → Sizes.subHdr;
+RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG → Sizes.octetsToInlineQos;
+PID_SENTINEL → Sizes.pidSentinel; body message → bodyStart / bodyOps / bodyBytes;
+flags[0] → bodyEndian; `try/catch(int)` → CallResult.thrown / ret; byte writers, Exact
+(write-or-throw contract) → restated from cdr_message_buffer under the same names.
+-/
+
+namespace MoonDDS.Theory.DataSubmessageEncoding
+
+-- § Restated base (identical to cdr_message_buffer)
+
+inductive Endianness where
+  | big
+  | little
+deriving DecidableEq, Repr
+
+inductive CdrError where
+  | bufferFull
+deriving DecidableEq, Repr
+
+structure CdrMessage where
+  buffer : List UInt8
+  maxSize : Nat
+  endian : Endianness
+  allocated : Bool
+deriving DecidableEq, Repr
+
+def CdrMessage.wPos (m : CdrMessage) : Nat := m.buffer.length
+
+def CdrMessage.fresh (maxMsg : Nat) : CdrMessage :=
+  { buffer := [], maxSize := maxMsg, endian := .big, allocated := false }
+
+structure Outcome where
+  msg : CdrMessage
+  err : Option CdrError
+deriving DecidableEq, Repr
+
+abbrev Op := CdrMessage → Outcome
+
+def Op.ok : Op := fun m => ⟨m, none⟩
+
+def Op.seq (a b : Op) : Op := fun m =>
+  match a m with
+  | ⟨m', some e⟩ => ⟨m', some e⟩
+  | ⟨m', none⟩ => b m'
+
+def defaultEndian : Endianness := .little
+
+def initMsg (m : CdrMessage) (size : Nat) : CdrMessage :=
+  { buffer := [], maxSize := size, endian := m.endian, allocated := true }
+
+def addData (bytes : List UInt8) : Op := fun m =>
+  if m.wPos + bytes.length > m.maxSize then ⟨m, some .bufferFull⟩
+  else ⟨{ m with buffer := m.buffer ++ bytes }, none⟩
+
+def addDataReversed (bytes : List UInt8) : Op := fun m =>
+  if m.wPos + bytes.length > m.maxSize then ⟨m, some .bufferFull⟩
+  else ⟨{ m with buffer := m.buffer ++ bytes.reverse }, none⟩
+
+def addOctet (o : UInt8) : Op := addData [o]
+
+def addOctets : List UInt8 → Op
+  | [] => Op.ok
+  | o :: os => Op.seq (addOctet o) (addOctets os)
+
+def ushortLo (u : UInt16) : UInt8 := u.toUInt8
+def ushortHi (u : UInt16) : UInt8 := (u >>> 8).toUInt8
+
+def ushortBytes (e : Endianness) (u : UInt16) : List UInt8 :=
+  if e = defaultEndian then [ushortLo u, ushortHi u] else [ushortHi u, ushortLo u]
+
+def addUshort (u : UInt16) : Op := fun m =>
+  if m.endian = defaultEndian then addData [ushortLo u, ushortHi u] m
+  else Op.seq (addData [ushortHi u]) (addData [ushortLo u]) m
+
+structure EntityId where
+  key0 : UInt8
+  key1 : UInt8
+  key2 : UInt8
+  kind : UInt8
+deriving DecidableEq, Repr
+
+def entityIdBytes (e : Endianness) (id : EntityId) : List UInt8 :=
+  if e = .big then [id.key0, id.key1, id.key2, id.kind]
+  else [id.kind, id.key2, id.key1, id.key0]
+
+def addEntityId (id : EntityId) : Op := fun m => addOctets (entityIdBytes m.endian id) m
+
+structure Parameter where
+  pid : UInt16
+  length : UInt16
+  value : List UInt8
+deriving DecidableEq, Repr
+
+def Parameter.payload (p : Parameter) : List UInt8 := p.value.take p.length.toNat
+
+def addParameter (p : Parameter) : Op :=
+  Op.seq (addUshort p.pid) <| Op.seq (addUshort p.length) fun m =>
+    if m.endian = defaultEndian then addData p.payload m
+    else addDataReversed p.payload m
+
+def parameterBytes (e : Endianness) (p : Parameter) : List UInt8 :=
+  ushortBytes e p.pid ++ (ushortBytes e p.length ++
+    (if e = defaultEndian then p.payload else p.payload.reverse))
+
+def appendMsg (second : CdrMessage) : Op := addData second.buffer
+
+-- § Write-or-throw contract
+
+/-- `o` appends `f endian` when it fits. -/
+def Writes (o : Op) (f : Endianness → List UInt8) : Prop :=
+  ∀ m : CdrMessage, m.wPos + (f m.endian).length ≤ m.maxSize →
+    o m = ⟨{ m with buffer := m.buffer ++ f m.endian }, none⟩
+
+/-- `o` throws when `f endian` does not fit. -/
+def Fails (o : Op) (f : Endianness → List UInt8) : Prop :=
+  ∀ m : CdrMessage, m.wPos ≤ m.maxSize → m.wPos + (f m.endian).length > m.maxSize →
+    (o m).err = some .bufferFull
+
+def Exact (o : Op) (f : Endianness → List UInt8) : Prop := Writes o f ∧ Fails o f
+
+/-- Base: `addData` writes its bytes or throws (cdr_message_buffer S5/S6). -/
+theorem exact_addData (bytes : List UInt8) : Exact (addData bytes) (fun _ => bytes) := by
+  constructor
+  · intro m h; simp [addData, Nat.not_lt.mpr h]
+  · intro m _ h; simp [addData, h]
+
+/-- Base: the empty statement writes nothing and never throws. -/
+theorem exact_ok : Exact Op.ok (fun _ => []) := by
+  constructor
+  · intro m _; simp [Op.ok]
+  · intro m hle h; simp at h; omega
+
+/-- Base: C++ sequencing of two write-or-throw statements writes the concatenation. -/
+theorem exact_seq {a b : Op} {f g : Endianness → List UInt8} (ha : Exact a f)
+    (hb : Exact b g) : Exact (Op.seq a b) (fun e => f e ++ g e) := by
+  constructor
+  · intro m h
+    have h1 : m.wPos + (f m.endian).length ≤ m.maxSize := by simp at h; omega
+    simp only [Op.seq, ha.1 m h1]
+    have h2 : ({ m with buffer := m.buffer ++ f m.endian } : CdrMessage).wPos +
+        (g ({ m with buffer := m.buffer ++ f m.endian } : CdrMessage).endian).length ≤
+        ({ m with buffer := m.buffer ++ f m.endian } : CdrMessage).maxSize := by
+      simp [CdrMessage.wPos] at h ⊢; omega
+    rw [hb.1 _ h2]; simp
+  · intro m hle h
+    by_cases h1 : m.wPos + (f m.endian).length ≤ m.maxSize
+    · simp only [Op.seq, ha.1 m h1]
+      exact hb.2 _ (by simp [CdrMessage.wPos] at h1 ⊢; omega)
+        (by simp [CdrMessage.wPos] at h ⊢; omega)
+    · have hf := ha.2 m hle (by omega)
+      unfold Op.seq
+      rcases hA : a m with ⟨m', e'⟩
+      rw [hA] at hf
+      cases e' with
+      | none => simp at hf
+      | some e => simp_all
+
+/-- Base: a writer that branches on `msg_endian` writes the branch for that endianness. -/
+theorem exact_byEndian (o : Endianness → Op) (f : Endianness → Endianness → List UInt8)
+    (h : ∀ e, Exact (o e) (f e)) : Exact (fun m => o m.endian m) (fun e => f e e) :=
+  ⟨fun m hm => (h m.endian).1 m hm, fun m hle hm => (h m.endian).2 m hle hm⟩
+
+/-- Base: the contract only depends on the bytes produced, pointwise. -/
+theorem exact_congr {o : Op} {f g : Endianness → List UInt8} (h : Exact o f)
+    (hfg : ∀ e, f e = g e) : Exact o g := by
+  have : f = g := funext hfg
+  subst this; exact h
+
+/-- Base: `addDataReversed` writes the reversed bytes or throws (cdr_message_buffer S8). -/
+theorem exact_addDataReversed (bytes : List UInt8) :
+    Exact (addDataReversed bytes) (fun _ => bytes.reverse) := by
+  have : addDataReversed bytes = addData bytes.reverse := by
+    funext m; simp [addDataReversed, addData]
+  rw [this]; exact exact_addData _
+
+/-- Base: a run of `addOctet` writes the octets or throws (cdr_message_buffer S10). -/
+theorem exact_addOctets (bytes : List UInt8) : Exact (addOctets bytes) (fun _ => bytes) := by
+  induction bytes with
+  | nil => exact exact_ok
+  | cons o os ih => exact exact_congr (exact_seq (exact_addData [o]) ih) (fun _ => rfl)
+
+/-- Base: `addUshort` writes `ushortBytes` or throws (cdr_message_buffer S11/S12). -/
+theorem exact_addUshort (u : UInt16) : Exact (addUshort u) (fun e => ushortBytes e u) := by
+  have hb : ∀ e, Exact (if e = defaultEndian then addData [ushortLo u, ushortHi u]
+      else Op.seq (addData [ushortHi u]) (addData [ushortLo u]))
+      (fun _ => ushortBytes e u) := by
+    intro e
+    by_cases he : e = defaultEndian
+    · simp only [he, ↓reduceIte, ushortBytes]; exact exact_addData _
+    · simp only [he, ↓reduceIte, ushortBytes]
+      exact exact_seq (exact_addData _) (exact_addData _)
+  have := exact_byEndian _ _ hb
+  refine exact_congr ?_ (fun _ => rfl)
+  have heq : addUshort u = fun m => (if m.endian = defaultEndian then
+      addData [ushortLo u, ushortHi u] else
+      Op.seq (addData [ushortHi u]) (addData [ushortLo u])) m := by
+    funext m; unfold addUshort; split <;> rfl
+  rw [heq]; exact this
+
+/-- Base: `addEntityId` writes its endian-dependent layout or throws (cdr_message_buffer S13). -/
+theorem exact_addEntityId (id : EntityId) :
+    Exact (addEntityId id) (fun e => entityIdBytes e id) :=
+  exact_byEndian (fun e => addOctets (entityIdBytes e id)) (fun e _ => entityIdBytes e id)
+    (fun _ => exact_addOctets _)
+
+/-- Base: `addParameter` writes id, length, value or throws (cdr_message_buffer S14). -/
+theorem exact_addParameter (p : Parameter) :
+    Exact (addParameter p) (fun e => parameterBytes e p) := by
+  have hv : Exact (fun m => if m.endian = defaultEndian then addData p.payload m
+      else addDataReversed p.payload m)
+      (fun e => if e = defaultEndian then p.payload else p.payload.reverse) := by
+    have := exact_byEndian (fun e => if e = defaultEndian then addData p.payload
+        else addDataReversed p.payload)
+      (fun e _ => if e = defaultEndian then p.payload else p.payload.reverse)
+      (by
+        intro e; by_cases he : e = defaultEndian
+        · simp only [he, ↓reduceIte]; exact exact_addData _
+        · simp only [he, ↓reduceIte]; exact exact_addDataReversed _)
+    refine exact_congr ?_ (fun _ => rfl)
+    have heq : (fun m => if m.endian = defaultEndian then addData p.payload m
+        else addDataReversed p.payload m) = fun m => (if m.endian = defaultEndian
+          then addData p.payload else addDataReversed p.payload) m := by
+      funext m; split <;> rfl
+    rw [heq]; exact this
+  exact exact_seq (exact_addUshort _) (exact_seq (exact_addUshort _) hv)
+
+/-- Base: a ushort is two octets in either byte order. -/
+theorem ushortBytes_length (e : Endianness) (u : UInt16) : (ushortBytes e u).length = 2 := by
+  unfold ushortBytes; split <;> rfl
+
+/-- Base: an entity id is four octets in either byte order. -/
+theorem entityIdBytes_length (e : Endianness) (id : EntityId) :
+    (entityIdBytes e id).length = 4 := by
+  unfold entityIdBytes; split <;> rfl
+
+-- § Message and submessage headers (restated from rtps_header_encoding)
+
+structure Header where
+  versionMajor : UInt8
+  versionMinor : UInt8
+  vendorId : UInt8 × UInt8
+  guidPrefix : Fin 12 → UInt8
+
+/-- `PROTOCOLVERSION`, `VENDORID_UNKNOWN`, `GUIDPREFIX_UNKNOWN` from `rtps_common.h`. -/
+structure HeaderDefaults where
+  versionMajor : UInt8
+  versionMinor : UInt8
+  vendorIdUnknown : UInt8 × UInt8
+  guidPrefixUnknown : Fin 12 → UInt8
+
+def rtpsMagic : List UInt8 := [0x52, 0x54, 0x50, 0x53]
+
+def headerBytes (h : Header) : List UInt8 :=
+  rtpsMagic ++ [h.versionMajor, h.versionMinor, h.vendorId.1, h.vendorId.2] ++
+    List.ofFn h.guidPrefix
+
+/-- Base: the RTPS header is twenty octets (rtps_header_encoding H2). -/
+theorem headerBytes_length (h : Header) : (headerBytes h).length = 20 := by
+  simp [headerBytes, rtpsMagic]
+
+def catchToBool (o : Outcome) : Bool × CdrMessage := (o.err.isNone, o.msg)
+
+def createHeader (hdrSize : Nat) (h : Header) (m : CdrMessage) : Bool × CdrMessage :=
+  catchToBool (addOctets (headerBytes h) (initMsg m hdrSize))
+
+/-- Base: `createHeader` with room for 20 octets (rtps_header_encoding H4). -/
+theorem createHeader_ok (hdrSize : Nat) (h : Header) (m : CdrMessage) (hs : 20 ≤ hdrSize) :
+    createHeader hdrSize h m = (true, { initMsg m hdrSize with buffer := headerBytes h }) := by
+  unfold createHeader catchToBool
+  rw [(exact_addOctets _).1 _ (by simp [initMsg, CdrMessage.wPos, headerBytes_length]; omega)]
+  simp [initMsg]
+
+def ofBits (b0 b1 b2 b3 b4 b5 b6 b7 : Bool) : UInt8 :=
+  (if b0 then 1 else 0) ||| (if b1 then 2 else 0) ||| (if b2 then 4 else 0) |||
+  (if b3 then 8 else 0) ||| (if b4 then 16 else 0) ||| (if b5 then 32 else 0) |||
+  (if b6 then 64 else 0) ||| (if b7 then 128 else 0)
+
+/-- The packed flags octet (the intended flag loop, see rtps_header_encoding H10/H11). -/
+def flagsByte (f : Fin 8 → Bool) : UInt8 := ofBits (f 0) (f 1) (f 2) (f 3) (f 4) (f 5) (f 6) (f 7)
+
+structure SubmessageHeader where
+  id : UInt8
+  submessageLength : UInt16
+  flags : Fin 8 → Bool
+
+def submessageHeaderBytes (e : Endianness) (sh : SubmessageHeader) (size : UInt16) :
+    List UInt8 :=
+  [sh.id, flagsByte sh.flags] ++ ushortBytes e size
+
+def createSubmessageHeader (subHdrSize : Nat) (sh : SubmessageHeader) (size : UInt16)
+    (m : CdrMessage) : Bool × CdrMessage :=
+  catchToBool (Op.seq (addOctets [sh.id, flagsByte sh.flags]) (addUshort size)
+    (initMsg m subHdrSize))
+
+/-- Base: `createSubmessageHeader` with room for 4 octets (rtps_header_encoding H12). -/
+theorem createSubmessageHeader_ok (subHdrSize : Nat) (sh : SubmessageHeader) (size : UInt16)
+    (m : CdrMessage) (hs : 4 ≤ subHdrSize) :
+    createSubmessageHeader subHdrSize sh size m =
+      (true, { initMsg m subHdrSize with buffer := submessageHeaderBytes m.endian sh size }) := by
+  unfold createSubmessageHeader catchToBool
+  rw [(exact_seq (exact_addOctets _) (exact_addUshort size)).1 _
+    (by simp [initMsg, CdrMessage.wPos, ushortBytes_length]; omega)]
+  simp [initMsg, submessageHeaderBytes]
+
+-- § DATA body
+
+/-- Size constants of `rtps_common.h` used by this module. -/
+structure Sizes where
+  maxMsg : Nat
+  hdr : Nat
+  subHdr : Nat
+  octetsToInlineQos : UInt16
+  pidSentinel : UInt16
+
+structure SerializedPayload where
+  length : UInt16
+  data : List UInt8
+deriving DecidableEq, Repr
+
+def SerializedPayload.bytes (p : SerializedPayload) : List UInt8 := p.data.take p.length.toNat
+
+structure DataSubmessage where
+  header : SubmessageHeader
+  readerId : EntityId
+  writerId : EntityId
+  inlineQos : List Parameter
+  payload : SerializedPayload
 
 /-- `submsg->msg_endian = flags[0] ? BIGEND : LITTLEEND`. -/
-def DataSubM.endian (d : DataSubM) : Endianness := if d.header.flags 0 then .big else .little
+def bodyEndian (d : DataSubmessage) : Endianness := if d.header.flags 0 then .big else .little
 
-/-- `flags[1]`: inline QoS present. -/
-def DataSubM.hasInlineQos (d : DataSubM) : Bool := d.header.flags 1
+/-- `new CDRMessage_t(); initCDRMsg(submsg); submsg->msg_endian = …`. -/
+def bodyStart (K : Sizes) (d : DataSubmessage) : CdrMessage :=
+  { initMsg (CdrMessage.fresh K.maxMsg) K.maxMsg with endian := bodyEndian d }
 
-/-- `flags[2] || flags[3]`: serialized payload present. -/
-def DataSubM.hasPayload (d : DataSubM) : Bool := d.header.flags 2 || d.header.flags 3
+def addParams : List Parameter → Op
+  | [] => Op.ok
+  | p :: ps => Op.seq (addParameter p) (addParams ps)
 
-/-- flags[0] set selects big endian for the submessage body. -/
-theorem endian_flag_set (d : DataSubM) (h : d.header.flags 0 = true) : d.endian = .big := by
-  simp [DataSubM.endian, h]
+def paramsBytes (e : Endianness) : List Parameter → List UInt8
+  | [] => []
+  | p :: ps => parameterBytes e p ++ paramsBytes e ps
 
-/-- flags[0] clear selects little endian for the submessage body. -/
-theorem endian_flag_clear (d : DataSubM) (h : d.header.flags 0 = false) : d.endian = .little := by
-  simp [DataSubM.endian, h]
+def qosOps (K : Sizes) (d : DataSubmessage) : Op :=
+  if d.header.flags 1 then
+    Op.seq (addParams d.inlineQos) (Op.seq (addUshort K.pidSentinel) (addUshort 0))
+  else Op.ok
 
-/-- RTPS 2.x endianness flag convention (E = 1 ⇒ little endian), for comparison. -/
-def rtpsSpecEndian (d : DataSubM) : Endianness := if d.header.flags 0 then .little else .big
+def qosBytes (K : Sizes) (d : DataSubmessage) (e : Endianness) : List UInt8 :=
+  if d.header.flags 1 then
+    paramsBytes e d.inlineQos ++ (ushortBytes e K.pidSentinel ++ ushortBytes e 0)
+  else []
 
-/-- The source's flag-to-endianness mapping is the opposite of the RTPS 2.x convention. -/
-theorem endian_opposite_of_spec (d : DataSubM) : d.endian ≠ rtpsSpecEndian d := by
-  unfold DataSubM.endian rtpsSpecEndian; split <;> decide
+def payloadOps (d : DataSubmessage) : Op :=
+  if d.header.flags 2 || d.header.flags 3 then
+    fun m => if m.endian = defaultEndian then addData d.payload.bytes m
+      else addDataReversed d.payload.bytes m
+  else Op.ok
 
--- § Body byte image
+def payloadBytes (d : DataSubmessage) (e : Endianness) : List UInt8 :=
+  if d.header.flags 2 || d.header.flags 3 then
+    (if e = defaultEndian then d.payload.bytes else d.payload.bytes.reverse)
+  else []
 
-def inlineQosBytes (e : Endianness) (ps : List Parameter) : List Octet :=
-  ps.flatMap (parameterBytes e) ++ ushortBytes e PID_SENTINEL ++ ushortBytes e 0
+def bodyOps (K : Sizes) (d : DataSubmessage) : Op :=
+  Op.seq (addUshort 0) <| Op.seq (addUshort K.octetsToInlineQos) <|
+    Op.seq (addEntityId d.readerId) <| Op.seq (addEntityId d.writerId) <|
+      Op.seq (qosOps K d) (payloadOps d)
 
-def payloadBytes (e : Endianness) (pl : List Octet) : List Octet :=
-  if e = DEFAULT_ENDIAN then pl else pl.reverse
+def bodyBytes (K : Sizes) (d : DataSubmessage) (e : Endianness) : List UInt8 :=
+  ushortBytes e 0 ++ (ushortBytes e K.octetsToInlineQos ++ (entityIdBytes e d.readerId ++
+    (entityIdBytes e d.writerId ++ (qosBytes K d e ++ payloadBytes d e))))
 
-/-- extra flags, octetsToInlineQos, readerId, writerId, [inline QoS + sentinel], [payload]. -/
-def dataBodyFixed (d : DataSubM) : List Octet :=
-  ushortBytes d.endian 0 ++ ushortBytes d.endian RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG ++
-    entityIdBytes d.endian d.readerId ++ entityIdBytes d.endian d.writerId
+/-- D3: the inline-QoS loop writes every parameter in list order, or throws. -/
+theorem exact_addParams (ps : List Parameter) :
+    Exact (addParams ps) (fun e => paramsBytes e ps) := by
+  induction ps with
+  | nil => exact exact_ok
+  | cons p ps ih => exact exact_seq (exact_addParameter p) ih
 
-def dataBodyBytes (d : DataSubM) : List Octet :=
-  dataBodyFixed d ++
-    (if d.hasInlineQos then inlineQosBytes d.endian d.inlineQos else []) ++
-    (if d.hasPayload then payloadBytes d.endian d.payload else [])
-
-/-- The fixed part (extra flags, octetsToInlineQos, two entity ids) is 12 bytes. -/
-theorem dataBodyFixed_length (d : DataSubM) : (dataBodyFixed d).length = 12 := by
-  simp [dataBodyFixed, ushortBytes_length, entityIdBytes_length]
-
-/-- The body is never empty: it holds at least the 12 fixed bytes. -/
-theorem dataBodyBytes_length_ge (d : DataSubM) : (dataBodyBytes d).length ≥ 12 := by
-  simp [dataBodyBytes, dataBodyFixed_length]
-
-/-- Bytes 0–1: extra flags = 0. -/
-theorem body_extraFlags (d : DataSubM) : (dataBodyBytes d).take 2 = ushortBytes d.endian 0 := by
-  simp [dataBodyBytes, dataBodyFixed, List.take_append, ushortBytes_length]
-
-/-- Bytes 2–3: octetsToInlineQos = 12. -/
-theorem body_octetsToInlineQos (d : DataSubM) :
-    ((dataBodyBytes d).drop 2).take 2 = ushortBytes d.endian RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG := by
-  simp [dataBodyBytes, dataBodyFixed, List.take_append, List.drop_append, ushortBytes_length]
-
-/-- Bytes 4–7: readerId; bytes 8–11: writerId. -/
-theorem body_entityIds (d : DataSubM) :
-    ((dataBodyBytes d).drop 4).take 4 = entityIdBytes d.endian d.readerId ∧
-      ((dataBodyBytes d).drop 8).take 4 = entityIdBytes d.endian d.writerId := by
-  have l0 := ushortBytes_length d.endian 0
-  have l1 := ushortBytes_length d.endian RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG
-  have lr := entityIdBytes_length d.endian d.readerId
-  have lw := entityIdBytes_length d.endian d.writerId
-  constructor
-  · have e : dataBodyBytes d = (ushortBytes d.endian 0 ++ ushortBytes d.endian RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG)
-        ++ (entityIdBytes d.endian d.readerId ++ (entityIdBytes d.endian d.writerId ++
-          ((if d.hasInlineQos then inlineQosBytes d.endian d.inlineQos else []) ++
-           (if d.hasPayload then payloadBytes d.endian d.payload else [])))) := by
-      simp [dataBodyBytes, dataBodyFixed]
-    rw [e, List.drop_left' (by simp [l0, l1]), List.take_left' lr]
-  · have e : dataBodyBytes d = (ushortBytes d.endian 0 ++ ushortBytes d.endian RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG
-        ++ entityIdBytes d.endian d.readerId) ++ (entityIdBytes d.endian d.writerId ++
-          ((if d.hasInlineQos then inlineQosBytes d.endian d.inlineQos else []) ++
-           (if d.hasPayload then payloadBytes d.endian d.payload else []))) := by
-      simp [dataBodyBytes, dataBodyFixed]
-    rw [e, List.drop_left' (by simp [l0, l1, lr]), List.take_left' lw]
-
-/-- When present, the inline QoS list starts right after writerId, at body offset 12. -/
-theorem body_inlineQos_offset (d : DataSubM) (h : d.hasInlineQos = true) :
-    (dataBodyBytes d).drop 12 =
-      inlineQosBytes d.endian d.inlineQos ++ (if d.hasPayload then payloadBytes d.endian d.payload else []) := by
-  have := dataBodyFixed_length d
-  simp [dataBodyBytes, h, List.drop_append, this]
-
-/-- octetsToInlineQos counts from the end of its own field (offset 4) and therefore points to
-offset 16, while the inline QoS is actually written at offset 12. -/
-theorem octetsToInlineQos_mismatch : 4 + RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG.toNat ≠ 12 := by decide
-
-/-- The inline QoS list is terminated by `PID_SENTINEL` followed by a zero length. -/
-theorem inlineQos_terminated (e : Endianness) (ps : List Parameter) :
-    ∃ pre, inlineQosBytes e ps = pre ++ ushortBytes e PID_SENTINEL ++ ushortBytes e 0 :=
-  ⟨_, rfl⟩
-
-/-- Without inline QoS and payload the body is exactly the 12 fixed bytes. -/
-theorem body_minimal (d : DataSubM) (h1 : d.hasInlineQos = false) (h2 : d.hasPayload = false) :
-    dataBodyBytes d = dataBodyFixed d := by
-  simp [dataBodyBytes, h1, h2]
-
-/-- The payload is the tail of the body: verbatim in default endianness, else reversed. -/
-theorem body_payload_tail (d : DataSubM) (h : d.hasPayload = true) :
-    ∃ pre, dataBodyBytes d = pre ++ payloadBytes d.endian d.payload := by
-  exact ⟨dataBodyFixed d ++ (if d.hasInlineQos then inlineQosBytes d.endian d.inlineQos else []),
-    by simp [dataBodyBytes, h]⟩
-
-/-- A big-endian DATA submessage stores the serialized payload byte-reversed. -/
-theorem payload_reversed_big (pl : List Octet) : payloadBytes .big pl = pl.reverse := by
-  simp [payloadBytes, DEFAULT_ENDIAN, defaultEndianOf]
-
-/-- A little-endian DATA submessage stores the payload verbatim. -/
-theorem payload_verbatim_little (pl : List Octet) : payloadBytes .little pl = pl := by
-  simp [payloadBytes, DEFAULT_ENDIAN, defaultEndianOf]
-
--- § Source-level body construction
-
-/-- Iterating `addParameter` over `inlineQos`. -/
-def addParameters (m : CDRMessage) : List Parameter → Option CDRMessage
-  | [] => some m
-  | p :: ps => (addParameter m p).bind (fun m' => addParameters m' ps)
-
-/-- Sequencing: a write of `a` followed by a continuation that behaves like writing `b`
-(on any well-formed state with the same endianness) is a write of `a ++ b`. -/
-theorem bind_addData (m : CDRMessage) (a b : List Octet) (k : CDRMessage → Option CDRMessage)
-    (hk : ∀ m', m'.endian = m.endian → WF m' → k m' = addData m' b) :
-    (addData m a).bind k = addData m (a ++ b) := by
-  rw [← addData_append]
-  cases h : addData m a with
-  | none => rfl
-  | some m' =>
-    simp only [Option.bind_some]
-    exact hk m' (addData_spec h).2.2 (addData_WF h)
-
-/-- The inline-QoS loop writes the concatenated parameter images. -/
-theorem addParameters_eq : ∀ (ps : List Parameter) (m : CDRMessage), WF m →
-    addParameters m ps = addData m (ps.flatMap (parameterBytes m.endian))
-  | [], m, h => by simp [addParameters, addData_nil h]
-  | p :: ps, m, _ => by
-    simp only [addParameters, addParameter_eq, List.flatMap_cons]
-    apply bind_addData
-    intro m' he hw; rw [addParameters_eq ps m' hw, he]
-
-/-- `new CDRMessage_t(); initCDRMsg(submsg); submsg->msg_endian = …` -/
-def freshSubmsg (rtpsMax : Nat) (d : DataSubM) : CDRMessage :=
-  { buffer := [], maxSize := rtpsMax, endian := d.endian }
-
-/-- The statements inside `try` of `createSubmessageData`, writing into the fresh buffer. -/
-def buildDataBody (rtpsMax : Nat) (d : DataSubM) : Option CDRMessage :=
-  (addUshort (freshSubmsg rtpsMax d) 0).bind fun s1 =>
-  (addUshort s1 RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG).bind fun s2 =>
-  (addEntityId s2 d.readerId).bind fun s3 =>
-  (addEntityId s3 d.writerId).bind fun s4 =>
-  (if d.hasInlineQos then
-      (addParameters s4 d.inlineQos).bind fun s5 =>
-      (addUshort s5 PID_SENTINEL).bind fun s6 => addUshort s6 0
-    else some s4).bind fun s7 =>
-  if d.hasPayload then
-    (if s7.endian = DEFAULT_ENDIAN then addData s7 d.payload else addDataReversed s7 d.payload)
-  else some s7
-
-/-- The body builder writes exactly `dataBodyBytes` into the fresh buffer. -/
-theorem buildDataBody_eq (rtpsMax : Nat) (d : DataSubM) :
-    buildDataBody rtpsMax d = addData (freshSubmsg rtpsMax d) (dataBodyBytes d) := by
-  have e0 : (freshSubmsg rtpsMax d).endian = d.endian := rfl
-  unfold buildDataBody dataBodyBytes dataBodyFixed
-  simp only [List.append_assoc]
-  rw [addUshort_eq, e0]
-  apply bind_addData; intro s1 h1 _
-  have h1' : s1.endian = d.endian := h1.trans e0
-  rw [addUshort_eq, h1']
-  apply bind_addData; intro s2 h2 w2
-  have h2' : s2.endian = d.endian := h2.trans h1'
-  rw [addEntityId_eq w2, h2']
-  apply bind_addData; intro s3 h3 w3
-  have h3' : s3.endian = d.endian := h3.trans h2'
-  rw [addEntityId_eq w3, h3']
-  have tail : ∀ s7 : CDRMessage, s7.endian = d.endian → WF s7 →
-      (if d.hasPayload then
-        (if s7.endian = DEFAULT_ENDIAN then addData s7 d.payload else addDataReversed s7 d.payload)
-       else some s7) = addData s7 (if d.hasPayload then payloadBytes d.endian d.payload else []) := by
-    intro s7 h7 w7
-    cases d.hasPayload
-    · simp [addData_nil w7]
-    · simp only [if_true, payloadBytes, addDataReversed_eq, h7]; split <;> rfl
-  apply bind_addData; intro s4 h4 w4
-  have h4' : s4.endian = d.endian := h4.trans h3'
-  cases hq : d.hasInlineQos
-  · simp only [Bool.false_eq_true, if_false, Option.bind_some, List.nil_append]
-    exact tail s4 h4' w4
-  · simp only [if_true, inlineQosBytes, List.append_assoc]
-    rw [addParameters_eq _ _ w4, h4', Option.bind_assoc]
-    apply bind_addData; intro s5 h5 _
-    have h5' : s5.endian = d.endian := h5.trans h4'
-    rw [Option.bind_assoc, addUshort_eq, h5']
-    apply bind_addData; intro s6 h6 _
-    have h6' : s6.endian = d.endian := h6.trans h5'
-    rw [addUshort_eq, h6']
-    apply bind_addData; intro s7 h7 w7
-    exact tail s7 (h7.trans h6') w7
-
-/-- The body builder throws (→ `return false`) iff the body exceeds `RTPSMESSAGE_MAX_SIZE`. -/
-theorem buildDataBody_none_iff (rtpsMax : Nat) (d : DataSubM) :
-    buildDataBody rtpsMax d = none ↔ (dataBodyBytes d).length > rtpsMax := by
-  rw [buildDataBody_eq, addData_none_iff]; simp [freshSubmsg, CDRMessage.wPos]
-
-/-- When it fits, the fresh buffer holds exactly the body, in the submessage endianness. -/
-theorem buildDataBody_some (rtpsMax : Nat) (d : DataSubM) (h : (dataBodyBytes d).length ≤ rtpsMax) :
-    buildDataBody rtpsMax d = some { buffer := dataBodyBytes d, maxSize := rtpsMax, endian := d.endian } := by
-  rw [buildDataBody_eq, addData_some _ _ (by simp [freshSubmsg, CDRMessage.wPos]; omega)]; rfl
-
--- § Source createSubmessageData
-
-/-- Outcome of a C++ call: normal `return true` with state, `return false`, or an escaping throw. -/
-inductive Outcome where
-  | ok (m : CDRMessage)
-  | returnedFalse
-  | threw
-
-/-- `createSubmessageData(msg, DataSubM)`: body inside `try`; then, outside `try`,
-`createSubmessageHeader(msg, …, submsg->w_pos)` and `appendMsg(msg, submsg)`. -/
-def createSubmessageData (rtpsMax : Nat) (msg : CDRMessage) (d : DataSubM) : Outcome :=
-  match buildDataBody rtpsMax d with
-  | none => .returnedFalse
-  | some sub =>
-    match appendMsg (createSubmessageHeader msg d.header sub.wPos).2 sub with
-    | some m => .ok m
-    | none => .threw
-
-/-- As written, `createSubmessageData` returns `false` when the body overflows and otherwise
-always throws: the header call re-initialises `msg` to 4 bytes, so appending the
-(≥ 12-byte) body overflows. -/
-theorem createSubmessageData_outcome (rtpsMax : Nat) (msg : CDRMessage) (d : DataSubM) :
-    createSubmessageData rtpsMax msg d =
-      if (dataBodyBytes d).length ≤ rtpsMax then .threw else .returnedFalse := by
-  unfold createSubmessageData
+/-- D3: the inline-QoS block writes `qosBytes`, or throws. -/
+theorem exact_qosOps (K : Sizes) (d : DataSubmessage) : Exact (qosOps K d) (qosBytes K d) := by
+  unfold qosOps qosBytes
   split
-  · next h => rw [buildDataBody_none_iff] at h; rw [if_neg (by omega)]
-  · next sub h =>
-    have hfit : (dataBodyBytes d).length ≤ rtpsMax := by
-      cases hc : decide ((dataBodyBytes d).length ≤ rtpsMax)
-      · have : (dataBodyBytes d).length > rtpsMax := by simp at hc; omega
-        rw [← buildDataBody_none_iff] at this; rw [this] at h; cases h
-      · simpa using hc
-    rw [if_pos hfit]
-    rw [buildDataBody_some _ _ hfit] at h; cases h
-    have hne : dataBodyBytes d ≠ [] := by
-      intro he; have := dataBodyBytes_length_ge d; rw [he] at this; simp at this
-    rw [appendMsg_eq, createSubmessageHeader_full _ _ _ _ hne]
+  · exact exact_seq (exact_addParams _) (exact_seq (exact_addUshort _) (exact_addUshort _))
+  · exact exact_ok
 
-/-- `createSubmessageData` as written never completes with `true`. -/
-theorem createSubmessageData_never_ok (rtpsMax : Nat) (msg m : CDRMessage) (d : DataSubM) :
-    createSubmessageData rtpsMax msg d ≠ .ok m := by
-  rw [createSubmessageData_outcome]; split <;> intro h <;> cases h
+/-- D4: the payload block writes `payloadBytes`, or throws. -/
+theorem exact_payloadOps (d : DataSubmessage) : Exact (payloadOps d) (payloadBytes d) := by
+  unfold payloadOps payloadBytes
+  split
+  · have := exact_byEndian (fun e => if e = defaultEndian then addData d.payload.bytes
+        else addDataReversed d.payload.bytes)
+      (fun e _ => if e = defaultEndian then d.payload.bytes else d.payload.bytes.reverse)
+      (by
+        intro e; by_cases he : e = defaultEndian
+        · simp only [he, ↓reduceIte]; exact exact_addData _
+        · simp only [he, ↓reduceIte]; exact exact_addDataReversed _)
+    have heq : (fun m => if m.endian = defaultEndian then addData d.payload.bytes m
+        else addDataReversed d.payload.bytes m) = fun m => (if m.endian = defaultEndian
+          then addData d.payload.bytes else addDataReversed d.payload.bytes) m := by
+      funext m; split <;> rfl
+    rw [heq]; exact this
+  · exact exact_ok
 
--- § Source createMessageData
+/-- D2–D5: the whole body writes `bodyBytes` in the body endianness, or throws. -/
+theorem exact_bodyOps (K : Sizes) (d : DataSubmessage) : Exact (bodyOps K d) (bodyBytes K d) :=
+  exact_seq (exact_addUshort _) <| exact_seq (exact_addUshort _) <|
+    exact_seq (exact_addEntityId _) <| exact_seq (exact_addEntityId _) <|
+      exact_seq (exact_qosOps K d) (exact_payloadOps d)
 
-/-- `createMessageData`: header with `Header_t()` defaults and the given guid prefix, then
-`createSubmessageData(&submsg, …)` (return value ignored), then `appendMsg(msg, &submsg)`;
-an escaping throw is caught → `false`. `s0` is the default-constructed local `submsg`. -/
-def createMessageData (rtpsMax : Nat) (msg : CDRMessage) (defaultHeader : Header)
-    (gp : Fin 12 → Octet) (s0 : CDRMessage) (d : DataSubM) : Bool × CDRMessage :=
-  let m1 := (createHeader msg { defaultHeader with guidPrefix := gp }).2
-  match createSubmessageData rtpsMax s0 d with
-  | .threw => (false, m1)
-  | .returnedFalse =>
-    match appendMsg m1 s0 with
-    | some m => (true, m)
-    | none => (false, m1)
-  | .ok s =>
-    match appendMsg m1 s with
-    | some m => (true, m)
-    | none => (false, m1)
+/-- D1: the body is a fresh `RTPSMESSAGE_MAX_SIZE` buffer, big-endian iff `flags[0]`. -/
+theorem bodyStart_spec (K : Sizes) (d : DataSubmessage) :
+    (bodyStart K d).wPos = 0 ∧ (bodyStart K d).maxSize = K.maxMsg ∧
+    (bodyStart K d).endian = (if d.header.flags 0 then .big else .little) :=
+  ⟨rfl, rfl, rfl⟩
 
-/-- If the body fits, `createMessageData` returns `false`. -/
-theorem createMessageData_fits_false (rtpsMax : Nat) (msg : CDRMessage) (hd : Header)
-    (gp : Fin 12 → Octet) (s0 : CDRMessage) (d : DataSubM) (h : (dataBodyBytes d).length ≤ rtpsMax) :
-    (createMessageData rtpsMax msg hd gp s0 d).1 = false := by
-  unfold createMessageData; rw [createSubmessageData_outcome, if_pos h]
+/-- D2: the first twelve body octets are extra flags, octets-to-inline-QoS, reader, writer. -/
+theorem bodyBytes_gp (K : Sizes) (d : DataSubmessage) (e : Endianness) :
+    (bodyBytes K d e).take 12 = ushortBytes e 0 ++ ushortBytes e K.octetsToInlineQos ++
+      entityIdBytes e d.readerId ++ entityIdBytes e d.writerId := by
+  have h1 := ushortBytes_length e 0
+  have h2 := ushortBytes_length e K.octetsToInlineQos
+  have h3 := entityIdBytes_length e d.readerId
+  have h4 := entityIdBytes_length e d.writerId
+  have hsplit : bodyBytes K d e = (ushortBytes e 0 ++ ushortBytes e K.octetsToInlineQos ++
+      entityIdBytes e d.readerId ++ entityIdBytes e d.writerId) ++
+      (qosBytes K d e ++ payloadBytes d e) := by simp [bodyBytes]
+  rw [hsplit, List.take_left' (by simp [h1, h2, h3, h4])]
 
-/-- If the body overflows and the local `submsg` is empty, `createMessageData` returns `true`
-with only the 20-byte header: the DATA submessage is silently dropped. -/
-theorem createMessageData_overflow_header_only (rtpsMax : Nat) (msg : CDRMessage) (hd : Header)
-    (gp : Fin 12 → Octet) (s0 : CDRMessage) (d : DataSubM)
-    (h : (dataBodyBytes d).length > rtpsMax) (hs0 : s0.buffer = []) :
-    createMessageData rtpsMax msg hd gp s0 d =
-      (true, (createHeader msg { hd with guidPrefix := gp }).2) := by
-  unfold createMessageData; rw [createSubmessageData_outcome, if_neg (by omega)]
-  dsimp only
-  rw [appendMsg_eq, hs0, addData_nil]
-  rw [createHeader_spec]; simp [WF, CDRMessage.wPos, headerBytes_length]
+/-- D2: the body is therefore at least twelve octets long. -/
+theorem bodyBytes_length_ge (K : Sizes) (d : DataSubmessage) (e : Endianness) :
+    12 ≤ (bodyBytes K d e).length := by
+  simp [bodyBytes, ushortBytes_length, entityIdBytes_length]; omega
 
-/-- The message produced by `createMessageData` never contains more than the RTPS header. -/
-theorem createMessageData_only_header (rtpsMax : Nat) (msg : CDRMessage) (hd : Header)
-    (gp : Fin 12 → Octet) (s0 : CDRMessage) (d : DataSubM) (hs0 : s0.buffer = []) :
-    (createMessageData rtpsMax msg hd gp s0 d).2.buffer = headerBytes { hd with guidPrefix := gp } := by
-  by_cases h : (dataBodyBytes d).length ≤ rtpsMax
-  · unfold createMessageData; rw [createSubmessageData_outcome, if_pos h]; dsimp only
-    rw [createHeader_spec]
-  · rw [createMessageData_overflow_header_only _ _ _ _ _ _ (by omega) hs0, createHeader_spec]
+/-- D3: with `flags[1]`, the parameters then `PID_SENTINEL`, 0 follow the fixed part. -/
+theorem qosBytes_present (K : Sizes) (d : DataSubmessage) (e : Endianness)
+    (h : d.header.flags 1 = true) :
+    qosBytes K d e = paramsBytes e d.inlineQos ++ ushortBytes e K.pidSentinel ++
+      ushortBytes e 0 := by
+  simp [qosBytes, h]
 
--- § Intended DATA message (repaired semantics for the C++ implementation)
+/-- D3: parameters keep their order: the QoS octets are the concatenation in list order. -/
+theorem paramsBytes_append (e : Endianness) (ps qs : List Parameter) :
+    paramsBytes e (ps ++ qs) = paramsBytes e ps ++ paramsBytes e qs := by
+  induction ps with
+  | nil => rfl
+  | cons p ps ih => simp [paramsBytes, ih]
 
-/-- Submessage = 4-byte header (octetsToNextHeader = body length, in the submessage's own
-endianness) followed by the body. -/
-def intendedSubmessage (d : DataSubM) : List Octet :=
-  submessageHeaderBytes d.endian d.header (dataBodyBytes d).length ++ dataBodyBytes d
+/-- D3: without `flags[1]`, no QoS octets. -/
+theorem qosBytes_absent (K : Sizes) (d : DataSubmessage) (e : Endianness)
+    (h : d.header.flags 1 = false) : qosBytes K d e = [] := by
+  simp [qosBytes, h]
 
-/-- Message = RTPS header followed by the DATA submessage. -/
-def intendedMessage (h : Header) (d : DataSubM) : List Octet :=
-  headerBytes h ++ intendedSubmessage d
+/-- D4: with `flags[2]` or `flags[3]`, the payload follows, reversed for non-default order. -/
+theorem payloadBytes_present (d : DataSubmessage) (e : Endianness)
+    (h : (d.header.flags 2 || d.header.flags 3) = true) :
+    payloadBytes d e =
+      (if e = defaultEndian then d.payload.bytes else d.payload.bytes.reverse) := by
+  simp only [payloadBytes, h, ↓reduceIte]
 
-/-- Total length = 20 + 4 + body length. -/
-theorem intendedMessage_length (h : Header) (d : DataSubM) :
-    (intendedMessage h d).length = 24 + (dataBodyBytes d).length := by
-  simp [intendedMessage, intendedSubmessage, headerBytes_length, submessageHeaderBytes_length,
-    RTPSMESSAGE_HEADER_SIZE, RTPSMESSAGE_SUBMESSAGEHEADER_SIZE]; omega
+/-- D4: the payload contributes `length` octets when the data buffer is that long. -/
+theorem payload_bytes_length (p : SerializedPayload) (h : p.length.toNat ≤ p.data.length) :
+    p.bytes.length = p.length.toNat := by
+  simp [SerializedPayload.bytes]; omega
 
-/-- The message starts with the RTPS header. -/
-theorem intendedMessage_header (h : Header) (d : DataSubM) :
-    (intendedMessage h d).take 20 = headerBytes h := by
-  have := headerBytes_length h
-  simp [intendedMessage, RTPSMESSAGE_HEADER_SIZE] at *; simp [List.take_append, this]
+/-- D4: without `flags[2]` and `flags[3]`, no payload octets. -/
+theorem payloadBytes_absent (d : DataSubmessage) (e : Endianness)
+    (h : (d.header.flags 2 || d.header.flags 3) = false) : payloadBytes d e = [] := by
+  simp [payloadBytes, h]
 
-/-- Bytes 20, 21 are the submessage id and the flags octet. -/
-theorem intendedMessage_submsg_id_flags (h : Header) (d : DataSubM) :
-    ((intendedMessage h d).drop 20).take 2 = [d.header.submessageId, flagsOctet d.header.flags] := by
-  have := headerBytes_length h
-  simp [RTPSMESSAGE_HEADER_SIZE] at this
-  simp [intendedMessage, intendedSubmessage, submessageHeaderBytes, List.drop_append, this]
+/-- D5: when it fits, building the body yields exactly `bodyBytes` in the body endianness. -/
+theorem bodyOps_ok (K : Sizes) (d : DataSubmessage)
+    (h : (bodyBytes K d (bodyEndian d)).length ≤ K.maxMsg) :
+    bodyOps K d (bodyStart K d) =
+      ⟨{ bodyStart K d with buffer := bodyBytes K d (bodyEndian d) }, none⟩ := by
+  rw [(exact_bodyOps K d).1 _ (by simpa [bodyStart, initMsg, CdrMessage.wPos] using h)]
+  rfl
 
-/-- The body follows the 24 header bytes and runs to the end of the message. -/
-theorem intendedMessage_body (h : Header) (d : DataSubM) :
-    (intendedMessage h d).drop 24 = dataBodyBytes d := by
-  have := headerBytes_length h
-  simp [RTPSMESSAGE_HEADER_SIZE] at this
-  simp [intendedMessage, intendedSubmessage, submessageHeaderBytes, List.drop_append, this,
-    ushortBytes_length]
+-- § createSubmessageData
 
-/-- Decoding a 16-bit field in a given endianness. -/
-def decodeUshort (e : Endianness) : List Octet → Nat
-  | [a, b] => if e = DEFAULT_ENDIAN then a.toNat + 256 * b.toNat else b.toNat + 256 * a.toNat
-  | _ => 0
+/-- The body length passed on as `submsgsize`. -/
+def bodyLen (K : Sizes) (d : DataSubmessage) : Nat := (bodyBytes K d (bodyEndian d)).length
 
-/-- A 16-bit field decodes back to its value in either endianness. -/
-theorem decodeUshort_ushortBytes (e : Endianness) (u : UInt16) :
-    decodeUshort e (ushortBytes e u) = u.toNat := by
-  unfold ushortBytes; split <;> simp_all [decodeUshort, u16_roundtrip]
+/-- The submessage-header octets for this body, in byte order `e`. -/
+def subHeaderFor (e : Endianness) (K : Sizes) (d : DataSubmessage) : List UInt8 :=
+  submessageHeaderBytes e d.header (bodyLen K d).toUInt16
 
-/-- octetsToNextHeader decodes to the body length, so the next header starts right after
-the body, when the body is shorter than 2^16. -/
-theorem intended_octetsToNextHeader (d : DataSubM) (h : (dataBodyBytes d).length < 65536) :
-    decodeUshort d.endian (ushortBytes d.endian (toUshort (dataBodyBytes d).length)) =
-      (dataBodyBytes d).length := by
-  rw [decodeUshort_ushortBytes]; simp [toUshort]; omega
+/-- Outcome of a C++ call that returns a `bool` and may let an exception escape. -/
+structure CallResult where
+  msg : CdrMessage
+  thrown : Option CdrError
+  ret : Bool
 
-/-- With a big-enough buffer the source's header step produces the intended submessage header
-when the target message already carries the submessage endianness. -/
-theorem intended_header_matches_source (m : CDRMessage) (d : DataSubM) (he : m.endian = d.endian) :
-    (createSubmessageHeader m d.header (dataBodyBytes d).length).2.buffer =
-      (intendedSubmessage d).take 4 := by
-  rw [createSubmessageHeader_spec, he]
-  simp [intendedSubmessage, submessageHeaderBytes, ushortBytes_length]
+/-- `createSubmessageData(msg, DataSubM)` at this commit. -/
+def createSubmessageData (K : Sizes) (d : DataSubmessage) (m : CdrMessage) : CallResult :=
+  let body := bodyOps K d (bodyStart K d)
+  match body.err with
+  | some _ => ⟨m, none, false⟩
+  | none =>
+    let m1 := (createSubmessageHeader K.subHdr d.header body.msg.wPos.toUInt16 m).2
+    let o := appendMsg body.msg m1
+    ⟨o.msg, o.err, true⟩
 
-/-- The intended submessage body is exactly what the source's body builder writes. -/
-theorem intended_body_matches_source (rtpsMax : Nat) (d : DataSubM)
-    (h : (dataBodyBytes d).length ≤ rtpsMax) :
-    ∃ sub, buildDataBody rtpsMax d = some sub ∧ sub.buffer = (intendedSubmessage d).drop 4 := by
-  refine ⟨_, buildDataBody_some _ _ h, ?_⟩
-  simp [intendedSubmessage, submessageHeaderBytes, ushortBytes_length]
+/-- D6: a body that does not fit makes it return false with the target untouched. -/
+theorem createSubmessageData_body_overflow (K : Sizes) (d : DataSubmessage) (m : CdrMessage)
+    (h : bodyLen K d > K.maxMsg) :
+    createSubmessageData K d m = ⟨m, none, false⟩ := by
+  have hf := (exact_bodyOps K d).2 (bodyStart K d)
+    (by simp [bodyStart, initMsg, CdrMessage.wPos])
+    (by simpa [bodyStart, initMsg, CdrMessage.wPos, bodyLen] using h)
+  simp [createSubmessageData, hf]
 
-end MoonDDS.DataSubmessageAssembly
+/-- D7 + D10: with large enough constants, the target is submessage header then body. -/
+theorem createSubmessageData_ok (K : Sizes) (d : DataSubmessage) (m : CdrMessage)
+    (hb : bodyLen K d ≤ K.maxMsg) (hs : 4 + bodyLen K d ≤ K.subHdr) :
+    createSubmessageData K d m =
+      ⟨{ initMsg m K.subHdr with
+          buffer := subHeaderFor m.endian K d ++ bodyBytes K d (bodyEndian d) }, none, true⟩ := by
+  have hs' : 4 + (bodyBytes K d (bodyEndian d)).length ≤ K.subHdr := hs
+  have hok : ¬ (4 + (bodyBytes K d (bodyEndian d)).length > K.subHdr) := by omega
+  simp only [createSubmessageData, bodyOps_ok K d hb]
+  simp [createSubmessageHeader_ok _ _ _ _ (show 4 ≤ K.subHdr by omega), appendMsg, addData, CdrMessage.wPos, initMsg,
+    submessageHeaderBytes, ushortBytes_length, subHeaderFor, bodyLen, hok]
+
+/-- D8: the size field carries the body length modulo 65536. -/
+theorem size_field_mod (n : Nat) : n.toUInt16.toNat = n % 65536 := by
+  simp [Nat.toUInt16]
+
+/-- D9: whenever `RTPSMESSAGE_SUBMESSAGEHEADER_SIZE < 4 + body length`, the append throws
+and only the submessage header remains. -/
+theorem createSubmessageData_throws (K : Sizes) (d : DataSubmessage) (m : CdrMessage)
+    (hb : bodyLen K d ≤ K.maxMsg) (h4 : 4 ≤ K.subHdr) (hs : K.subHdr < 4 + bodyLen K d) :
+    createSubmessageData K d m =
+      ⟨{ initMsg m K.subHdr with buffer := subHeaderFor m.endian K d },
+        some .bufferFull, true⟩ := by
+  have hl : (subHeaderFor m.endian K d).length = 4 := by
+    simp [subHeaderFor, submessageHeaderBytes, ushortBytes_length]
+  have hs' : K.subHdr < 4 + (bodyBytes K d (bodyEndian d)).length := hs
+  simp only [createSubmessageData, bodyOps_ok K d hb]
+  simp [createSubmessageHeader_ok _ _ _ _ h4, appendMsg, addData, CdrMessage.wPos, initMsg, submessageHeaderBytes, ushortBytes_length,
+    subHeaderFor, bodyLen]
+  have hbl : bodyLen K d = (bodyBytes K d (bodyEndian d)).length := rfl
+  simp [hs']
+
+/-- D9: with the RTPS value 4 the append always throws. -/
+theorem createSubmessageData_throws_rtps (K : Sizes) (d : DataSubmessage) (m : CdrMessage)
+    (hb : bodyLen K d ≤ K.maxMsg) (h4 : K.subHdr = 4) :
+    (createSubmessageData K d m).thrown = some .bufferFull := by
+  have := bodyBytes_length_ge K d (bodyEndian d)
+  rw [createSubmessageData_throws K d m hb (by omega) (by simp [bodyLen]; omega)]
+
+-- § createMessageData
+
+def defaultHeaderWith (C : HeaderDefaults) (gp : Fin 12 → UInt8) : Header :=
+  { versionMajor := C.versionMajor, versionMinor := C.versionMinor,
+    vendorId := C.vendorIdUnknown, guidPrefix := gp }
+
+/-- `createMessageData(msg, guidgp, DataSubM)` at this commit. -/
+def createMessageData (K : Sizes) (C : HeaderDefaults) (gp : Fin 12 → UInt8)
+    (d : DataSubmessage) (m : CdrMessage) : Bool × CdrMessage :=
+  let m1 := (createHeader K.hdr (defaultHeaderWith C gp) m).2
+  let r := createSubmessageData K d (CdrMessage.fresh K.maxMsg)
+  match r.thrown with
+  | some _ => (false, m1)
+  | none =>
+    let o := appendMsg r.msg m1
+    (o.err.isNone, o.msg)
+
+/-- D11: the header written is the default header with only the GUID gp replaced. -/
+theorem defaultHeaderWith_spec (C : HeaderDefaults) (gp : Fin 12 → UInt8) :
+    headerBytes (defaultHeaderWith C gp) =
+      rtpsMagic ++ [C.versionMajor, C.versionMinor, C.vendorIdUnknown.1,
+        C.vendorIdUnknown.2] ++ List.ofFn gp := rfl
+
+/-- D12: the local submessage target is fresh, hence big-endian. -/
+theorem local_target_big (K : Sizes) : (CdrMessage.fresh K.maxMsg).endian = .big := rfl
+
+/-- D12 + D13: with the RTPS sizes and a fitting body, `createMessageData` returns false and
+`msg` holds only the twenty header octets. -/
+theorem createMessageData_false (K : Sizes) (C : HeaderDefaults) (gp : Fin 12 → UInt8)
+    (d : DataSubmessage) (m : CdrMessage) (hh : 20 ≤ K.hdr)
+    (hb : bodyLen K d ≤ K.maxMsg) (h4 : K.subHdr = 4) :
+    createMessageData K C gp d m =
+      (false, { initMsg m K.hdr with buffer := headerBytes (defaultHeaderWith C gp) }) := by
+  have hge := bodyBytes_length_ge K d (bodyEndian d)
+  simp only [createMessageData, createSubmessageData_throws K d _ hb (by omega)
+    (by simp [bodyLen]; omega), createHeader_ok _ _ _ hh]
+
+/-- D12: the submessage-header octets produced in that run use big-endian order. -/
+theorem createMessageData_subheader_big (K : Sizes) (d : DataSubmessage)
+    (hb : bodyLen K d ≤ K.maxMsg) (h4 : K.subHdr = 4) :
+    (createSubmessageData K d (CdrMessage.fresh K.maxMsg)).msg.buffer = subHeaderFor .big K d := by
+  have hge := bodyBytes_length_ge K d (bodyEndian d)
+  rw [createSubmessageData_throws K d _ hb (by omega) (by simp [bodyLen]; omega)]
+  rfl
+
+/-- D14: a body that does not fit is dropped and `createMessageData` returns true. -/
+theorem createMessageData_drops (K : Sizes) (C : HeaderDefaults) (gp : Fin 12 → UInt8)
+    (d : DataSubmessage) (m : CdrMessage) (hh : 20 ≤ K.hdr) (hb : bodyLen K d > K.maxMsg) :
+    createMessageData K C gp d m =
+      (true, { initMsg m K.hdr with buffer := headerBytes (defaultHeaderWith C gp) }) := by
+  simp only [createMessageData, createSubmessageData_body_overflow K d _ hb,
+    createHeader_ok _ _ _ hh]
+  have hle : 20 + 0 ≤ K.hdr := hh
+  simp [appendMsg, addData, CdrMessage.fresh, CdrMessage.wPos, initMsg, headerBytes_length]
+  simp [show ¬ K.hdr < 20 by omega]
+
+/-- D15: with large enough constants the message is header, submessage header, body. -/
+theorem createMessageData_intended (K : Sizes) (C : HeaderDefaults) (gp : Fin 12 → UInt8)
+    (d : DataSubmessage) (m : CdrMessage) (hb : bodyLen K d ≤ K.maxMsg)
+    (hs : 4 + bodyLen K d ≤ K.subHdr) (hh : 24 + bodyLen K d ≤ K.hdr) :
+    createMessageData K C gp d m =
+      (true, { initMsg m K.hdr with
+        buffer := headerBytes (defaultHeaderWith C gp) ++
+          (subHeaderFor .big K d ++ bodyBytes K d (bodyEndian d)) }) := by
+  have hl : (subHeaderFor .big K d).length = 4 := by
+    simp [subHeaderFor, submessageHeaderBytes, ushortBytes_length]
+  simp only [createMessageData, createSubmessageData_ok K d _ hb hs,
+    createHeader_ok _ _ _ (show 20 ≤ K.hdr by omega)]
+  have hbl : bodyLen K d = (bodyBytes K d (bodyEndian d)).length := rfl
+  have hfit : ¬ (20 + (4 + (bodyBytes K d (bodyEndian d)).length) > K.hdr) := by omega
+  simp [appendMsg, addData, CdrMessage.wPos, initMsg, headerBytes_length]
+  simp [CdrMessage.fresh, hl, show ¬ K.hdr < 20 + (4 + (bodyBytes K d (bodyEndian d)).length) by omega]
+
+end MoonDDS.Theory.DataSubmessageEncoding
 
 
 
 
 [LIGHT FILES — structure only, no LAYER 1a/1b]
-  include/eprosimartps/CDRMessageCreator.h (132 lines)
   include/eprosimartps/rtps_all.h (43 lines)
   include/eprosimartps/rtps_error_codes.h (31 lines)
-  include/eprosimartps/rtps_messages.h (81 lines)
   Makefile (24 lines)
   building/makefiles/eprosimartps.mk.REMOVED.git-id (1 lines)
   include/eprosimartps/rtps_common.h.REMOVED.git-id (1 lines)
