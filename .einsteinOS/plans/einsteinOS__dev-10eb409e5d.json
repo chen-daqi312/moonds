@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 19647,
     "started": "2026-12-16T04:09:55.722759463Z",
-    "renewed": "2026-12-16T14:34:04.083642608Z"
+    "renewed": "2026-12-16T14:43:17.788318225Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -40,7 +40,7 @@
         "RtpsHeaderEncoding.lean"
       ],
       "reason": "added after theory changed",
-      "conv": "c176ab2b-7c6d-47f8-a5ec-8b748ad2c395"
+      "conv": "4becb608-c9ed-42e4-ac7f-966c078dbd30"
     },
     {
       "id": "ue443a04c35",
@@ -89,9 +89,9 @@
   "in_progress": {
     "uf2f42f4db3": {
       "kind": "port_count_in_script",
-      "text": "port_count_in_script: .einsteinOS/verify/uf2f42f4db3/check_port.sh (line 8) read the port map — the kernel checks .einsteinOS/port/uf2f42f4db3.tsv against the 14 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
-      "base_ref": "einsteinOS/dev-10eb409e5d-wip-uf2f42f4db3",
-      "base_sha": "91fba73ddaf3cc0b067d5d55cc1d162f4324b0da"
+      "text": "port_count_in_script: .einsteinOS/verify/uf2f42f4db3/check_port.sh (line 8) read the port map — the kernel checks .einsteinOS/port/uf2f42f4db3.tsv against the 14 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)\nport_ref_file_unknown: 1 reference file(s) in .einsteinOS/port/uf2f42f4db3.tsv are not files of the reference the kernel measured — that column is the reference's, and a header written in this repository is not one of its files, whatever it is called:\n  include/eprosimartps/rtps_messages.h CDRMessage_t → include/eprosimartps/rtps_messages.h:CDRMessage_t: include/eprosimartps/rtps_messages.h is not one of the unit's reference files\nthe unit's reference files: include/eprosimartps/CDRMessageCreator.h src/cpp/CDRMessageCreator.cpp\nport_name_foreign: 8 line(s) of .einsteinOS/port/uf2f42f4db3.tsv give a counterpart the reference file does not define — a port keeps the reference's names:\n  include/eprosimartps/rtps_messages.h CDRMessage_t → include/eprosimartps/rtps_messages.h:CDRMessage_t: CDRMessage_t is not a name include/eprosimartps/rtps_messages.h defines\n  include/eprosimartps/rtps_messages.h EntityId_t → include/eprosimartps/rtps_messages.h:EntityId_t: EntityId_t is not a name include/eprosimartps/rtps_messages.h defines\n  include/eprosimartps/rtps_messages.h Parameter_t → include/eprosimartps/rtps_messages.h:Parameter_t: Parameter_t is not a name include/eprosimartps/rtps_messages.h defines\n  include/eprosimartps/rtps_messages.h Header_t → include/eprosimartps/rtps_messages.h:Header_t: Header_t is not a name include/eprosimartps/rtps_messages.h defines\n  include/eprosimartps/rtps_messages.h SubmessageKind → include/eprosimartps/rtps_messages.h:SubmessageKind: SubmessageKind is not a name include/eprosimartps/rtps_messages.h defines\n  include/eprosimartps/rtps_messages.h SubmessageHeader_t → include/eprosimartps/rtps_messages.h:SubmessageHeader_t: SubmessageHeader_t is not a name include/eprosimartps/rtps_messages.h defines\n  include/eprosimartps/rtps_messages.h SerializedPayload_t → include/eprosimartps/rtps_messages.h:SerializedPayload_t: SerializedPayload_t is not a name include/eprosimartps/rtps_messages.h defines\n  include/eprosimartps/rtps_messages.h DataSubM_t → include/eprosimartps/rtps_messages.h:DataSubM_t: DataSubM_t is not a name include/eprosimartps/rtps_messages.h defines",
+      "base_ref": "einsteinOS/dev-10eb409e5d-wip-uf2f42f4db3-cont",
+      "base_sha": "f2da7a66045439b6ef6cea74bca9530778b62f7c"
     },
     "uf85c58a5ba": {
       "kind": "port_incomplete",
