@@ -5,6 +5,11 @@
 #define MOONDS_JSONSCHEMA_STRUCTPROPERTIESCACHE_OWNER
 #include "moonds/jsonschema/validate.h"
 
+#include "moonds/jsonschema/util.h"
+
+#include <unordered_map>
+
+
 #include <algorithm>
 #include <cmath>
 
@@ -37,13 +42,6 @@ bool isMultiple(double n, double m) {
 
 }  // namespace
 
-void annotations::merge(const annotations& b) {
-  allItems = allItems || b.allItems;
-  endIndex = std::max(endIndex, b.endIndex);
-  for (auto& kv : b.evaluatedIndexes) if (kv.second) evaluatedIndexes[kv.first] = true;
-  allProperties = allProperties || b.allProperties;
-  for (auto& kv : b.evaluatedProperties) if (kv.second) evaluatedProperties[kv.first] = true;
-}
 
 // ---- port: draft202012 ----
 const char draft202012[] = "https://json-schema.org/draft/2020-12/schema";
@@ -222,10 +220,17 @@ Error state::validate(const Value& instance, const Schema* schema, annotations* 
     if (schema->MaxItems && n > *schema->MaxItems)
       return fail("maxItems: array length " + std::to_string(n) + " is greater than " + std::to_string(*schema->MaxItems));
     if (schema->UniqueItems) {
-      for (int i = 0; i < n; ++i)
-        for (int j = i + 1; j < n; ++j)
+      // Items with equal hashValue bytes are candidates; Equal confirms.
+      std::unordered_map<std::string, std::vector<int>> seen;
+      for (int j = 0; j < n; ++j) {
+        std::string h;
+        hashValue(&h, items[j]);
+        auto& bucket = seen[h];
+        for (int i : bucket)
           if (Equal(items[i], items[j]))
             return fail("uniqueItems: array items " + std::to_string(i) + " and " + std::to_string(j) + " are equal");
+        bucket.push_back(j);
+      }
     }
     if (schema->UnevaluatedItems && !anns.allItems) {
       // Every item not evaluated here or by an in-place applicator.

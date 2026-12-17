@@ -1,6 +1,8 @@
 // Port of internal/jsonschema/resolve.go (the parts validation needs).
 #include "moonds/jsonschema/resolve.h"
 
+#include "moonds/jsonschema/json_pointer.h"
+
 #include <cctype>
 
 namespace moonds {
@@ -59,7 +61,8 @@ std::string removeDots(const std::string& u) {
   return prefix + p + frag;
 }
 
-std::string unescapePointerSegment(const std::string& seg) {
+// percentDecode decodes %XX escapes in a URI fragment.
+std::string percentDecode(const std::string& seg) {
   std::string pct;
   for (size_t i = 0; i < seg.size(); ++i) {
     if (seg[i] == '%' && i + 2 < seg.size()) {
@@ -72,25 +75,18 @@ std::string unescapePointerSegment(const std::string& seg) {
     }
     pct.push_back(seg[i]);
   }
-  std::string out;
-  for (size_t i = 0; i < pct.size(); ++i) {
-    if (pct[i] == '~' && i + 1 < pct.size() && pct[i + 1] == '1') { out.push_back('/'); ++i; }
-    else if (pct[i] == '~' && i + 1 < pct.size() && pct[i + 1] == '0') { out.push_back('~'); ++i; }
-    else out.push_back(pct[i]);
-  }
-  return out;
+  return pct;
 }
 
-// Follow a JSON pointer ("/properties/foo") from s through Schema fields.
-Error followPointer(const Schema* s, const std::string& ptr, const Schema** out) {
+}  // namespace
+
+// ---- port: dereferenceJSONPointer ----
+// dereferenceJSONPointer follows ptr from s through schema fields, slice
+// items and map keys. It fails on unknown fields, missing keys, nil
+// references, and when the final value is not a schema.
+Error dereferenceJSONPointer(const Schema* s, const std::string& ptr, const Schema** out) {
   std::vector<std::string> segs;
-  size_t i = 1;
-  while (i <= ptr.size()) {
-    size_t j = ptr.find('/', i);
-    if (j == std::string::npos) j = ptr.size();
-    segs.push_back(unescapePointerSegment(ptr.substr(i, j - i)));
-    i = j + 1;
-  }
+  if (Error e = parseJSONPointer(ptr, &segs)) return e;
   for (size_t k = 0; k < segs.size(); ++k) {
     auto it = schemaFieldMap.find(segs[k]);
     if (it == schemaFieldMap.end()) return Error("JSON pointer " + ptr + ": no schema keyword " + segs[k]);
@@ -107,10 +103,11 @@ Error followPointer(const Schema* s, const std::string& ptr, const Schema** out)
     if (++k >= segs.size()) return Error("JSON pointer " + ptr + ": ends at " + segs[k - 1]);
     const Schema* found = nullptr;
     if (fi->type == &schemaSliceType) {
-      size_t idx = 0;
+      std::vector<Schema*> elems;
+      fi->visit(*s, [&](Schema* x) { elems.push_back(x); return true; });
       size_t want = 0;
-      try { want = std::stoul(segs[k]); } catch (...) { return Error("JSON pointer " + ptr + ": bad index " + segs[k]); }
-      fi->visit(*s, [&](Schema* x) { if (idx++ == want) { found = x; return false; } return true; });
+      if (Error e = arrayIndex(segs[k], elems.size(), &want)) return Error("JSON pointer " + ptr + ": " + e.message);
+      found = elems[want];
     } else {
       // Maps are visited in key order; find the key by name.
       const std::map<std::string, SchemaPtr>* m = nullptr;
@@ -130,6 +127,8 @@ Error followPointer(const Schema* s, const std::string& ptr, const Schema** out)
   *out = s;
   return Error();
 }
+
+namespace {
 
 struct Resolver {
   Resolved* r;
@@ -208,7 +207,8 @@ struct Resolver {
     const Schema* res = it->second;
     *resource = &r->resolvedInfos[res];
     if (frag->empty()) { *out = res; return Error(); }
-    if ((*frag)[0] == '/') return followPointer(res, *frag, out);
+    // The fragment is percent-decoded as a whole (Go: url.URL.Fragment).
+    if ((*frag)[0] == '/') return dereferenceJSONPointer(res, percentDecode(*frag), out);
     auto a = (*resource)->anchors.find(*frag);
     if (a == (*resource)->anchors.end()) return Error("jsonschema: no anchor " + *frag + " in " + u);
     *out = a->second.schema;

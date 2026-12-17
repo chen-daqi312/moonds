@@ -79,9 +79,6 @@ Error Parse(const std::string& text, Value* out);
 // Parse or throw std::invalid_argument (for literals in tests).
 Value MustParse(const std::string& text);
 
-// Deep JSON equality: objects compare as unordered sets of members, numbers by
-// numeric value (1 == 1.0), as JSON Schema's enum/const/uniqueItems require.
-bool Equal(const Value& a, const Value& b);
 
 // JSON type name of v; numbers with an integral value report "integer".
 std::string TypeName(const Value& v);

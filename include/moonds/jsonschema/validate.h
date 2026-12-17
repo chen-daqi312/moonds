@@ -8,7 +8,9 @@
 #include <utility>
 #include <vector>
 
+#include "moonds/jsonschema/annotations.h"
 #include "moonds/jsonschema/resolve.h"
+#include "moonds/jsonschema/util.h"
 
 namespace moonds {
 namespace jsonschema {
@@ -17,23 +19,6 @@ namespace jsonschema {
 // The only $schema value validation accepts (besides none).
 extern const char draft202012[];
 
-// annotations records which parts of an instance a schema evaluated
-// (annotate.go): items by index, properties by name.
-struct annotations {
-  bool allItems = false;
-  int endIndex = 0;  // items [0, endIndex) were evaluated
-  std::map<int, bool> evaluatedIndexes;
-  bool allProperties = false;
-  std::map<std::string, bool> evaluatedProperties;
-
-  void noteIndex(int i) { evaluatedIndexes[i] = true; }
-  void noteEndIndex(int e) { if (e > endIndex) endIndex = e; }
-  void noteProperty(const std::string& p) { evaluatedProperties[p] = true; }
-  void noteProperties(const std::map<std::string, bool>& ps) {
-    for (auto& kv : ps) if (kv.second) evaluatedProperties[kv.first] = true;
-  }
-  void merge(const annotations& b);
-};
 
 // ---- port: state ----
 // state is the per-call state of one validation: the resolved schema, the

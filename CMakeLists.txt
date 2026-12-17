@@ -47,7 +47,9 @@ endif()
 
 # jsonschema port (internal/jsonschema/schema.go, validate.go, resolve.go)
 add_library(moonds_jsonschema src/jsonschema/json.cc src/jsonschema/schema.cc
-            src/jsonschema/resolve.cc src/jsonschema/validate.cc)
+            src/jsonschema/resolve.cc src/jsonschema/validate.cc
+            src/jsonschema/annotations.cc src/jsonschema/util.cc
+            src/jsonschema/json_pointer.cc)
 target_include_directories(moonds_jsonschema PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(moonds_jsonschema PRIVATE -Wall -Wextra -Werror)
 
@@ -58,4 +60,14 @@ if(BUILD_TESTING)
   target_compile_definitions(jsonschema_test PRIVATE
     JSONSCHEMA_TESTDATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/jsonschema/unevaluated_properties.json")
   add_test(NAME jsonschema_test COMMAND jsonschema_test)
+endif()
+
+# unit u43009f0cab: annotations.go, util.go, json_pointer.go
+if(BUILD_TESTING)
+  foreach(t annotations util json_pointer)
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
 endif()
