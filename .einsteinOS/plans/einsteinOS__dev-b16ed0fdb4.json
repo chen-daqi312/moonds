@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 15692,
     "started": "2026-12-17T01:48:50.739505303Z",
-    "renewed": "2026-12-17T02:04:50.13219714Z"
+    "renewed": "2026-12-17T02:34:15.906488476Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -22,12 +22,14 @@
       "modules": [
         "AgentInvocationContract.lean"
       ],
-      "reason": "added after theory changed"
+      "reason": "added after theory changed",
+      "conv": "81e9c548-b29f-4df0-b188-2359d8fbec3f"
     }
   ],
   "state": {},
   "fix_attempts": {
-    "u75d06a2fd9": 2
+    "u75d06a2fd9": 2,
+    "uf752cc642e": 1
   },
   "fail_history": {
     "u75d06a2fd9": [
@@ -38,6 +40,9 @@
       "compile_fail",
       "port_incomplete",
       "review_fail"
+    ],
+    "uf752cc642e": [
+      "lean_copied"
     ]
   },
   "last_failure": {
@@ -46,13 +51,20 @@
       "text": "the conversation wrote no file. what it said last:\n[API Error] API 400: {\"error\":{\"details\":{\"error_visibility\":\"user_facing\"},\"message\":\"Invalid authorization\",\"type\":\"permission_error\"},\"type\":\"error\"}",
       "base_ref": "einsteinOS/dev-b16ed0fdb4",
       "base_sha": "df59c9ec1d3d06013d703a2905e09e2117933326"
+    },
+    "uf752cc642e": {
+      "kind": "lean_copied",
+      "text": "lean_copied: 74 declaration(s) of the unit's Lean are the theory's own text, not the unit's (.einsteinOS/theory.md holds each, comments and white space aside):\n  AgentInvocationContract.lean: structure Seq2\n  AgentInvocationContract.lean: structure Seq\n  AgentInvocationContract.lean: def drive2\n  AgentInvocationContract.lean: def Seq2.drive\n  AgentInvocationContract.lean: def drive1\n  AgentInvocationContract.lean: def Seq.drive\n  AgentInvocationContract.lean: theorem seq2_drive_all\n  AgentInvocationContract.lean: theorem seq2_drive_prefix\n  AgentInvocationContract.lean: theorem seq2_stop_after_false\n  AgentInvocationContract.lean: theorem seq_drive_all\n  AgentInvocationContract.lean: theorem seq_stop_after_false\n  AgentInvocationContract.lean: structure StreamingMode\n  AgentInvocationContract.lean: def StreamingMode.none\n  AgentInvocationContract.lean: def StreamingMode.sse\n  AgentInvocationContract.lean: def StreamingMode.bidi\n  AgentInvocationContract.lean: def StreamingMode.zero\n  AgentInvocationContract.lean: def StreamingMode.isNamed\n  AgentInvocationContract.lean: instance \n  AgentInvocationContract.lean: theorem streamingMode_conversion\n  AgentInvocationContract.lean: theorem streamingMode_eq_iff\n  AgentInvocationContract.lean: theorem streamingModeNone_val\n  AgentInvocationContract.lean: theorem streamingModeSSE_val\n  AgentInvocationContract.lean: theorem streamingModeBidi_val\n  AgentInvocationContract.lean: theorem streamingMode_constants_distinct\n  AgentInvocationContract.lean: theorem streamingMode_zero_not_named\n  AgentInvocationContract.lean: theorem streamingMode_open\n  AgentInvocationContract.lean: structure RunConfig\n  AgentInvocationContract.lean: def RunConfig.zero\n  AgentInvocationContract.lean: def GoInt.inRange\n  AgentInvocationContract.lean: theorem runConfig_ext\n  AgentInvocationContract.lean: theorem runConfig_zero_speech\n  AgentInvocationContract.lean: theorem runConfig_zero_transcription\n  AgentInvocationContract.lean: theorem runConfig_zero_modalities\n  AgentInvocationContract.lean: theorem runConfig_zero_streaming_unnamed\n  AgentInvocationContract.lean: theorem runConfig_zero_saveBlobs\n  AgentInvocationContract.lean: theorem runConfig_zero_supportCFC\n  AgentInvocationContract.lean: theorem runConfig_zero_maxLLMCalls\n  AgentInvocationContract.lean: structure InvocationContext\n  AgentInvocationContract.lean: def InvocationContext.zero\n  AgentInvocationContract.lean: theorem invocationContext_ext\n  (+34 more)\nport_incomplete: 1 of the 8 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  agent/agent.go func NewInvocationID → include/moonds/agent/agent.h:NewInvocationID: only declared there — a function's counterpart is its definition, with its body, in the file the row names",
+      "base_ref": "einsteinOS/dev-b16ed0fdb4-wip-uf752cc642e",
+      "base_sha": "c1fdcc6266e517bc4191c64c625b3f933648811a"
     }
   },
   "infra_fails": 0,
   "verify_seen": {
     "u74d06f9d32": true,
     "u75d06a2fd9": true,
-    "u8109caaa85": true
+    "u8109caaa85": true,
+    "uf752cc642e": true
   },
   "gates": "build+test+gpu+isa+port+integration"
 }
