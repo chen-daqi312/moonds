@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 33313,
     "started": "2026-12-17T05:40:24.721601976Z",
-    "renewed": "2026-12-17T11:56:43.796466411Z"
+    "renewed": "2026-12-17T15:08:12.192352781Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -253,7 +253,8 @@
         "JsonValueEquality.lean",
         "SchemaRepresentation.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "7dd9ed70-af84-4c4d-b4c4-a0b925c0f8b0"
     },
     {
       "id": "u1044db70e8",
@@ -393,17 +394,30 @@
       "unit_id": "u5548920889"
     }
   },
-  "fix_attempts": {},
+  "fix_attempts": {
+    "u7798a30cbc": 1
+  },
   "fail_history": {
     "u5548920889": [
       "port_incomplete",
       "compile_fail"
+    ],
+    "u7798a30cbc": [
+      "lean_copied"
     ]
   },
-  "last_failure": {},
+  "last_failure": {
+    "u7798a30cbc": {
+      "kind": "lean_copied",
+      "text": "lean_copied: 170 declaration(s) of the unit's Lean are the theory's own text, not the unit's (.einsteinOS/theory.md holds each, comments and white space aside):\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def escapeSeg\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def unescapeSeg\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def unescTilde\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem unescapeSeg_cons_of_ne\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem unescape_escape\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem slash_not_mem_escape\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem unescape_of_no_tilde\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem escape_tilde_one\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem unescape_unknown_escape\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def consHead\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def splitSlash\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def slashCount\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def joinSlash\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem splitSlash_ne_nil\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem splitSlash_length\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem join_splitSlash\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def parsePointer\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem parse_empty\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem parse_requires_slash\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem parse_single_slash\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem parse_double_slash\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem parse_points_example\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem parse_unescapes\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem parse_segment_count\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def parseNat\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def arrayIndex\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem arrayIndex_lt\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem arrayIndex_dash\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem arrayIndex_leading_zero\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem arrayIndex_zero\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem arrayIndex_not_int\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem arrayIndex_oob\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: inductive PNode\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def lookupEntry\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def nthNode\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: def deref\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem deref_root\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem deref_end_non_schema\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem deref_nil\n  .einsteinOS/theory/7ce10f9b63d6/6e7f1b5b49/01-7683d918-9c0/JsonPointerNavigation.lean: theorem deref_unknown_field\n  (+130 more)",
+      "base_ref": "einsteinOS/dev-f3a51a1b97-wip-u7798a30cbc",
+      "base_sha": "474c942828a3dd4667b265963c5a580875d2c74c"
+    }
+  },
   "infra_fails": 0,
   "verify_seen": {
-    "u5548920889": true
+    "u5548920889": true,
+    "u7798a30cbc": true
   },
   "gates": "build+test+gpu+isa+port+integration"
 }
