@@ -1,0 +1,392 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 33313,
+    "started": "2026-12-17T05:40:24.721601976Z",
+    "renewed": "2026-12-17T10:09:54.842738309Z"
+  },
+  "version": 1,
+  "ref": "gong-sisi2131/einsteinOS",
+  "ref_sha": "7ce10f9b63d601296ab697982cecefe604b0d09b",
+  "theory_hash": "f9af305e0bdc",
+  "modules": {
+    "AdditionalPropertiesValidation.lean": {
+      "name": "AdditionalPropertiesValidation.lean",
+      "hash": "d98eb9833f92",
+      "bytes": 26404
+    },
+    "AllOfConjunction.lean": {
+      "name": "AllOfConjunction.lean",
+      "hash": "f89f47fc3500",
+      "bytes": 26441
+    },
+    "AnchorResolution.lean": {
+      "name": "AnchorResolution.lean",
+      "hash": "65e67d0b1699",
+      "bytes": 20049
+    },
+    "AnyOfDisjunction.lean": {
+      "name": "AnyOfDisjunction.lean",
+      "hash": "e4aca9ba1f3f",
+      "bytes": 22348
+    },
+    "ArrayItemsValidation.lean": {
+      "name": "ArrayItemsValidation.lean",
+      "hash": "16c3c0104273",
+      "bytes": 25340
+    },
+    "BooleanSchemaValidation.lean": {
+      "name": "BooleanSchemaValidation.lean",
+      "hash": "c55bcc2bf5a8",
+      "bytes": 20003
+    },
+    "ConstValidation.lean": {
+      "name": "ConstValidation.lean",
+      "hash": "cc3fb2eae87b",
+      "bytes": 30799
+    },
+    "ContainsValidation.lean": {
+      "name": "ContainsValidation.lean",
+      "hash": "fccfc15d686c",
+      "bytes": 23315
+    },
+    "DefaultAnnotation.lean": {
+      "name": "DefaultAnnotation.lean",
+      "hash": "1b36c3d9b6da",
+      "bytes": 19390
+    },
+    "DependentRequiredValidation.lean": {
+      "name": "DependentRequiredValidation.lean",
+      "hash": "f6e57244054e",
+      "bytes": 21758
+    },
+    "DependentSchemasValidation.lean": {
+      "name": "DependentSchemasValidation.lean",
+      "hash": "f1905b47ff80",
+      "bytes": 22413
+    },
+    "DynamicRefResolution.lean": {
+      "name": "DynamicRefResolution.lean",
+      "hash": "d2170fa9d02c",
+      "bytes": 47094
+    },
+    "EnumValidation.lean": {
+      "name": "EnumValidation.lean",
+      "hash": "b6ca69ffe72c",
+      "bytes": 29316
+    },
+    "IfThenElseConditional.lean": {
+      "name": "IfThenElseConditional.lean",
+      "hash": "cb8acf4c2097",
+      "bytes": 23132
+    },
+    "InferenceTestCases.lean": {
+      "name": "InferenceTestCases.lean",
+      "hash": "13c634decadd",
+      "bytes": 7263
+    },
+    "InstanceValidation.lean": {
+      "name": "InstanceValidation.lean",
+      "hash": "b7d74dd29144",
+      "bytes": 22973
+    },
+    "JsonPointerNavigation.lean": {
+      "name": "JsonPointerNavigation.lean",
+      "hash": "4f981d6ae3da",
+      "bytes": 13573
+    },
+    "JsonSchemaDraft2020Ref.lean": {
+      "name": "JsonSchemaDraft2020Ref.lean",
+      "hash": "25290aad51ba",
+      "bytes": 30720
+    },
+    "JsonSchemaDraft2020RefRemote.lean": {
+      "name": "JsonSchemaDraft2020RefRemote.lean",
+      "hash": "29f6e55bdc2d",
+      "bytes": 16528
+    },
+    "JsonSchemaDraft2020Required.lean": {
+      "name": "JsonSchemaDraft2020Required.lean",
+      "hash": "8c6687d93dcc",
+      "bytes": 4653
+    },
+    "JsonSchemaDraft2020Type.lean": {
+      "name": "JsonSchemaDraft2020Type.lean",
+      "hash": "c85c6c5465fe",
+      "bytes": 11234
+    },
+    "JsonSchemaDraft2020UnevaluatedItems.lean": {
+      "name": "JsonSchemaDraft2020UnevaluatedItems.lean",
+      "hash": "d3c347c02119",
+      "bytes": 23856
+    },
+    "JsonSchemaDraft2020UnevaluatedProperties.lean": {
+      "name": "JsonSchemaDraft2020UnevaluatedProperties.lean",
+      "hash": "29820a22ce2b",
+      "bytes": 60062
+    },
+    "JsonSchemaDraft2020UniqueItems.lean": {
+      "name": "JsonSchemaDraft2020UniqueItems.lean",
+      "hash": "98b875d9f834",
+      "bytes": 13747
+    },
+    "JsonSchemaVendorUpdate.lean": {
+      "name": "JsonSchemaVendorUpdate.lean",
+      "hash": "561bef8a36cc",
+      "bytes": 21010
+    },
+    "JsonValueEquality.lean": {
+      "name": "JsonValueEquality.lean",
+      "hash": "ed34f2ce20b3",
+      "bytes": 11694
+    },
+    "MaxContainsBound.lean": {
+      "name": "MaxContainsBound.lean",
+      "hash": "09f966c26383",
+      "bytes": 16836
+    },
+    "MaxPropertiesBound.lean": {
+      "name": "MaxPropertiesBound.lean",
+      "hash": "540624a67b03",
+      "bytes": 15912
+    },
+    "MinContainsBound.lean": {
+      "name": "MinContainsBound.lean",
+      "hash": "ec6d7461d37c",
+      "bytes": 21436
+    },
+    "MultipleOfDivisibility.lean": {
+      "name": "MultipleOfDivisibility.lean",
+      "hash": "f6de53ff466d",
+      "bytes": 16134
+    },
+    "NotNegation.lean": {
+      "name": "NotNegation.lean",
+      "hash": "60ca2b667c25",
+      "bytes": 23661
+    },
+    "OneOfExclusiveChoice.lean": {
+      "name": "OneOfExclusiveChoice.lean",
+      "hash": "8d59615ee21a",
+      "bytes": 21986
+    },
+    "PatternPropertiesRegex.lean": {
+      "name": "PatternPropertiesRegex.lean",
+      "hash": "cc3dfdc2d948",
+      "bytes": 21586
+    },
+    "PrefixItemsPositional.lean": {
+      "name": "PrefixItemsPositional.lean",
+      "hash": "c6a70e0a22d8",
+      "bytes": 17063
+    },
+    "PropertiesValidation.lean": {
+      "name": "PropertiesValidation.lean",
+      "hash": "aecf61d0e0f1",
+      "bytes": 23442
+    },
+    "PropertyNamesValidation.lean": {
+      "name": "PropertyNamesValidation.lean",
+      "hash": "e3e9aa1b8176",
+      "bytes": 19408
+    },
+    "ResolutionTestCases.lean": {
+      "name": "ResolutionTestCases.lean",
+      "hash": "41ff730c6dc7",
+      "bytes": 11175
+    },
+    "SchemaInference.lean": {
+      "name": "SchemaInference.lean",
+      "hash": "c69f6706d2b7",
+      "bytes": 10662
+    },
+    "SchemaRepresentation.lean": {
+      "name": "SchemaRepresentation.lean",
+      "hash": "ef17bc945a31",
+      "bytes": 11876
+    },
+    "SchemaResolution.lean": {
+      "name": "SchemaResolution.lean",
+      "hash": "40a1a27485a2",
+      "bytes": 22237
+    },
+    "SchemaTestCases.lean": {
+      "name": "SchemaTestCases.lean",
+      "hash": "87a2975771ce",
+      "bytes": 13363
+    },
+    "UtilTestCases.lean": {
+      "name": "UtilTestCases.lean",
+      "hash": "e2e80a9aaf9a",
+      "bytes": 8194
+    },
+    "ValidationAnnotations.lean": {
+      "name": "ValidationAnnotations.lean",
+      "hash": "e8cf2b34e236",
+      "bytes": 7656
+    },
+    "ValidationTestCases.lean": {
+      "name": "ValidationTestCases.lean",
+      "hash": "2fff0ca99ac5",
+      "bytes": 13591
+    },
+    "ValidationVocabularyMetaSchema.lean": {
+      "name": "ValidationVocabularyMetaSchema.lean",
+      "hash": "93127a30688b",
+      "bytes": 15506
+    }
+  },
+  "nodes": [
+    {
+      "id": "u5548920889",
+      "modules": [
+        "JsonSchemaDraft2020UnevaluatedProperties.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u7798a30cbc",
+      "modules": [
+        "JsonPointerNavigation.lean",
+        "ValidationAnnotations.lean",
+        "JsonValueEquality.lean",
+        "SchemaRepresentation.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u1044db70e8",
+      "modules": [
+        "SchemaResolution.lean",
+        "InstanceValidation.lean",
+        "SchemaInference.lean",
+        "InferenceTestCases.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ub10246799b",
+      "modules": [
+        "UtilTestCases.lean",
+        "SchemaTestCases.lean",
+        "ResolutionTestCases.lean",
+        "ValidationTestCases.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u628cc1d2e7",
+      "modules": [
+        "JsonSchemaVendorUpdate.lean",
+        "ValidationVocabularyMetaSchema.lean",
+        "BooleanSchemaValidation.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ua5c3630a0d",
+      "modules": [
+        "AdditionalPropertiesValidation.lean",
+        "AllOfConjunction.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u8147d97f71",
+      "modules": [
+        "AnchorResolution.lean",
+        "AnyOfDisjunction.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u5310be5269",
+      "modules": [
+        "ConstValidation.lean",
+        "ContainsValidation.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u7c6b5a7d64",
+      "modules": [
+        "DefaultAnnotation.lean",
+        "DependentRequiredValidation.lean",
+        "DependentSchemasValidation.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u01136d422f",
+      "modules": [
+        "DynamicRefResolution.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "uca423987b6",
+      "modules": [
+        "EnumValidation.lean",
+        "ArrayItemsValidation.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ufa4ba0babc",
+      "modules": [
+        "IfThenElseConditional.lean",
+        "MaxContainsBound.lean",
+        "MaxPropertiesBound.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ufe24f63e8b",
+      "modules": [
+        "MinContainsBound.lean",
+        "MultipleOfDivisibility.lean",
+        "NotNegation.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u6e97f6c713",
+      "modules": [
+        "OneOfExclusiveChoice.lean",
+        "PatternPropertiesRegex.lean",
+        "PrefixItemsPositional.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u1de41378ff",
+      "modules": [
+        "PropertiesValidation.lean",
+        "PropertyNamesValidation.lean",
+        "JsonSchemaDraft2020Required.lean",
+        "JsonSchemaDraft2020Type.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u1c558f895d",
+      "modules": [
+        "JsonSchemaDraft2020UniqueItems.lean",
+        "JsonSchemaDraft2020Ref.lean",
+        "JsonSchemaDraft2020RefRemote.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u1e8908093d",
+      "modules": [
+        "JsonSchemaDraft2020UnevaluatedItems.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
