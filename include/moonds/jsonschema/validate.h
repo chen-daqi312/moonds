@@ -76,13 +76,7 @@ struct fieldProperty {
 // propertyMap maps JSON property names to the fields that encode them.
 using propertyMap = std::map<std::string, fieldProperty>;
 
-// ---- port: structProperties ----
-// structProperties caches structPropertiesOf by struct type name (Go: sync.Map).
-struct structPropertiesCache {
-  std::mutex mu;
-  std::map<std::string, propertyMap> m;
-};
-extern structPropertiesCache structProperties;
+// structPropertiesOf is declared below; structProperties is defined in validate.cc.
 
 // ---- port: structPropertiesOf ----
 // structPropertiesOf returns the JSON properties of t's fields, honoring json

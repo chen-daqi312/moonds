@@ -394,7 +394,15 @@ std::pair<int, int> numPropertiesBounds(const StructType& t,
 }
 
 // ---- port: structProperties ----
-structPropertiesCache structProperties;
+// structPropertiesCache is the type of the process-wide property cache
+// (Go: sync.Map). Its mutex makes concurrent access safe.
+struct structPropertiesCache {
+  std::mutex mu;
+  std::map<std::string, propertyMap> m;
+};
+// structProperties is the process-wide cache used by structPropertiesOf so
+// each struct type's json tags are parsed once (Go: var structProperties sync.Map).
+structPropertiesCache structProperties = {};
 
 // ---- port: structPropertiesOf ----
 propertyMap structPropertiesOf(const StructType& t) {
