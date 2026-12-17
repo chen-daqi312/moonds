@@ -1,5 +1,5 @@
 #!/bin/bash
-# fdds_measure.sh — measure Fast-DDS 2.14.x on this pod, the way its own CI builds and tests it.
+# fdds_measure.sh — measure Ref 2.14.x on this pod, the way its own CI builds and tests it.
 # Results go to /root/fdds_results/<host>-<step>.txt; send those files back.
 #
 #   bash fdds_measure.sh env          # this machine's facts (IPv6, /dev/shm, docker, cores)
@@ -9,7 +9,7 @@
 #   bash fdds_measure.sh tp-sub SEED  # cross-pod throughput, subscriber side (start it first)
 #   bash fdds_measure.sh tp-pub SEED  # cross-pod throughput, publisher side (same SEED)
 set -u
-R=/root/fastdds-trial; P=$R/install; SRC=$R/Fast-DDS; B=$R/build/fdds-tests
+R=/root/fastdds-trial; P=$R/install; SRC=$R/Ref; B=$R/build/fdds-tests
 OUT=/root/fdds_results; mkdir -p $OUT; H=$(hostname | cut -c1-12)
 J=$(nproc)
 [ -r /etc/profile.d/fastdds.sh ] && . /etc/profile.d/fastdds.sh
@@ -105,7 +105,7 @@ env)
 
 build)
   { echo "== $(date -u +%FT%TZ) build"
-    [ -d "$SRC/.git" ] || { echo "[FAIL] $SRC missing: run the Fast-DDS install first"; exit 1; }
+    [ -d "$SRC/.git" ] || { echo "[FAIL] $SRC missing: run the Ref install first"; exit 1; }
     clone $R/googletest release-1.11.0 https://github.com/google/googletest.git || exit 1
     if [ ! -f $P/lib/libgtest.so ] && [ ! -f $P/lib/libgtest.a ]; then
       cmake -S $R/googletest -B $R/build/googletest -DCMAKE_INSTALL_PREFIX=$P -DBUILD_SHARED_LIBS=ON -DBUILD_GMOCK=ON > $OUT/$H-gtest.log 2>&1 &&
