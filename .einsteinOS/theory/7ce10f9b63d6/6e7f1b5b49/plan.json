@@ -1,0 +1,61 @@
+{
+  "ref": "7ce10f9b63d601296ab697982cecefe604b0d09b",
+  "plan": "6e7f1b5b49",
+  "chunks": [
+    [
+      "internal/jsonschema/resolve.go",
+      "internal/jsonschema/validate.go",
+      "internal/jsonschema/schema.go",
+      "internal/jsonschema/json_pointer.go",
+      "internal/jsonschema/util.go",
+      "internal/jsonschema/infer.go",
+      "internal/jsonschema/annotations.go",
+      "internal/jsonschema/infer_test.go",
+      "internal/jsonschema/resolve_test.go",
+      "internal/jsonschema/schema_test.go",
+      "internal/jsonschema/util_test.go",
+      "internal/jsonschema/validate_test.go"
+    ],
+    [
+      "internal/gen_test.go",
+      "internal/jsonschema/meta-schemas/draft2020-12/meta/validation.json"
+    ],
+    [
+      "internal/jsonschema/testdata/draft2020-12/additionalProperties.json",
+      "internal/jsonschema/testdata/draft2020-12/allOf.json",
+      "internal/jsonschema/testdata/draft2020-12/anchor.json",
+      "internal/jsonschema/testdata/draft2020-12/anyOf.json",
+      "internal/jsonschema/testdata/draft2020-12/boolean_schema.json",
+      "internal/jsonschema/testdata/draft2020-12/const.json",
+      "internal/jsonschema/testdata/draft2020-12/contains.json",
+      "internal/jsonschema/testdata/draft2020-12/default.json",
+      "internal/jsonschema/testdata/draft2020-12/dependentRequired.json",
+      "internal/jsonschema/testdata/draft2020-12/dependentSchemas.json",
+      "internal/jsonschema/testdata/draft2020-12/dynamicRef.json",
+      "internal/jsonschema/testdata/draft2020-12/enum.json"
+    ],
+    [
+      "internal/jsonschema/testdata/draft2020-12/if-then-else.json",
+      "internal/jsonschema/testdata/draft2020-12/items.json",
+      "internal/jsonschema/testdata/draft2020-12/maxContains.json",
+      "internal/jsonschema/testdata/draft2020-12/maxProperties.json",
+      "internal/jsonschema/testdata/draft2020-12/minContains.json",
+      "internal/jsonschema/testdata/draft2020-12/multipleOf.json",
+      "internal/jsonschema/testdata/draft2020-12/not.json",
+      "internal/jsonschema/testdata/draft2020-12/oneOf.json",
+      "internal/jsonschema/testdata/draft2020-12/patternProperties.json",
+      "internal/jsonschema/testdata/draft2020-12/prefixItems.json",
+      "internal/jsonschema/testdata/draft2020-12/properties.json",
+      "internal/jsonschema/testdata/draft2020-12/propertyNames.json"
+    ],
+    [
+      "internal/jsonschema/testdata/draft2020-12/ref.json",
+      "internal/jsonschema/testdata/draft2020-12/refRemote.json",
+      "internal/jsonschema/testdata/draft2020-12/required.json",
+      "internal/jsonschema/testdata/draft2020-12/type.json",
+      "internal/jsonschema/testdata/draft2020-12/unevaluatedItems.json",
+      "internal/jsonschema/testdata/draft2020-12/unevaluatedProperties.json",
+      "internal/jsonschema/testdata/draft2020-12/uniqueItems.json"
+    ]
+  ]
+}
