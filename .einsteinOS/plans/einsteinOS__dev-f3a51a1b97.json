@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 33313,
     "started": "2026-12-17T05:40:24.721601976Z",
-    "renewed": "2026-12-17T10:35:25.911043342Z"
+    "renewed": "2026-12-17T11:15:53.170813426Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -243,7 +243,7 @@
         "JsonSchemaDraft2020UnevaluatedProperties.lean"
       ],
       "reason": "initial plan",
-      "conv": "1913b1c1-ed8b-43fa-893d-8dd6f4e10138"
+      "conv": "845cace1-a959-497d-8623-ee6ab8ad1039"
     },
     {
       "id": "u7798a30cbc",
@@ -388,19 +388,20 @@
   ],
   "state": {},
   "fix_attempts": {
-    "u5548920889": 1
+    "u5548920889": 2
   },
   "fail_history": {
     "u5548920889": [
-      "port_incomplete"
+      "port_incomplete",
+      "compile_fail"
     ]
   },
   "last_failure": {
     "u5548920889": {
-      "kind": "port_incomplete",
-      "text": "port_incomplete: 1 of the 36 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  internal/jsonschema/validate.go structProperties → src/jsonschema/validate.cc:structProperties: not defined in that file",
+      "kind": "compile_fail",
+      "text": "build.sh exit=2: …                   \\\n      |           ^~~~\n/tmp/einsteinos_verify_u5548920889/tests/agent_runner_test.cc:750:38: warning: comparison of unsigned expression \u003e= 0 is always true [-Wtype-limits]\n  750 |   CHECK(r19_run_n \u003e= 0 \u0026\u0026 r19_live_n \u003e= 0);  // both methods can use the same context\n      |                           ~~~~~~~~~~~^~~~\n/tmp/einsteinos_verify_u5548920889/tests/agent_runner_test.cc:22:11: note: in definition of macro 'CHECK'\n   22 |     if (!(cond)) {                                                   \\\n      |           ^~~~\n/tmp/einsteinos_verify_u5548920889/tests/agent_runner_test.cc:853:38: warning: the address of 'r19_e' will never be NULL [-Waddress]\n  853 |   CHECK(r19_nil == nullptr \u0026\u0026 \u0026r19_e != nullptr);  // null != non-null\n      |                               ~~~~~~~^~~~~~~~~~\n/tmp/einsteinos_verify_u5548920889/tests/agent_runner_test.cc:22:11: note: in definition of macro 'CHECK'\n   22 |     if (!(cond)) {                                                   \\\n      |           ^~~~\n[ 40%] Linking CXX static library libmoonds_adk.a\n[ 40%] Built target moonds_adk\n[ 44%] Building CXX object CMakeFiles/adk_agent_test.dir/tests/adk/agent_test.cc.o\n[ 48%] Building CXX object CMakeFiles/adk_event_test.dir/tests/adk/event_test.cc.o\n[ 51%] Building CXX object CMakeFiles/adk_llm_test.dir/tests/adk/llm_test.cc.o\n[ 55%] Building CXX object CMakeFiles/adk_runner_test.dir/tests/adk/runner_test.cc.o\n[ 59%] Building CXX object CMakeFiles/adk_session_test.dir/tests/adk/session_test.cc.o\n[ 62%] Linking CXX executable runner_test\n[ 62%] Built target runner_test\n[ 66%] Linking CXX executable adk_llm_test\n[ 66%] Built target adk_llm_test\n[ 70%] Linking CXX executable adk_runner_test\n[ 70%] Built target adk_runner_test\n[ 74%] Linking CXX executable adk_agent_test\n[ 74%] Built target adk_agent_test\n[ 77%] Linking CXX executable agent_tree_runner_test\n[ 77%] Built target agent_tree_runner_test\n[ 81%] Linking CXX executable adk_session_test\n[ 85%] Linking CXX executable adk_event_test\n[ 85%] Built target adk_session_test\n[ 85%] Built target adk_event_test\n[ 88%] Linking CXX static library libmoonds_jsonschema.a\n[ 88%] Built target moonds_jsonschema\n[ 92%] Building CXX object CMakeFiles/jsonschema_test.dir/tests/jsonschema/jsonschema_test.cc.o\n[ 96%] Linking CXX executable agent_runner_test\n[ 96%] Built target agent_runner_test\n/tmp/einsteinos_verify_u5548920889/tests/jsonschema/jsonschema_test.cc: In function 'void testValidate()':\n/tmp/einsteinos_verify_u5548920889/tests/jsonschema/jsonschema_test.cc:260:38: error: 'structProperties' was not declared in this scope\n  260 |     std::lock_guard\u003cstd::mutex\u003e lock(structProperties.mu);\n      |                                      ^~~~~~~~~~~~~~~~\nmake[2]: *** [CMakeFiles/jsonschema_test.dir/build.make:76: CMakeFiles/jsonschema_test.dir/tests/jsonschema/jsonschema_test.cc.o] Error 1\nmake[1]: *** [CMakeFiles/Makefile2:1147: CMakeFiles/jsonschema_test.dir/all] Error 2\nmake: *** [Makefile:101: all] Error 2",
       "base_ref": "einsteinOS/dev-f3a51a1b97-wip-u5548920889",
-      "base_sha": "b2c65c1c4b9fa14e6b200644a63c5d8b7375af36"
+      "base_sha": "41970c7b377d1bf1d2c277836be03db43039f8f1"
     }
   },
   "infra_fails": 0,
