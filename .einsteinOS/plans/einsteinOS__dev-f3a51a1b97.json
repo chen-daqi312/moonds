@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 33313,
     "started": "2026-12-17T05:40:24.721601976Z",
-    "renewed": "2026-12-17T10:09:54.842738309Z"
+    "renewed": "2026-12-17T10:35:25.911043342Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -242,7 +242,8 @@
       "modules": [
         "JsonSchemaDraft2020UnevaluatedProperties.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "1913b1c1-ed8b-43fa-893d-8dd6f4e10138"
     },
     {
       "id": "u7798a30cbc",
@@ -386,7 +387,25 @@
     }
   ],
   "state": {},
-  "fix_attempts": {},
-  "last_failure": {},
-  "infra_fails": 0
+  "fix_attempts": {
+    "u5548920889": 1
+  },
+  "fail_history": {
+    "u5548920889": [
+      "port_incomplete"
+    ]
+  },
+  "last_failure": {
+    "u5548920889": {
+      "kind": "port_incomplete",
+      "text": "port_incomplete: 1 of the 36 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  internal/jsonschema/validate.go structProperties → src/jsonschema/validate.cc:structProperties: not defined in that file",
+      "base_ref": "einsteinOS/dev-f3a51a1b97-wip-u5548920889",
+      "base_sha": "b2c65c1c4b9fa14e6b200644a63c5d8b7375af36"
+    }
+  },
+  "infra_fails": 0,
+  "verify_seen": {
+    "u5548920889": true
+  },
+  "gates": "build+test+gpu+isa+port+integration"
 }
