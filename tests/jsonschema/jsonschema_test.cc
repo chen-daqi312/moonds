@@ -603,6 +603,143 @@ static void testAnnotations() {
   CHECK(g.allItems && g.allProperties);
 }
 
+// json_pointer.go statements not covered by testJSONPointer
+static void testJSONPointerStatements() {
+  std::vector<std::string> segs;
+  // segments are split on every '/' without coalescing: a trailing '/'
+  // yields a final empty segment
+  CHECK(!parseJSONPointer("/a/", &segs) &&
+        segs == (std::vector<std::string>{"a", ""}));
+  CHECK(!parseJSONPointer("//", &segs) &&
+        segs == (std::vector<std::string>{"", ""}));
+  // unescaping only changes a segment when '~' occurs
+  CHECK(!parseJSONPointer("/plain/x1", &segs) &&
+        segs == (std::vector<std::string>{"plain", "x1"}));
+
+  auto root = std::make_shared<Schema>();
+  root->Defs["d"] = std::make_shared<Schema>();
+  root->Properties["p"] = std::make_shared<Schema>();
+  const Schema* target = nullptr;
+  // map keys are walked
+  CHECK(!dereferenceJSONPointer(root.get(), "/properties/p", &target) &&
+        target == root->Properties["p"].get());
+  // unknown field fails
+  CHECK(dereferenceJSONPointer(root.get(), "/noSuchKeyword", &target));
+  // nil reference fails: Not is unset
+  CHECK(dereferenceJSONPointer(root.get(), "/not", &target));
+  CHECK(dereferenceJSONPointer(root.get(), "/not/type", &target));
+  // final value that is not a schema fails (a map, a slice)
+  CHECK(dereferenceJSONPointer(root.get(), "/$defs", &target));
+  CHECK(dereferenceJSONPointer(root.get(), "/allOf", &target));
+}
+
+// annotations.go statements not covered by testAnnotations
+static void testAnnotationStatements() {
+  // noteIndex marks exactly i and leaves other indexes unchanged
+  annotations a;
+  a.noteIndex(1);
+  auto before = a.evaluatedIndexes;
+  a.noteIndex(4);
+  CHECK(a.evaluatedIndexes[4] && a.evaluatedIndexes.size() == before.size() + 1);
+  CHECK(a.evaluatedIndexes[1] && !a.evaluatedIndexes.count(2));
+  // noteEndIndex keeps the maximum, never lowers it
+  a.noteEndIndex(5);
+  a.noteEndIndex(2);
+  CHECK(a.endIndex == 5);
+  // merge is monotone: everything in a survives in merge(a, b)
+  annotations b;
+  b.noteProperty("z");
+  b.noteEndIndex(1);
+  annotations m = merge(a, b);
+  CHECK(m.endIndex >= a.endIndex && m.evaluatedIndexes[1] && m.evaluatedIndexes[4]);
+  // merge is associative
+  annotations c;
+  c.allItems = true;
+  c.noteIndex(9);
+  annotations l = merge(merge(a, b), c), r = merge(a, merge(b, c));
+  CHECK(l.allItems == r.allItems && l.allProperties == r.allProperties &&
+        l.endIndex == r.endIndex && l.evaluatedIndexes == r.evaluatedIndexes &&
+        l.evaluatedProperties == r.evaluatedProperties);
+  // idempotent on indexes as well as properties
+  annotations aa = merge(a, a);
+  CHECK(aa.evaluatedIndexes == a.evaluatedIndexes && aa.allItems == a.allItems);
+}
+
+// util.go statements not covered by testUtil
+static void testEqualityStatements() {
+  // null differs from empty containers, and from each other
+  CHECK(!equalValue(Value(nullptr), MustParse("[]")));
+  CHECK(!equalValue(Value(nullptr), MustParse("{}")));
+  CHECK(!equalValue(MustParse("[]"), MustParse("{}")));
+  CHECK(equalValue(MustParse("[]"), MustParse("[]")));
+  // numbers compare by value inside containers
+  CHECK(equalValue(MustParse("[1,2]"), MustParse("[1.0,2.0]")));
+  // maps: same length required
+  CHECK(!equalValue(MustParse(R"({"a":1})"), MustParse(R"({"a":1,"b":2})")));
+  CHECK(!equalValue(MustParse(R"({"a":1,"b":2})"), MustParse(R"({"a":1})")));
+  // jsonType: integral floats are "integer", an empty array is still an array
+  CHECK(jsonType(MustParse("1.0")) == "integer");
+  CHECK(jsonType(MustParse("-3.0")) == "integer");
+  CHECK(jsonType(MustParse("0.5")) == "number");
+  CHECK(jsonType(MustParse("[]")) == "array");
+  // jsonNumber normalises: 2 and 2.0 and 4/2 give the same rational
+  jsonRat r1, r2;
+  CHECK(jsonNumber(MustParse("2"), &r1) && jsonNumber(MustParse("2.0"), &r2) && r1 == r2);
+  CHECK(jsonNumber(MustParse("0.25"), &r1) && jsonNumber(MustParse("2.5e-1"), &r2) && r1 == r2);
+  // hashValue agrees with Equal across kinds that differ
+  CHECK(hashValue(Value(nullptr)) != hashValue(MustParse("[]")));
+  CHECK(hashValue(MustParse("[]")) != hashValue(MustParse("{}")));
+  CHECK(hashValue(MustParse("[1,2]")) == hashValue(MustParse("[1.0,2.0]")));
+  // assert panics exactly when the condition is false
+  bool threw = false;
+  try { assert(true, "ok"); } catch (...) { threw = true; }
+  CHECK(!threw);
+  try { assert(false, "bad"); } catch (const std::exception&) { threw = true; }
+  CHECK(threw);
+}
+
+// schema.go statements not covered by testSchema
+static void testSchemaStatements() {
+  // Defs and Definitions are exclusive; marshaling refuses both
+  {
+    Schema s;
+    s.Defs["a"] = std::make_shared<Schema>();
+    s.Definitions["b"] = std::make_shared<Schema>();
+    CHECK(s.basicChecks());
+    Value v;
+    CHECK(s.MarshalJSON(&v));
+  }
+  // type omitted when neither Type nor Types is set; a non-string,
+  // non-array type is an error
+  {
+    Schema s; s.Title = "t";
+    Value v;
+    CHECK(!s.MarshalJSON(&v) && v.find("type") == nullptr);
+    Schema bad;
+    CHECK(bad.UnmarshalJSON(MustParse(R"({"type":3})")));
+  }
+  // integer keyword accepts an integral float inside a schema
+  {
+    Schema s;
+    CHECK(!s.UnmarshalJSON(MustParse(R"({"minLength":2.0})")));
+    CHECK(s.MinLength && *s.MinLength == 2);
+  }
+  // const: absent vs present-null
+  {
+    Schema a, n;
+    CHECK(!a.UnmarshalJSON(MustParse("{}")) && !a.Const.has_value());
+    CHECK(!n.UnmarshalJSON(MustParse(R"({"const":null})")) &&
+          n.Const.has_value() && n.Const->is_null());
+  }
+  // map children are visited in sorted key order
+  {
+    auto s = parseSchema(R"({"$defs":{"b":{"title":"B"},"a":{"title":"A"},"c":{"title":"C"}}})");
+    std::vector<std::string> seen;
+    s->every([&](const Schema* x) { if (!x->Title.empty()) seen.push_back(x->Title); return true; });
+    CHECK(seen == (std::vector<std::string>{"A", "B", "C"}));
+  }
+}
+
 int main() {
   testSuite();
   testSchema();
@@ -610,6 +747,10 @@ int main() {
   testJSONPointer();
   testUtil();
   testAnnotations();
+  testSchemaStatements();
+  testEqualityStatements();
+  testAnnotationStatements();
+  testJSONPointerStatements();
   testValueEquality();
   testSchemaRepresentation();
   if (g_failures) {
