@@ -244,8 +244,16 @@ static Error navStep(const NavResult& cur, const std::string& seg,
           return Error("non-integer array index: '" + seg + "'");
       if (seg.size() > 1 && seg[0] == '0')
         return Error("array index with leading zero: '" + seg + "'");
-      size_t idx = static_cast<size_t>(std::stoul(seg));
-      if (!cur.slice || idx >= cur.slice->size())
+      // "must parse as an integer": accumulate without overflow so a huge
+      // digit string is an error, never an uncaught std::out_of_range.
+      size_t idx = 0;
+      const size_t lim = cur.slice ? cur.slice->size() : 0;
+      bool tooBig = false;
+      for (char c : seg) {
+        idx = idx * 10 + static_cast<size_t>(c - '0');
+        if (idx >= lim) { tooBig = true; break; }
+      }
+      if (!cur.slice || tooBig || idx >= lim)
         return Error("array index out of bounds: " + seg);
       const Schema* s = (*cur.slice)[idx].get();
       if (!s) return Error("nil schema at index " + seg);

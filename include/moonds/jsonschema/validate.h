@@ -31,7 +31,15 @@ struct annotations {
   void noteProperty(const std::string& p);
   void noteProperties(const std::map<std::string, bool>& ps);
   void merge(const annotations& b);
+  // Go's (*annotations).merge(b) with b == nil: leaves *this unchanged.
+  void merge(const annotations* b);
 };
+
+// ---- port: merge (generic merge[K]) ----
+// merge adds t's keys to *s and returns the result; when s is nil it returns a
+// copy of t. Instantiated for K = int and K = std::string.
+template <class K>
+std::map<K, bool> merge(const std::map<K, bool>* s, const std::map<K, bool>& t);
 
 // ---- port: merge ----
 // merge returns a new annotations that is the union of a and b:

@@ -1,6 +1,7 @@
 // Tests for the jsonschema port (schema.go, validate.go, json_pointer.go,
 // util.go, annotations.go): the draft 2020-12 unevaluatedProperties suite
 // and direct checks of each ported definition.
+#include <stdexcept>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -331,6 +332,11 @@ static void testJSONPointer() {
   CHECK(!dereferenceJSONPointer(root.get(), "/allOf/0", &target) &&
         target == root->AllOf[0].get());
   CHECK(dereferenceJSONPointer(root.get(), "/allOf/1", &target));  // OOB
+  // A digit string far beyond size_t is an error, not an exception.
+  CHECK(dereferenceJSONPointer(root.get(), "/allOf/99999999999999999999999999", &target));
+  CHECK(dereferenceJSONPointer(root.get(), "/allOf/-", &target));
+  CHECK(dereferenceJSONPointer(root.get(), "/allOf/00", &target));
+  CHECK(dereferenceJSONPointer(root.get(), "/allOf/x", &target));
   CHECK(dereferenceJSONPointer(root.get(), "/$defs/missing", &target));
   CHECK(dereferenceJSONPointer(root.get(), "/allOf/-", &target));  // '-' invalid
   CHECK(dereferenceJSONPointer(root.get(), "/allOf/00", &target)); // leading zero
@@ -381,6 +387,158 @@ static void testUtil() {
   CHECK(threw);
 }
 
+// util.go: numbers as rationals, hash agrees with Equal, jsonType, assert(cond)
+static void testValueEquality() {
+  // numbers compare by mathematical value
+  CHECK(equalValue(MustParse("1"), MustParse("1.0")));
+  CHECK(equalValue(MustParse("0"), MustParse("-0")));
+  CHECK(Equal(MustParse("[1,2]"), MustParse("[1.0,2e0]")));
+  // different kinds are unequal
+  CHECK(!equalValue(Value(nullptr), Value(0)));
+  CHECK(!equalValue(Value("0"), Value(0)));
+  // objects: same size, every key equal, order-independent
+  CHECK(equalValue(MustParse(R"({"a":1,"b":[2]})"), MustParse(R"({"b":[2.0],"a":1})")));
+  CHECK(!equalValue(MustParse(R"({"a":1})"), MustParse(R"({"a":1,"b":2})")));
+
+  // hashValue writes the same bytes for Equal values
+  CHECK(hashValue(MustParse("0")) == hashValue(MustParse("-0")));
+  CHECK(hashValue(MustParse("1")) == hashValue(MustParse("1.0")));
+  CHECK(hashValue(MustParse(R"({"a":[1,{"x":2}],"b":3})")) ==
+        hashValue(MustParse(R"({"b":3.0,"a":[1.0,{"x":2}]})")));
+  CHECK(hashValue(MustParse("[1,2]")) != hashValue(MustParse("[2,1]")));
+  CHECK(hashValue(MustParse("-1")) != hashValue(MustParse("1")));
+
+  // jsonNumber: normalised rational
+  jsonRat r;
+  CHECK(jsonNumber(MustParse("2.0"), &r) && !r.neg && r.num == 1 && r.exp2 == 1);
+  CHECK(jsonNumber(MustParse("-0.5"), &r) && r.neg && r.num == 1 && r.exp2 == -1);
+  CHECK(jsonNumber(MustParse("-0"), &r) && !r.neg && r.num == 0 && r.exp2 == 0);
+  CHECK(jsonNumber(MustParse("12"), &r) && r.num == 3 && r.exp2 == 2);
+  jsonRat r2;
+  CHECK(jsonNumber(MustParse("12.0"), &r2) && r == r2);
+  CHECK(!jsonNumber(Value("12"), &r));
+
+  // jsonType
+  CHECK(jsonType(Value()) == "null");
+  CHECK(jsonType(MustParse("3")) == "integer");
+  CHECK(jsonType(MustParse("3.0")) == "integer");
+  CHECK(jsonType(MustParse("3.5")) == "number");
+  CHECK(jsonType(Value(true)) == "boolean");
+  CHECK(jsonType(Value("s")) == "string");
+  CHECK(jsonType(MustParse("[]")) == "array");
+  CHECK(jsonType(MustParse("{}")) == "object");
+
+  // assert panics exactly when its condition is false
+  bool threw = false;
+  try { assert(true); } catch (...) { threw = true; }
+  CHECK(!threw);
+  threw = false;
+  try { assert(false, "cond"); } catch (const std::logic_error&) { threw = true; }
+  CHECK(threw);
+
+  // uniqueItems uses the rational equality: 1 and 1.0 are duplicates
+  auto u = parseSchema(R"({"uniqueItems":true})");
+  auto ru = resolve(u);
+  CHECK(ru != nullptr);
+  CHECK(ru->Validate(MustParse("[1, 1.0]")));
+  CHECK(ru->Validate(MustParse(R"([{"a":1,"b":2},{"b":2,"a":1.0}])")));
+  CHECK(!ru->Validate(MustParse(R"([1, "1", null, 0, false, [], {}])")));
+}
+
+// schema.go: representation statements of SchemaRepresentation
+static void testSchemaRepresentation() {
+  auto has = [](const Error& e, const std::string& sub) {
+    return e && e.message.find(sub) != std::string::npos;
+  };
+  // Type/Types and Defs/Definitions are exclusive; marshaling refuses both.
+  {
+    Schema s; s.Type = "string"; s.Types = {"string", "null"};
+    Value out;
+    CHECK(s.basicChecks());
+    CHECK(s.MarshalJSON(&out));
+    Schema d; d.Defs["a"] = std::make_shared<Schema>(); d.Definitions["b"] = std::make_shared<Schema>();
+    CHECK(d.basicChecks());
+    CHECK(d.MarshalJSON(&out));
+  }
+  // type round-trips: "…" fills Type, […] fills Types, anything else errors.
+  {
+    Schema a; CHECK(!a.UnmarshalJSON(MustParse(R"({"type":"integer"})")));
+    CHECK(a.Type == "integer" && a.Types.empty());
+    Schema b; CHECK(!b.UnmarshalJSON(MustParse(R"({"type":["integer","null"]})")));
+    CHECK(b.Type.empty() && b.Types.size() == 2);
+    Schema c; CHECK(c.UnmarshalJSON(MustParse(R"({"type":3})")));
+    Value va, vb; Schema a2, b2;
+    CHECK(!a.MarshalJSON(&va) && !a2.UnmarshalJSON(va) && a2.Type == a.Type && a2.Types == a.Types);
+    CHECK(!b.MarshalJSON(&vb) && !b2.UnmarshalJSON(vb) && b2.Type == b.Type && b2.Types == b.Types);
+    Schema none; Value vn;
+    CHECK(!none.MarshalJSON(&vn) && (!vn.is_object() || !vn.find("type")));
+  }
+  // true -> empty schema, false -> {not: {}}
+  {
+    Schema t; CHECK(!t.UnmarshalJSON(Value(true)));
+    CHECK(!t.Not && t.children().empty());
+    Schema f; CHECK(!f.UnmarshalJSON(Value(false)));
+    CHECK(f.Not && f.Not->children().empty() && f.children().size() == 1);
+  }
+  // integer keywords
+  {
+    integer i;
+    CHECK(!i.UnmarshalJSON(MustParse("1.0")) && i.v == 1);
+    CHECK(has(i.UnmarshalJSON(MustParse("1.5")), "not an integer value"));
+    CHECK(has(i.UnmarshalJSON(MustParse("3000000000")), "integer is out of range"));
+    CHECK(has(i.UnmarshalJSON(MustParse("1e30")), "cannot be unmarshaled into an int"));
+    CHECK(has(i.UnmarshalJSON(Value("1")), "not a number"));
+    Schema s;
+    CHECK(has(s.UnmarshalJSON(MustParse(R"({"minLength":1.5})")), "not an integer value"));
+  }
+  // const: null is present-and-null, distinct from absent
+  {
+    Schema c; CHECK(!c.UnmarshalJSON(MustParse(R"({"const":null})")));
+    CHECK(c.Const.has_value() && c.Const->kind() == Value::Kind::Null);
+    Schema n; CHECK(!n.UnmarshalJSON(MustParse(R"({})")));
+    CHECK(!n.Const.has_value());
+  }
+  // String(): URI, then anchor qualified by base URI (static before
+  // dynamic), then JSON-pointer path, then <anonymous schema>.
+  {
+    auto root = parseSchema(R"({"$id":"https://ex/root",
+      "$defs":{"a":{"$anchor":"A","$dynamicAnchor":"D"},"d":{"$dynamicAnchor":"D2"},
+               "p":{"type":"string"},"q~/r":{}},
+      "properties":{"x":{"$id":"sub"}},
+      "allOf":[{},{"items":{}}]})");
+    auto r = resolve(root);
+    CHECK(r != nullptr);
+    CHECK(root->String() == "https://ex/root");
+    CHECK(root->Defs["a"]->String() == "\"https://ex/root\", anchor A");
+    CHECK(root->Defs["d"]->String() == "\"https://ex/root\", anchor D2");
+    CHECK(root->Defs["p"]->String() == "/$defs/p");
+    CHECK(root->Defs["q~/r"]->String() == "/$defs/q~0~1r");
+    CHECK(root->Properties["x"]->String() == "https://ex/sub");
+    CHECK(root->AllOf[1]->Items->String() == "/allOf/1/items");
+    // the path names the schema the pointer dereferences to
+    const Schema* target = nullptr;
+    CHECK(!dereferenceJSONPointer(root.get(), root->AllOf[1]->Items->String(), &target) &&
+          target == root->AllOf[1]->Items.get());
+  }
+  // every: preorder, stops at first false; fields in JSON-name order,
+  // map children in sorted key order.
+  {
+    auto s = parseSchema(R"({"properties":{"b":{"title":"pb"},"a":{"title":"pa"}},
+      "allOf":[{"title":"all0"}],"$defs":{"z":{"title":"dz"}},
+      "items":{"title":"it","not":{"title":"itnot"}}})");
+    std::vector<std::string> seen;
+    s->every([&](const Schema* x) { seen.push_back(x->Title); return true; });
+    // JSON names sorted: $defs < allOf < items < properties
+    std::vector<std::string> want = {"", "dz", "all0", "it", "itnot", "pa", "pb"};
+    CHECK(seen == want);
+    int calls = 0;
+    CHECK(!s->every([&](const Schema* x) { ++calls; return x->Title != "all0"; }));
+    CHECK(calls == 3);
+    CHECK(s->all().size() == 7);
+    CHECK(s->children().size() == 5);  // dz, all0, it, pa, pb
+  }
+}
+
 // annotations.go port tests (standalone merge + member methods)
 static void testAnnotations() {
   annotations a, b;
@@ -408,7 +566,33 @@ static void testAnnotations() {
   std::map<std::string, bool> ps{{"p", true}, {"q", false}, {"r", true}};
   a.noteProperties(ps);
   CHECK(a.evaluatedProperties.count("p") && a.evaluatedProperties.count("r"));
-  CHECK(!a.evaluatedProperties.count("q"));
+  CHECK(!a.evaluatedProperties["q"]);  // a false entry is not "evaluated"
+
+  // merging nil leaves a unchanged
+  {
+    annotations g = a, h = a;
+    g.merge(static_cast<const annotations*>(nullptr));
+    CHECK(g.evaluatedProperties == h.evaluatedProperties && g.endIndex == h.endIndex &&
+          g.evaluatedIndexes == h.evaluatedIndexes);
+  }
+  // generic merge[K]: nil s -> copy of t; otherwise t's keys are added to s
+  {
+    std::map<int, bool> t1{{1, true}, {4, true}};
+    CHECK(merge<int>(nullptr, t1) == t1);
+    std::map<int, bool> s1{{2, true}};
+    auto u = merge(&s1, t1);
+    CHECK(u.size() == 3 && u[1] && u[2] && u[4]);
+    // monotone: a key true in s is never cleared by t
+    std::map<std::string, bool> s2{{"k", true}}, t2{{"k", false}};
+    CHECK(merge(&s2, t2)["k"]);
+  }
+  // merge is commutative on content and idempotent
+  {
+    annotations ab = merge(a, b), ba = merge(b, a), aa = merge(a, a);
+    CHECK(ab.endIndex == ba.endIndex && ab.evaluatedIndexes == ba.evaluatedIndexes &&
+          ab.evaluatedProperties == ba.evaluatedProperties);
+    CHECK(aa.endIndex == a.endIndex && aa.evaluatedProperties == a.evaluatedProperties);
+  }
 
   // allItems / allProperties flags propagate
   annotations e;
@@ -426,6 +610,8 @@ int main() {
   testJSONPointer();
   testUtil();
   testAnnotations();
+  testValueEquality();
+  testSchemaRepresentation();
   if (g_failures) {
     std::fprintf(stderr, "jsonschema_test: %d of %d check(s) failed\n", g_failures, g_checks);
     return 1;

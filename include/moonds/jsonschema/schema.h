@@ -114,6 +114,9 @@ struct Schema {
 
   bool every(const std::function<bool(const Schema*)>& f) const;
   bool everyChild(const std::function<bool(Schema*)>& f) const;
+  // everyChildPath is everyChild that also passes each child's JSON-pointer
+  // suffix relative to this schema ("/items", "/allOf/0", "/properties/a~1b").
+  bool everyChildPath(const std::function<bool(Schema*, const std::string&)>& f) const;
   std::vector<const Schema*> all() const;
   std::vector<Schema*> children() const;
 
@@ -121,6 +124,9 @@ struct Schema {
 
   // Set by Resolve (see resolve.h); not part of the JSON encoding.
   const Schema* resolved_ref_ = nullptr;
+  std::string uri_;       // resolved URI, on schema resources only
+  std::string base_uri_;  // URI of the enclosing schema resource
+  std::string path_;      // JSON pointer from the root of its tree ("" for the root)
 };
 
 // ---- port: falseSchema ----
@@ -181,6 +187,9 @@ struct structFieldInfo {
   std::function<Error(Schema&, const Value&)> set;
   // For subschema fields: call f on each child; stop and return false if f does.
   std::function<bool(const Schema&, const std::function<bool(Schema*)>&)> visit;
+  // Like visit, also passing the child's pointer suffix ("/kw", "/kw/i", "/kw/key").
+  std::function<bool(const Schema&, const std::function<bool(Schema*, const std::string&)>&)>
+      visitNamed;
 };
 
 // ---- port: schemaFieldInfos ----

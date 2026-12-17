@@ -1,5 +1,6 @@
 // Port of internal/jsonschema/schema.go.
 #include "moonds/jsonschema/schema.h"
+#include "moonds/jsonschema/json_pointer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -158,6 +159,25 @@ bool visitChildren(const std::map<std::string, SchemaPtr>& m, const std::functio
   return true;
 }
 
+using NamedFn = std::function<bool(Schema*, const std::string&)>;
+template <typename T> bool visitNamedChildren(const T&, const std::string&, const NamedFn&) { return true; }
+bool visitNamedChildren(const SchemaPtr& s, const std::string& kw, const NamedFn& f) {
+  return !s || f(s.get(), "/" + kw);
+}
+bool visitNamedChildren(const std::vector<SchemaPtr>& v, const std::string& kw, const NamedFn& f) {
+  for (size_t i = 0; i < v.size(); ++i)
+    if (v[i] && !f(v[i].get(), "/" + kw + "/" + std::to_string(i))) return false;
+  return true;
+}
+bool visitNamedChildren(const std::map<std::string, SchemaPtr>& m, const std::string& kw,
+                        const NamedFn& f) {
+  // std::map iterates in sorted key order.
+  for (auto& kv : m)
+    if (kv.second && !f(kv.second.get(), "/" + kw + "/" + escapeJSONPointerSegment(kv.first)))
+      return false;
+  return true;
+}
+
 template <typename T>
 structFieldInfo field(const char* name, const char* jsonName, T Schema::*mp) {
   structFieldInfo fi;
@@ -169,6 +189,10 @@ structFieldInfo field(const char* name, const char* jsonName, T Schema::*mp) {
   fi.set = [mp](Schema& s, const Value& v) { return fromValue(v, &(s.*mp)); };
   fi.visit = [mp](const Schema& s, const std::function<bool(Schema*)>& f) {
     return visitChildren(s.*mp, f);
+  };
+  std::string kw = jsonName;
+  fi.visitNamed = [mp, kw](const Schema& s, const NamedFn& f) {
+    return visitNamedChildren(s.*mp, kw, f);
   };
   return fi;
 }
@@ -185,9 +209,17 @@ SchemaPtr falseSchema() {
 // ---- port: Schema::String ----
 // String returns a short description of the schema for error messages.
 std::string Schema::String() const {
+  // 1. a non-empty URI (the resolved one, else the literal $id)
+  if (!uri_.empty()) return uri_;
   if (!ID.empty()) return ID;
+  // 2. an anchor, static before dynamic, qualified by the base URI
   const std::string& a = !Anchor.empty() ? Anchor : DynamicAnchor;
-  if (!a.empty()) return "anchor " + a;
+  if (!a.empty()) {
+    if (!base_uri_.empty()) return "\"" + base_uri_ + "\", anchor " + a;
+    return "anchor " + a;
+  }
+  // 3. the JSON-pointer path
+  if (!path_.empty()) return path_;
   return "<anonymous schema>";
 }
 
@@ -211,11 +243,15 @@ bool Schema::IsRequired(const std::string& prop) const {
 
 // ---- port: integer::UnmarshalJSON ----
 Error integer::UnmarshalJSON(const Value& data) {
-  if (!data.is_number()) return Error("jsonschema: want integer, got " + TypeName(data));
+  if (!data.is_number()) return Error("jsonschema: " + data.dump() + " is not a number");
   double f = data.as_number();
-  if (!data.is_integer()) return Error("jsonschema: " + data.dump() + " is not an integer");
+  // An integral float such as 1.0 is accepted; 1.5 is not.
+  if (!data.is_integer()) return Error("jsonschema: " + data.dump() + " is not an integer value");
+  // Outside int64: the value cannot be held by any Go int.
+  if (!(f >= -9223372036854775808.0 && f < 9223372036854775808.0))
+    return Error("jsonschema: " + data.dump() + " cannot be unmarshaled into an int");
   if (f > 2147483647.0 || f < -2147483648.0)
-    return Error("jsonschema: " + data.dump() + " is out of range for int32");
+    return Error("jsonschema: " + data.dump() + " integer is out of range");
   v = static_cast<int64_t>(f);
   return Error();
 }
@@ -296,14 +332,35 @@ const std::map<std::string, const structFieldInfo*> schemaFieldMap = [] {
   return m;
 }();
 
+namespace {
+// Subschema-valued fields, sorted by JSON name (the order everyChild visits).
+const std::vector<const structFieldInfo*>& childFieldsByJSONName() {
+  static const std::vector<const structFieldInfo*> v = [] {
+    std::vector<const structFieldInfo*> out;
+    for (auto& fi : schemaFieldInfos)
+      if (fi.type == &schemaType || fi.type == &schemaSliceType || fi.type == &schemaMapType)
+        out.push_back(&fi);
+    std::sort(out.begin(), out.end(),
+              [](auto* x, auto* y) { return x->jsonName < y->jsonName; });
+    return out;
+  }();
+  return v;
+}
+}  // namespace
+
 // ---- port: Schema::everyChild ----
-// everyChild calls f on each immediate subschema, in field order, stopping
-// and returning false as soon as f does.
+// everyChild calls f on each immediate subschema -- fields in JSON-name order,
+// map children in sorted key order -- stopping and returning false as soon as
+// f does.
 bool Schema::everyChild(const std::function<bool(Schema*)>& f) const {
-  for (auto& fi : schemaFieldInfos) {
-    if (fi.type != &schemaType && fi.type != &schemaSliceType && fi.type != &schemaMapType) continue;
-    if (!fi.visit(*this, f)) return false;
-  }
+  for (auto* fi : childFieldsByJSONName())
+    if (!fi->visit(*this, f)) return false;
+  return true;
+}
+
+bool Schema::everyChildPath(const std::function<bool(Schema*, const std::string&)>& f) const {
+  for (auto* fi : childFieldsByJSONName())
+    if (!fi->visitNamed(*this, f)) return false;
   return true;
 }
 

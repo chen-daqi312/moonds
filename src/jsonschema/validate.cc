@@ -4,8 +4,10 @@
 // so the gate checker sees the definition textually here.
 #define MOONDS_JSONSCHEMA_STRUCTPROPERTIESCACHE_OWNER
 #include "moonds/jsonschema/validate.h"
+#include "moonds/jsonschema/util.h"
 
 #include <algorithm>
+#include <unordered_map>
 #include <cmath>
 
 namespace moonds {
@@ -50,17 +52,36 @@ void annotations::noteProperty(const std::string& p) {
 
 // ---- port: annotations::noteProperties ----
 void annotations::noteProperties(const std::map<std::string, bool>& ps) {
-  for (auto& kv : ps) if (kv.second) evaluatedProperties[kv.first] = true;
+  evaluatedProperties = jsonschema::merge(&evaluatedProperties, ps);
 }
 
 // ---- port: annotations::merge ----
+// merge makes *this the union of both records: booleans are or-ed, endIndex is
+// the maximum, and the index / property sets are unioned via merge[K].
 void annotations::merge(const annotations& b) {
   allItems = allItems || b.allItems;
   endIndex = std::max(endIndex, b.endIndex);
-  for (auto& kv : b.evaluatedIndexes) if (kv.second) evaluatedIndexes[kv.first] = true;
+  evaluatedIndexes = jsonschema::merge(&evaluatedIndexes, b.evaluatedIndexes);
   allProperties = allProperties || b.allProperties;
-  for (auto& kv : b.evaluatedProperties) if (kv.second) evaluatedProperties[kv.first] = true;
+  evaluatedProperties = jsonschema::merge(&evaluatedProperties, b.evaluatedProperties);
 }
+
+void annotations::merge(const annotations* b) {
+  if (b) merge(*b);
+}
+
+// ---- port: merge (generic merge[K]) ----
+template <class K>
+std::map<K, bool> merge(const std::map<K, bool>* s, const std::map<K, bool>& t) {
+  if (!s) return t;  // maps.Clone(t)
+  std::map<K, bool> out = *s;
+  // maps.Copy(s, t), as a set union: a key true in s stays true (monotone).
+  for (const auto& kv : t) out[kv.first] = out[kv.first] || kv.second;
+  return out;
+}
+template std::map<int, bool> merge(const std::map<int, bool>*, const std::map<int, bool>&);
+template std::map<std::string, bool> merge(const std::map<std::string, bool>*,
+                                           const std::map<std::string, bool>&);
 
 // ---- port: merge ----
 annotations merge(const annotations& a, const annotations& b) {
@@ -246,10 +267,15 @@ Error state::validate(const Value& instance, const Schema* schema, annotations* 
     if (schema->MaxItems && n > *schema->MaxItems)
       return fail("maxItems: array length " + std::to_string(n) + " is greater than " + std::to_string(*schema->MaxItems));
     if (schema->UniqueItems) {
-      for (int i = 0; i < n; ++i)
-        for (int j = i + 1; j < n; ++j)
+      // Bucket by hashValue (equal values hash equally), confirm with Equal.
+      std::unordered_map<uint64_t, std::vector<int>> seen;
+      for (int j = 0; j < n; ++j) {
+        auto& bucket = seen[hashValue(items[j])];
+        for (int i : bucket)
           if (Equal(items[i], items[j]))
             return fail("uniqueItems: array items " + std::to_string(i) + " and " + std::to_string(j) + " are equal");
+        bucket.push_back(j);
+      }
     }
     if (schema->UnevaluatedItems && !anns.allItems) {
       // Every item not evaluated here or by an in-place applicator.

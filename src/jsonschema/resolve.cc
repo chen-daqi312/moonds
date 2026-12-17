@@ -137,10 +137,11 @@ struct Resolver {
   std::vector<const Schema*> pending;  // schemas whose refs are unresolved
 
   Error addTree(const Schema* root, const std::string& baseURI) {
-    return visit(root, nullptr, baseURI);
+    return visit(root, nullptr, baseURI, "");
   }
 
-  Error visit(const Schema* s, const Schema* parent, const std::string& parentURI) {
+  Error visit(const Schema* s, const Schema* parent, const std::string& parentURI,
+              const std::string& path) {
     if (r->resolvedInfos.count(s)) return Error("jsonschema: schema " + s->String() + " appears twice");
     if (Error e = s->basicChecks()) return Error("jsonschema: " + s->String() + ": " + e.message);
     resolvedInfo& info = r->resolvedInfos[s];
@@ -158,6 +159,12 @@ struct Resolver {
       info.base = r->resolvedInfos[parent].base;
     }
     resolvedInfo& base = r->resolvedInfos[info.base];
+    {  // what Schema::String() reports
+      Schema* m = const_cast<Schema*>(s);
+      m->uri_ = info.base == s ? info.uri : std::string();
+      m->base_uri_ = base.uri;
+      m->path_ = path;
+    }
     auto addAnchor = [&](const std::string& name, bool dynamic) -> Error {
       if (name.empty()) return Error();
       auto it = base.anchors.find(name);
@@ -180,8 +187,8 @@ struct Resolver {
     }
     if (!s->Ref.empty() || !s->DynamicRef.empty()) pending.push_back(s);
     Error err;
-    s->everyChild([&](Schema* c) {
-      err = visit(c, s, uri);
+    s->everyChildPath([&](Schema* c, const std::string& seg) {
+      err = visit(c, s, uri, path + seg);
       return !err;
     });
     return err;

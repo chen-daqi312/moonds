@@ -1,4 +1,5 @@
 #include "moonds/jsonschema/json.h"
+#include "moonds/jsonschema/util.h"
 
 #include <cmath>
 #include <cstdio>
@@ -259,32 +260,9 @@ Value MustParse(const std::string& text) {
   return v;
 }
 
-bool Equal(const Value& a, const Value& b) {
-  if (a.kind() != b.kind()) return false;
-  switch (a.kind()) {
-    case Value::Kind::Null: return true;
-    case Value::Kind::Bool: return a.as_bool() == b.as_bool();
-    case Value::Kind::Number: return a.as_number() == b.as_number();
-    case Value::Kind::String: return a.as_string() == b.as_string();
-    case Value::Kind::Array: {
-      auto& x = a.as_array();
-      auto& y = b.as_array();
-      if (x.size() != y.size()) return false;
-      for (size_t i = 0; i < x.size(); ++i) if (!Equal(x[i], y[i])) return false;
-      return true;
-    }
-    case Value::Kind::Object: {
-      auto& x = a.as_object();
-      if (x.size() != b.as_object().size()) return false;
-      for (auto& kv : x) {
-        const Value* o = b.find(kv.first);
-        if (!o || !Equal(kv.second, *o)) return false;
-      }
-      return true;
-    }
-  }
-  return false;
-}
+// ---- port: Equal ----
+// Equal reports whether a and b are equal JSON values (see equalValue).
+bool Equal(const Value& a, const Value& b) { return equalValue(a, b); }
 
 std::string TypeName(const Value& v) {
   switch (v.kind()) {
