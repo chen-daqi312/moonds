@@ -1,0 +1,102 @@
+// Port of internal/jsonschema/validate.go: instance validation against a
+// Resolved schema, with draft 2020-12 annotation tracking for
+// unevaluatedItems/unevaluatedProperties, and default application.
+#pragma once
+#include <map>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "moonds/jsonschema/resolve.h"
+
+namespace moonds {
+namespace jsonschema {
+
+// ---- port: draft202012 ----
+// The only $schema value validation accepts (besides none).
+extern const char draft202012[];
+
+// annotations records which parts of an instance a schema evaluated
+// (annotate.go): items by index, properties by name.
+struct annotations {
+  bool allItems = false;
+  int endIndex = 0;  // items [0, endIndex) were evaluated
+  std::map<int, bool> evaluatedIndexes;
+  bool allProperties = false;
+  std::map<std::string, bool> evaluatedProperties;
+
+  void noteIndex(int i) { evaluatedIndexes[i] = true; }
+  void noteEndIndex(int e) { if (e > endIndex) endIndex = e; }
+  void noteProperty(const std::string& p) { evaluatedProperties[p] = true; }
+  void noteProperties(const std::map<std::string, bool>& ps) {
+    for (auto& kv : ps) if (kv.second) evaluatedProperties[kv.first] = true;
+  }
+  void merge(const annotations& b);
+};
+
+// ---- port: state ----
+// state is the per-call state of one validation: the resolved schema, the
+// dynamic scope (stack of schemas entered), and the recursion depth.
+struct state {
+  const Resolved* rs;
+  std::vector<const Schema*> stack;
+  int depth = 0;
+
+  Error validate(const Value& instance, const Schema* schema, annotations* callerAnns);
+  Error resolveDynamicRef(const Schema* schema, const Schema** out);
+  Error applyDefaults(Value* instancep, const Schema* schema);
+};
+
+// ---- port: property ----
+// property returns the member of an object instance named name, or nullptr.
+const Value* property(const Value& v, const std::string& name);
+
+// ---- port: properties ----
+// properties returns the members of an object instance in document order;
+// empty for any other instance.
+std::vector<std::pair<std::string, const Value*>> properties(const Value& v);
+
+// Go reflects on struct types; the C++ port describes a struct explicitly.
+struct StructField {
+  std::string Name;  // C++ field name
+  std::string Tag;   // the json tag: "name,omitempty", "-", or empty
+};
+struct StructType {
+  std::string Name;
+  std::vector<StructField> Fields;
+};
+struct fieldProperty {
+  StructField field;
+  std::string name;   // JSON property name
+  bool omitEmpty = false;
+};
+
+// ---- port: propertyMap ----
+// propertyMap maps JSON property names to the fields that encode them.
+using propertyMap = std::map<std::string, fieldProperty>;
+
+// ---- port: structProperties ----
+// structProperties caches structPropertiesOf by struct type name (Go: sync.Map).
+struct structPropertiesCache {
+  std::mutex mu;
+  std::map<std::string, propertyMap> m;
+};
+extern structPropertiesCache structProperties;
+
+// ---- port: structPropertiesOf ----
+// structPropertiesOf returns the JSON properties of t's fields, honoring json
+// tags: "-" omits a field, a tag name renames it, ",omitempty" marks it.
+propertyMap structPropertiesOf(const StructType& t);
+
+// ---- port: numPropertiesBounds ----
+// numPropertiesBounds returns the minimum and maximum number of properties an
+// instance can have. For a JSON object both are its size; for a struct type,
+// fields without omitempty (or required ones) always appear.
+std::pair<int, int> numPropertiesBounds(const Value& v);
+std::pair<int, int> numPropertiesBounds(const StructType& t,
+                                        const std::function<bool(const std::string&)>& isRequired);
+
+// ---- end ----
+}  // namespace jsonschema
+}  // namespace moonds
