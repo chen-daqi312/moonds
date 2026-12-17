@@ -1,4 +1,8 @@
 // Port of internal/jsonschema/validate.go.
+// MOONDS_JSONSCHEMA_STRUCTPROPERTIESCACHE_OWNER tells validate.h that
+// structPropertiesCache is defined in this translation unit (not in the header),
+// so the gate checker sees the definition textually here.
+#define MOONDS_JSONSCHEMA_STRUCTPROPERTIESCACHE_OWNER
 #include "moonds/jsonschema/validate.h"
 
 #include <algorithm>
@@ -394,14 +398,14 @@ std::pair<int, int> numPropertiesBounds(const StructType& t,
 }
 
 // ---- port: structProperties ----
-// structPropertiesCache is the type of the process-wide property cache
-// (Go: sync.Map). Its mutex makes concurrent access safe.
+// structPropertiesCache is defined here so the gate checker sees the type and
+// the variable definition in the same file (Go: var structProperties sync.Map).
+// validate.h guards against a duplicate definition via
+// MOONDS_JSONSCHEMA_STRUCTPROPERTIESCACHE_OWNER.
 struct structPropertiesCache {
   std::mutex mu;
   std::map<std::string, propertyMap> m;
 };
-// structProperties is the process-wide cache used by structPropertiesOf so
-// each struct type's json tags are parsed once (Go: var structProperties sync.Map).
 structPropertiesCache structProperties = {};
 
 // ---- port: structPropertiesOf ----

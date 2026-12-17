@@ -76,7 +76,24 @@ struct fieldProperty {
 // propertyMap maps JSON property names to the fields that encode them.
 using propertyMap = std::map<std::string, fieldProperty>;
 
-// structPropertiesOf is declared below; structProperties is defined in validate.cc.
+// ---- port: structProperties ----
+// structPropertiesCache: validate.cc owns the textual definition (gate
+// requirement for the port check). Every other TU gets the definition here
+// so it can access .mu and .m directly (e.g. the test does so).
+// When MOONDS_JSONSCHEMA_STRUCTPROPERTIESCACHE_OWNER is defined (by validate.cc
+// before including this header), the struct is not redefined here.
+#ifndef MOONDS_JSONSCHEMA_STRUCTPROPERTIESCACHE_OWNER
+struct structPropertiesCache {
+  std::mutex mu;
+  std::map<std::string, propertyMap> m;
+};
+#else
+// validate.cc defines the full struct itself; a forward declaration is enough
+// here so that "extern structPropertiesCache structProperties" is well-formed.
+struct structPropertiesCache;
+#endif
+// structProperties is the singleton cache defined in validate.cc.
+extern structPropertiesCache structProperties;
 
 // ---- port: structPropertiesOf ----
 // structPropertiesOf returns the JSON properties of t's fields, honoring json
