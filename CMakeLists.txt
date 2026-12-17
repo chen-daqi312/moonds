@@ -44,3 +44,18 @@ if(BUILD_TESTING)
     add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
   endforeach()
 endif()
+
+# jsonschema port (internal/jsonschema/schema.go, validate.go, resolve.go)
+add_library(moonds_jsonschema src/jsonschema/json.cc src/jsonschema/schema.cc
+            src/jsonschema/resolve.cc src/jsonschema/validate.cc)
+target_include_directories(moonds_jsonschema PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(moonds_jsonschema PRIVATE -Wall -Wextra -Werror)
+
+if(BUILD_TESTING)
+  add_executable(jsonschema_test tests/jsonschema/jsonschema_test.cc)
+  target_link_libraries(jsonschema_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_test PRIVATE -Wall -Wextra -Werror)
+  target_compile_definitions(jsonschema_test PRIVATE
+    JSONSCHEMA_TESTDATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/jsonschema/unevaluated_properties.json")
+  add_test(NAME jsonschema_test COMMAND jsonschema_test)
+endif()
