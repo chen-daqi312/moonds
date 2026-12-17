@@ -45,9 +45,11 @@ if(BUILD_TESTING)
   endforeach()
 endif()
 
-# jsonschema port (internal/jsonschema/schema.go, validate.go, resolve.go)
+# jsonschema port (internal/jsonschema/schema.go, validate.go, resolve.go,
+#                  json_pointer.go, util.go, annotations.go)
 add_library(moonds_jsonschema src/jsonschema/json.cc src/jsonschema/schema.cc
-            src/jsonschema/resolve.cc src/jsonschema/validate.cc)
+            src/jsonschema/resolve.cc src/jsonschema/validate.cc
+            src/jsonschema/json_pointer.cc src/jsonschema/util.cc)
 target_include_directories(moonds_jsonschema PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(moonds_jsonschema PRIVATE -Wall -Wextra -Werror)
 

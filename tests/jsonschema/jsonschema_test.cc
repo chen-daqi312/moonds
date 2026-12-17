@@ -1,11 +1,13 @@
-// Tests for the jsonschema port (schema.go, validate.go): the draft 2020-12
-// unevaluatedProperties suite formalised in JsonSchemaDraft2020UnevaluatedProperties,
-// plus direct checks of each ported definition.
+// Tests for the jsonschema port (schema.go, validate.go, json_pointer.go,
+// util.go, annotations.go): the draft 2020-12 unevaluatedProperties suite
+// and direct checks of each ported definition.
 #include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
+#include "moonds/jsonschema/json_pointer.h"
+#include "moonds/jsonschema/util.h"
 #include "moonds/jsonschema/validate.h"
 
 static int g_failures = 0;
@@ -271,10 +273,159 @@ static void testValidate() {
   CHECK(rm->Validate(MustParse(R"({"a":1,"b":2,"c":3})")));
 }
 
+// json_pointer.go port tests
+static void testJSONPointer() {
+  // escapeJSONPointerSegment / jsonPointerEscaper
+  CHECK(escapeJSONPointerSegment("foo") == "foo");
+  CHECK(escapeJSONPointerSegment("a~b") == "a~0b");
+  CHECK(escapeJSONPointerSegment("a/b") == "a~1b");
+  CHECK(escapeJSONPointerSegment("~1") == "~01");   // theorem escape_tilde_one
+  CHECK(jsonPointerEscaper.Replace("x/y~z") == "x~1y~0z");
+
+  // unescapeJSONPointerSegment / jsonPointerUnescaper
+  CHECK(unescapeJSONPointerSegment("a~0b") == "a~b");
+  CHECK(unescapeJSONPointerSegment("a~1b") == "a/b");
+  CHECK(unescapeJSONPointerSegment("~01") == "~1");  // ~0 -> ~, then 1 stays
+  CHECK(unescapeJSONPointerSegment("~2") == "~2");   // unknown escape untouched
+  CHECK(unescapeJSONPointerSegment("foo") == "foo");
+  CHECK(jsonPointerUnescaper.Replace("a~1b~0c") == "a/b~c");
+
+  // round-trip: unescape(escape(s)) == s
+  for (const std::string s : {"", "foo", "a/b", "~", "~1", "a~b/c"})
+    CHECK(unescapeJSONPointerSegment(escapeJSONPointerSegment(s)) == s);
+
+  // escaped segment never contains '/'
+  for (const std::string s : {"a/b", "/", "x/y/z", "foo"})
+    CHECK(escapeJSONPointerSegment(s).find('/') == std::string::npos);
+
+  // parseJSONPointer
+  std::vector<std::string> segs;
+  CHECK(!parseJSONPointer("", &segs) && segs.empty());         // root
+  CHECK(!parseJSONPointer("/", &segs) && segs == std::vector<std::string>{""});  // one empty seg
+  CHECK(!parseJSONPointer("/a/b", &segs) &&
+        segs == (std::vector<std::string>{"a", "b"}));
+  CHECK(!parseJSONPointer("/a~1b/c~0d", &segs) &&
+        segs == (std::vector<std::string>{"a/b", "c~d"}));
+  CHECK(parseJSONPointer("noslash", &segs));                    // must start with '/'
+  CHECK(!parseJSONPointer("/a//b", &segs) && segs.size() == 3); // empty middle seg
+
+  // lookupSchemaField
+  auto s = std::make_shared<Schema>();
+  s->Not = std::make_shared<Schema>();
+  s->Not->Type = "string";
+  const Schema* found = nullptr;
+  CHECK(!lookupSchemaField(s.get(), "not", &found) && found == s->Not.get());
+  CHECK(lookupSchemaField(s.get(), "allOf", &found));      // slice, not single
+  CHECK(lookupSchemaField(s.get(), "unknown", &found));    // no such field
+
+  // dereferenceJSONPointer
+  auto root = std::make_shared<Schema>();
+  root->Defs["item"] = std::make_shared<Schema>();
+  root->Defs["item"]->Type = "integer";
+  root->AllOf.push_back(std::make_shared<Schema>());
+  root->AllOf[0]->Type = "object";
+  const Schema* target = nullptr;
+  CHECK(!dereferenceJSONPointer(root.get(), "", &target) && target == root.get());
+  CHECK(!dereferenceJSONPointer(root.get(), "/$defs/item", &target) &&
+        target == root->Defs["item"].get());
+  CHECK(!dereferenceJSONPointer(root.get(), "/allOf/0", &target) &&
+        target == root->AllOf[0].get());
+  CHECK(dereferenceJSONPointer(root.get(), "/allOf/1", &target));  // OOB
+  CHECK(dereferenceJSONPointer(root.get(), "/$defs/missing", &target));
+  CHECK(dereferenceJSONPointer(root.get(), "/allOf/-", &target));  // '-' invalid
+  CHECK(dereferenceJSONPointer(root.get(), "/allOf/00", &target)); // leading zero
+}
+
+// util.go port tests
+static void testUtil() {
+  // equalValue
+  CHECK(equalValue(Value(1), Value(1)));
+  CHECK(!equalValue(Value(1), Value(2)));
+  CHECK(!equalValue(Value("x"), Value(1)));
+  CHECK(equalValue(MustParse(R"({"b":2,"a":1})"), MustParse(R"({"a":1,"b":2})")));
+  CHECK(!equalValue(MustParse(R"([1,2])"), MustParse(R"([2,1])")));
+
+  // hashValue: equal values must hash equally
+  CHECK(hashValue(Value()) == hashValue(Value(nullptr)));
+  CHECK(hashValue(MustParse(R"({"a":1,"b":2})")) ==
+        hashValue(MustParse(R"({"b":2,"a":1})")));
+  CHECK(hashValue(Value(1)) == hashValue(Value(1)));
+  // different values should (almost certainly) hash differently
+  CHECK(hashValue(Value(1)) != hashValue(Value(2)));
+  CHECK(hashValue(Value("x")) != hashValue(Value("y")));
+
+  // jsonNumber
+  double d = 0;
+  CHECK(jsonNumber(Value(3.5), &d) && d == 3.5);
+  CHECK(jsonNumber(Value(0), &d) && d == 0);
+  CHECK(!jsonNumber(Value("x"), &d));
+  CHECK(!jsonNumber(Value(true), &d));
+  CHECK(!jsonNumber(Value(), &d));
+
+  // jsonType
+  CHECK(jsonType(Value()) == "null");
+  CHECK(jsonType(Value(true)) == "boolean");
+  CHECK(jsonType(Value(false)) == "boolean");
+  CHECK(jsonType(Value(1)) == "integer");
+  CHECK(jsonType(Value(1.5)) == "number");
+  CHECK(jsonType(Value("s")) == "string");
+  CHECK(jsonType(MustParse("[]")) == "array");
+  CHECK(jsonType(MustParse("{}")) == "object");
+
+  // assert: no-op for empty error
+  bool threw = false;
+  try { assert(Error()); } catch (...) { threw = true; }
+  CHECK(!threw);
+  // assert: throws for non-empty error
+  try { assert(Error("boom")); } catch (const std::exception&) { threw = true; }
+  CHECK(threw);
+}
+
+// annotations.go port tests (standalone merge + member methods)
+static void testAnnotations() {
+  annotations a, b;
+  a.noteIndex(2);
+  a.noteProperty("x");
+  a.noteEndIndex(3);
+  b.noteIndex(5);
+  b.noteProperty("y");
+  b.noteEndIndex(7);
+
+  // member merge
+  annotations c = a;
+  c.merge(b);
+  CHECK(c.evaluatedIndexes.count(2) && c.evaluatedIndexes.count(5));
+  CHECK(c.evaluatedProperties.count("x") && c.evaluatedProperties.count("y"));
+  CHECK(c.endIndex == 7);
+
+  // standalone merge
+  annotations d = merge(a, b);
+  CHECK(d.evaluatedIndexes.count(2) && d.evaluatedIndexes.count(5));
+  CHECK(d.evaluatedProperties.count("x") && d.evaluatedProperties.count("y"));
+  CHECK(d.endIndex == 7);
+
+  // noteProperties
+  std::map<std::string, bool> ps{{"p", true}, {"q", false}, {"r", true}};
+  a.noteProperties(ps);
+  CHECK(a.evaluatedProperties.count("p") && a.evaluatedProperties.count("r"));
+  CHECK(!a.evaluatedProperties.count("q"));
+
+  // allItems / allProperties flags propagate
+  annotations e;
+  e.allItems = true;
+  annotations f;
+  f.allProperties = true;
+  annotations g = merge(e, f);
+  CHECK(g.allItems && g.allProperties);
+}
+
 int main() {
   testSuite();
   testSchema();
   testValidate();
+  testJSONPointer();
+  testUtil();
+  testAnnotations();
   if (g_failures) {
     std::fprintf(stderr, "jsonschema_test: %d of %d check(s) failed\n", g_failures, g_checks);
     return 1;

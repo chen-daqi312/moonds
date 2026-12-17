@@ -37,12 +37,36 @@ bool isMultiple(double n, double m) {
 
 }  // namespace
 
+// ---- port: annotations::noteIndex ----
+void annotations::noteIndex(int i) { evaluatedIndexes[i] = true; }
+
+// ---- port: annotations::noteEndIndex ----
+void annotations::noteEndIndex(int e) { if (e > endIndex) endIndex = e; }
+
+// ---- port: annotations::noteProperty ----
+void annotations::noteProperty(const std::string& p) {
+  evaluatedProperties[p] = true;
+}
+
+// ---- port: annotations::noteProperties ----
+void annotations::noteProperties(const std::map<std::string, bool>& ps) {
+  for (auto& kv : ps) if (kv.second) evaluatedProperties[kv.first] = true;
+}
+
+// ---- port: annotations::merge ----
 void annotations::merge(const annotations& b) {
   allItems = allItems || b.allItems;
   endIndex = std::max(endIndex, b.endIndex);
   for (auto& kv : b.evaluatedIndexes) if (kv.second) evaluatedIndexes[kv.first] = true;
   allProperties = allProperties || b.allProperties;
   for (auto& kv : b.evaluatedProperties) if (kv.second) evaluatedProperties[kv.first] = true;
+}
+
+// ---- port: merge ----
+annotations merge(const annotations& a, const annotations& b) {
+  annotations c = a;
+  c.merge(b);
+  return c;
 }
 
 // ---- port: draft202012 ----

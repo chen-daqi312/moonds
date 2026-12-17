@@ -26,14 +26,17 @@ struct annotations {
   bool allProperties = false;
   std::map<std::string, bool> evaluatedProperties;
 
-  void noteIndex(int i) { evaluatedIndexes[i] = true; }
-  void noteEndIndex(int e) { if (e > endIndex) endIndex = e; }
-  void noteProperty(const std::string& p) { evaluatedProperties[p] = true; }
-  void noteProperties(const std::map<std::string, bool>& ps) {
-    for (auto& kv : ps) if (kv.second) evaluatedProperties[kv.first] = true;
-  }
+  void noteIndex(int i);
+  void noteEndIndex(int e);
+  void noteProperty(const std::string& p);
+  void noteProperties(const std::map<std::string, bool>& ps);
   void merge(const annotations& b);
 };
+
+// ---- port: merge ----
+// merge returns a new annotations that is the union of a and b:
+// any index/property evaluated by either is evaluated in the result.
+annotations merge(const annotations& a, const annotations& b);
 
 // ---- port: state ----
 // state is the per-call state of one validation: the resolved schema, the
