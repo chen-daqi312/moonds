@@ -1,0 +1,18 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 21367,
+    "started": "2026-12-18T03:15:05.410144293Z",
+    "renewed": "2026-12-18T10:19:35.652875554Z"
+  },
+  "version": 1,
+  "ref": "eProsima/Fast-DDS",
+  "ref_sha": "0983523d4ebe16faa37e949c9adbbed78c81dae2",
+  "theory_hash": "e3b0c44298fc",
+  "modules": {},
+  "nodes": null,
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
