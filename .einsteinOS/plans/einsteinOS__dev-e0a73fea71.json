@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 21367,
     "started": "2026-12-18T03:15:05.410144293Z",
-    "renewed": "2026-12-18T10:38:24.147894082Z"
+    "renewed": "2026-12-18T10:42:10.874109807Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -13,11 +13,12 @@
   "nodes": null,
   "state": {},
   "fix_attempts": {
-    "p34250705b9": 1,
+    "p34250705b9": 2,
     "pb580dfdca5": 2
   },
   "fail_history": {
     "p34250705b9": [
+      "nothing_written",
       "nothing_written"
     ],
     "pb580dfdca5": [
@@ -28,7 +29,7 @@
   "last_failure": {
     "p34250705b9": {
       "kind": "nothing_written",
-      "text": "the conversation wrote no file. what it said last:\n[API Error] its account answers every read of it with a page, not JSON: account 234960c9-7aad-4d68-87fd-00ce7aa98a99, 1h17m41s",
+      "text": "the conversation wrote no file. what it said last:\n[API Error] its account answers every read of it with a page, not JSON: account 234960c9-7aad-4d68-87fd-00ce7aa98a99, 1h32m5s",
       "base_ref": "einsteinOS/dev-e0a73fea71"
     },
     "pb580dfdca5": {
