@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 21367,
     "started": "2026-12-18T03:15:05.410144293Z",
-    "renewed": "2026-12-18T03:24:10.465694602Z"
+    "renewed": "2026-12-18T03:29:42.304455029Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -411,15 +411,30 @@
     }
   ],
   "state": {
+    "JsonPointerNavigation.lean": {
+      "hash": "4f981d6ae3da",
+      "pass": true,
+      "unit_id": "u43009f0cab"
+    },
     "JsonSchemaDraft2020UnevaluatedProperties.lean": {
       "hash": "78342af51472",
       "pass": true,
       "unit_id": "u5548920889"
     },
+    "JsonValueEquality.lean": {
+      "hash": "ed34f2ce20b3",
+      "pass": true,
+      "unit_id": "u43009f0cab"
+    },
     "SchemaRepresentation.lean": {
       "hash": "ef17bc945a31",
       "pass": true,
       "unit_id": "u1f0de950ce"
+    },
+    "ValidationAnnotations.lean": {
+      "hash": "e8cf2b34e236",
+      "pass": true,
+      "unit_id": "u43009f0cab"
     }
   },
   "fix_attempts": {},
@@ -436,13 +451,6 @@
   },
   "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "u43009f0cab": {
-      "compile": "pass",
-      "dev_conv": "77de61e0-4b5a-4ac1-8168-1a2a3561e89b",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u43009f0cab": true,
     "u5548920889": true,
