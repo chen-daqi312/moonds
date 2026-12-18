@@ -156,65 +156,6 @@ bool CDRMessageCreator::createSubmessageHeader(CDRMessage_t* msg, const Submessa
     return true;
 }
 
-// ACKNACK: body endianness from the incoming flags[0]; body is readerId,
-// writerId, readerSNState (base only), count = 20 octets; header flags are
-// 0x80*E + 0x40*F with flags[0] cleared; id octet is submsg->submessageId.
-// The header and body are assembled in a buffer large enough for both
-// (the reference wrote the header into a 4-octet buffer and then failed to
-// append the body; moonds produces the intended 24-octet submessage).
-bool CDRMessageCreator::createSubmessageAcknack(CDRMessage_t* msg, SubmsgAcknack_t* submsg) {
-    const Endianness_t endian = submsg->flags[0] ? BIGEND : LITTLEEND;
-    try {
-        CDRMessage_t body;
-        body.msg_endian = endian;
-        initCDRMsg(&body, RTPSMESSAGE_MAX_SIZE);
-        addEntityId(&body, &submsg->readerId);
-        addEntityId(&body, &submsg->writerId);
-        addSequenceNumberSet(&body, &submsg->readerSNState);
-        addLong(&body, submsg->count);
-
-        submsg->flags = SubmessageFlags{};
-        submsg->flags[6] = submsg->finalFlag;
-        submsg->flags[7] = submsg->endiannessFlag;
-
-        SubmessageHeader_t sh;
-        sh.submessageId = submsg->submessageId;
-        sh.flags = submsg->flags;
-        CDRMessage_t head;
-        head.msg_endian = endian;
-        if (!createSubmessageHeader(&head, &sh, static_cast<std::uint16_t>(body.w_pos))) return false;
-
-        msg->msg_endian = endian;
-        initCDRMsg(msg, RTPSMESSAGE_MAX_SIZE);
-        appendMsg(msg, &head);
-        appendMsg(msg, &body);
-    } catch (const CDRMessageError&) {
-        return false;
-    }
-    return true;
-}
-
-// 20-octet header (version 2.1, vendor id unknown, caller's prefix) followed
-// by one ACKNACK submessage: 44 octets.
-bool CDRMessageCreator::createMessageAcknack(CDRMessage_t* msg,
-                                             const std::array<std::uint8_t, 12>& guidprefix,
-                                             SubmsgAcknack_t* submsg) {
-    Header_t h;
-    h.guidPrefix = guidprefix;
-    CDRMessage_t head;
-    CDRMessage_t sub;
-    if (!createHeader(&head, &h)) return false;
-    if (!createSubmessageAcknack(&sub, submsg)) return false;
-    try {
-        initCDRMsg(msg, RTPSMESSAGE_MAX_SIZE);
-        appendMsg(msg, &head);
-        appendMsg(msg, &sub);
-    } catch (const CDRMessageError&) {
-        return false;
-    }
-    return true;
-}
-
 // Submessage = 4-octet header + body, in a buffer sized for both (the
 // reference wrote the header into a 4-octet buffer and then threw on the
 // body append; moonds produces the intended 4 + body octets). The header's
