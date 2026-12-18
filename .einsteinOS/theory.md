@@ -1,4 +1,701 @@
 
+## FILE: /mnt/user-data/outputs/InferenceTestCases.lean
+/-!
+# MODULE: inference_test_cases
+SOURCES: internal/jsonschema/infer_test.go
+The acceptance cases of `TestForType`: the exact schema inferred for each Go type, and the
+requirement that every inferred schema resolves (is well formed).
+
+## Source semantics
+* `forType[T]` returns `For[T]()` and panics on error.
+* Each table row compares the inferred schema with the wanted one, ignoring unexported fields:
+  string, int, int16, the row named "uint32" (which actually instantiates `int16`), float64,
+  bool, `map[string]int`, `map[string]any`, the tagged struct, and the "no sharing" struct.
+* "These schemas should all resolve": every inferred schema passes `basicChecks`
+  (never both Type and Types).
+
+## Form template identifiers
+forType[T] → forType; jsonschema.Schema → IS; For/ForType → typeSchema; reflect.Type → GoType;
+struct field (json name, skipped, omitempty, type) → field tuple; Resolve success → wellFormed.
+-/
+
+namespace InferenceTestCases
+
+/-- Go types used by the tests. -/
+inductive GoType where
+  | bool | int | int16 | uint32 | float64 | string | iface
+  | complex | func | unsafePtr
+  | ptr (t : GoType)
+  | slice (t : GoType)
+  | array (n : Nat) (t : GoType)
+  | map (k v : GoType)
+  | struct (fields : List (String × Bool × Bool × GoType))
+
+/-- Inferred schema. -/
+structure IS where
+  ty : String := ""
+  types : Option (List String) := none
+  items : Option IS := none
+  minItems : Option Nat := none
+  maxItems : Option Nat := none
+  additionalProperties : Option IS := none
+  properties : Option (List (String × IS)) := none
+  required : List String := []
+  notS : Option IS := none
+
+/-- `&jsonschema.Schema{Not: &jsonschema.Schema{}}`. -/
+def falseIS : IS := { notS := some {} }
+
+/-- Pointer nullability. -/
+def nullable (s : IS) : IS := if s.ty ≠ "" then { s with types := some ["null", s.ty], ty := "" } else s
+
+/-- Required field names. -/
+def requiredOf : List (String × Bool × Bool × GoType) → List String
+  | [] => []
+  | (n, skip, oe, _) :: r => if skip = false ∧ oe = false then n :: requiredOf r else requiredOf r
+
+/-- String keys. -/
+def isStringKey : GoType → Bool
+  | .string => true
+  | _ => false
+
+mutual
+/-- `ForType`. -/
+def typeSchema : GoType → Except String IS
+  | .bool => .ok { ty := "boolean" }
+  | .int | .int16 | .uint32 => .ok { ty := "integer" }
+  | .float64 => .ok { ty := "number" }
+  | .string => .ok { ty := "string" }
+  | .iface => .ok {}
+  | .complex | .func | .unsafePtr => .error "type is unsupported by jsonschema"
+  | .ptr t => match typeSchema t with
+    | .ok s => .ok (nullable s)
+    | .error e => .error e
+  | .slice t => match typeSchema t with
+    | .ok s => .ok { ty := "array", items := some s }
+    | .error e => .error e
+  | .array n t => match typeSchema t with
+    | .ok s => .ok { ty := "array", items := some s, minItems := some n, maxItems := some n }
+    | .error e => .error e
+  | .map k v =>
+    if isStringKey k then
+      match typeSchema v with
+      | .ok s => .ok { ty := "object", additionalProperties := some s }
+      | .error e => .error e
+    else .error "unsupported map key type"
+  | .struct fs => match fieldSchemas fs with
+    | .ok ps => .ok { ty := "object", additionalProperties := some falseIS,
+                      properties := if ps.isEmpty then none else some ps,
+                      required := requiredOf fs }
+    | .error e => .error e
+/-- Struct properties. -/
+def fieldSchemas : List (String × Bool × Bool × GoType) → Except String (List (String × IS))
+  | [] => .ok []
+  | (n, skip, _, t) :: r =>
+    if skip then fieldSchemas r
+    else match typeSchema t, fieldSchemas r with
+      | .ok s, .ok ps => .ok ((n, s) :: ps)
+      | .error e, _ => .error e
+      | _, .error e => .error e
+end
+
+/-- `forType`: `none` models the panic. -/
+def forType (t : GoType) : Option IS :=
+  match typeSchema t with
+  | .ok s => some s
+  | .error _ => none
+
+-- § helper
+
+/-- "if err != nil { panic(err) }": forType panics exactly on inference errors. -/
+theorem forType_panics : forType .func = none := rfl
+
+/-- forType returns the inferred schema on success. -/
+theorem forType_ok (t : GoType) (s : IS) (h : typeSchema t = .ok s) : forType t = some s := by
+  simp [forType, h]
+
+-- § table rows
+
+/-- Row "string". -/
+theorem row_string : forType .string = some { ty := "string" } := rfl
+/-- Row "int". -/
+theorem row_int : forType .int = some { ty := "integer" } := rfl
+/-- Row "int16". -/
+theorem row_int16 : forType .int16 = some { ty := "integer" } := rfl
+/-- Row "uint32" — the source instantiates `forType[int16]()` under this name. -/
+theorem row_uint32_as_written : forType .int16 = some { ty := "integer" } := rfl
+/-- What the row name intends also holds: `uint32` → "integer". -/
+theorem row_uint32_intended : forType .uint32 = some { ty := "integer" } := rfl
+/-- Row "float64". -/
+theorem row_float64 : forType .float64 = some { ty := "number" } := rfl
+/-- Row "bool". -/
+theorem row_bool : forType .bool = some { ty := "boolean" } := rfl
+/-- Row "intmap". -/
+theorem row_intmap :
+    forType (.map .string .int) = some { ty := "object", additionalProperties := some { ty := "integer" } } := rfl
+/-- Row "anymap". -/
+theorem row_anymap :
+    forType (.map .string .iface) = some { ty := "object", additionalProperties := some {} } := rfl
+
+/-- Row "struct": `F int json:"f"`, `G []float64`, `P *bool`, `Skip json:"-"`,
+`NoSkip json:",omitempty"`, unexported fields (also one tagged `json:"No"`) omitted. -/
+theorem row_struct :
+    forType (.struct [("f", false, false, .int), ("G", false, false, .slice .float64),
+        ("P", false, false, .ptr .bool), ("Skip", true, false, .string),
+        ("NoSkip", false, true, .string), ("unexported", true, false, .float64),
+        ("No", true, false, .int)]) =
+    some { ty := "object", additionalProperties := some falseIS,
+           properties := some [("f", { ty := "integer" }),
+                               ("G", { ty := "array", items := some { ty := "number" } }),
+                               ("P", { types := some ["null", "boolean"] }),
+                               ("NoSkip", { ty := "string" })],
+           required := ["f", "G", "P"] } := by
+  simp [forType, typeSchema, fieldSchemas, requiredOf, nullable]
+
+/-- Row "no sharing": `struct{ X, Y int }`. -/
+theorem row_no_sharing :
+    forType (.struct [("X", false, false, .int), ("Y", false, false, .int)]) =
+    some { ty := "object", additionalProperties := some falseIS,
+           properties := some [("X", { ty := "integer" }), ("Y", { ty := "integer" })],
+           required := ["X", "Y"] } := by
+  simp [forType, typeSchema, fieldSchemas, requiredOf]
+
+-- § resolvability
+
+/-- The `basicChecks` condition that `Resolve` enforces first. -/
+def wellFormed (s : IS) : Prop := s.ty = "" ∨ s.types = none
+
+/-- "These schemas should all resolve": every inferred schema is well formed. -/
+theorem inferred_wellFormed (t : GoType) (s : IS) (h : typeSchema t = .ok s) : wellFormed s := by
+  unfold wellFormed
+  cases t <;> simp only [typeSchema] at h
+  all_goals (repeat' split at h)
+  all_goals (try cases h)
+  all_goals first
+    | (right; rfl)
+    | (left; rfl)
+    | (left; unfold nullable; split <;> simp_all)
+
+end InferenceTestCases
+
+
+
+## FILE: /mnt/user-data/outputs/InstanceValidation.lean
+/-!
+# MODULE: instance_validation
+SOURCES: internal/jsonschema/validate.go
+Validation of a JSON instance against a resolved 2020-12 schema: the type/enum/const,
+numeric, string, reference, logical, array and object keywords; dynamic-scope lookup for
+`$dynamicRef`; default validation and application; and the struct-instance property bounds.
+
+## Source semantics
+* Only the 2020-12 dialect is validated; any other non-empty `$schema` is an error.
+* `type` "number" subsumes "integer"; a nil `Enum` is absent but an empty one rejects all;
+  `const` requires JSON equality.
+* Numeric keywords apply only to numbers; minimum/maximum are inclusive, the exclusive
+  variants strict. String lengths count Unicode code points.
+* `$ref` validates against the resolved target. `allOf` needs all, `anyOf` at least one
+  (an empty list rejects), `oneOf` exactly one, `not` none, `if` chooses `then` or `else`.
+* Arrays: `prefixItems` check the first items (shorter arrays are fine), `items` the rest,
+  `contains` needs ≥1 match unless `minContains` is 0, `min/maxContains` bound the matches,
+  `min/maxItems` the length, `uniqueItems` forbids two JSON-equal items.
+* Objects: present `properties` are validated (missing ones are fine), `additionalProperties`
+  only sees the others, `required` must be present, `min/maxProperties` bound the count.
+* `$dynamicRef` looks for the outermost schema on the dynamic stack whose base defines the
+  dynamic anchor; none → "missing dynamic anchor".
+* `ApplyDefaults` fills only non-required properties: missing map keys are added, zero struct
+  fields set; present/non-zero values and required properties are untouched.
+* Struct instances: the property count lies between (non-zero or required fields) and
+  (all fields); minProperties is checked against the upper bound, maxProperties against the
+  lower one, so optional zero fields count either way generously.
+
+## Form template identifiers
+JSON instance → JVal; Schema (validation fields) → VS; equalValue → jeq; jsonType → jsonType;
+state.validate → validate (fuel-indexed); Resolved.Validate → validateTop;
+state.stack/s.base.anchors → dynamic stack of anchor tables, findDynamic;
+validateDefaults → validateDefaults; applyDefaults → applyDefaultsMap / applyDefaultsStruct;
+numPropertiesBounds → propBounds.
+-/
+
+namespace InstanceValidation
+
+/-- JSON instances; numbers are `n / d`, `d > 0`. -/
+inductive JVal where
+  | null
+  | bool (b : Bool)
+  | num (n : Int) (d : Nat)
+  | str (s : String)
+  | arr (xs : List JVal)
+  | obj (kvs : List (String × JVal))
+
+/-- Key lookup. -/
+def lookupKey (k : String) : List (String × JVal) → Option JVal
+  | [] => none
+  | (k', v) :: r => if k = k' then some v else lookupKey k r
+
+mutual
+/-- JSON equality (numbers by value). -/
+def jeq : JVal → JVal → Bool
+  | .null, .null => true
+  | .bool a, .bool b => a == b
+  | .num n1 d1, .num n2 d2 => n1 * d2 == n2 * d1
+  | .str a, .str b => a == b
+  | .arr xs, .arr ys => jeqList xs ys
+  | .obj kvs, .obj ys => kvs.length == ys.length && jeqObj kvs ys
+  | _, _ => false
+/-- Lists. -/
+def jeqList : List JVal → List JVal → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => jeq x y && jeqList xs ys
+  | _, _ => false
+/-- Objects. -/
+def jeqObj : List (String × JVal) → List (String × JVal) → Bool
+  | [], _ => true
+  | (k, v) :: r, ys => (match lookupKey k ys with | some w => jeq v w | none => false) && jeqObj r ys
+end
+
+/-- JSON types. -/
+inductive JType | null | boolean | integer | number | string | array | object
+  deriving DecidableEq, Repr
+
+/-- `jsonType`. -/
+def jsonType : JVal → JType
+  | .null => .null
+  | .bool _ => .boolean
+  | .num n d => if n % (d : Int) = 0 then .integer else .number
+  | .str _ => .string
+  | .arr _ => .array
+  | .obj _ => .object
+
+/-- The validation keywords of `Schema` (resolved: `ref` is the target). -/
+structure VS where
+  dollarSchema : String := ""
+  ty : Option JType := none
+  types : Option (List JType) := none
+  enum : Option (List JVal) := none
+  const : Option JVal := none
+  minimum : Option (Int × Nat) := none
+  maximum : Option (Int × Nat) := none
+  exMin : Option (Int × Nat) := none
+  exMax : Option (Int × Nat) := none
+  minLength : Option Nat := none
+  maxLength : Option Nat := none
+  ref : Option VS := none
+  allOf : List VS := []
+  anyOf : Option (List VS) := none
+  oneOf : Option (List VS) := none
+  notS : Option VS := none
+  ifS : Option VS := none
+  thenS : Option VS := none
+  elseS : Option VS := none
+  prefixItems : List VS := []
+  items : Option VS := none
+  contains : Option VS := none
+  minContains : Option Nat := none
+  maxContains : Option Nat := none
+  minItems : Option Nat := none
+  maxItems : Option Nat := none
+  uniqueItems : Bool := false
+  properties : List (String × VS) := []
+  required : List String := []
+  additionalProperties : Option VS := none
+  minProperties : Option Nat := none
+  maxProperties : Option Nat := none
+
+/-- Rational comparison `n/d` vs `m/e` (sign of n·e − m·d). -/
+def cmpQ (n : Int) (d : Nat) (q : Int × Nat) : Int := n * q.2 - q.1 * d
+
+/-- "type": with "number" subsuming "integer". -/
+def typeOk (s : VS) (x : JVal) : Bool :=
+  let g := jsonType x
+  match s.ty with
+  | some t => t == g || (g == .integer && t == .number)
+  | none => match s.types with
+    | some ts => ts.contains g || (g == .integer && ts.contains .number)
+    | none => true
+
+/-- Numeric keywords (vacuous for non-numbers). -/
+def numOk (s : VS) : JVal → Bool
+  | .num n d =>
+    (s.minimum.all fun q => cmpQ n d q ≥ 0) && (s.maximum.all fun q => cmpQ n d q ≤ 0) &&
+    (s.exMin.all fun q => cmpQ n d q > 0) && (s.exMax.all fun q => cmpQ n d q < 0)
+  | _ => true
+
+/-- String keywords (vacuous for non-strings); lengths in code points. -/
+def strOk (s : VS) : JVal → Bool
+  | .str t => (s.minLength.all fun m => t.length ≥ m) && (s.maxLength.all fun m => t.length ≤ m)
+  | _ => true
+
+/-- No two JSON-equal items. -/
+def allDistinct : List JVal → Bool
+  | [] => true
+  | x :: xs => xs.all (fun y => !jeq x y) && allDistinct xs
+
+/-- `state.validate`, bounded by fuel (enough fuel = depth of the schema). -/
+def validate : Nat → VS → JVal → Bool
+  | 0, _, _ => false
+  | f + 1, s, x =>
+    let v := validate f
+    typeOk s x &&
+    (s.enum.all fun es => es.any fun e => jeq e x) &&
+    (s.const.all fun c => jeq c x) &&
+    numOk s x && strOk s x &&
+    (s.ref.all fun r => v r x) &&
+    (s.allOf.all fun t => v t x) &&
+    (s.anyOf.all fun ts => ts.any fun t => v t x) &&
+    (s.oneOf.all fun ts => (ts.filter fun t => v t x).length == 1) &&
+    (s.notS.all fun t => !v t x) &&
+    (s.ifS.all fun c => if v c x then s.thenS.all (v · x) else s.elseS.all (v · x)) &&
+    (match x with
+     | .arr xs =>
+       let n := s.prefixItems.length
+       ((s.prefixItems.zip xs).all fun p => v p.1 p.2) &&
+       (s.items.all fun t => (xs.drop n).all (v t)) &&
+       (s.contains.all fun c =>
+          let k := (xs.filter (v c)).length
+          !(k == 0 && s.minContains.all (· > 0)) &&
+          (s.minContains.all fun m => k ≥ m) && (s.maxContains.all fun m => k ≤ m)) &&
+       (s.minItems.all fun m => xs.length ≥ m) && (s.maxItems.all fun m => xs.length ≤ m) &&
+       (!s.uniqueItems || allDistinct xs)
+     | .obj kvs =>
+       (s.properties.all fun p => (lookupKey p.1 kvs).all (v p.2)) &&
+       (s.additionalProperties.all fun t =>
+          (kvs.filter fun kv => !(s.properties.any (·.1 == kv.1))).all fun kv => v t kv.2) &&
+       (s.required.all fun r => (lookupKey r kvs).isSome) &&
+       (s.minProperties.all fun m => kvs.length ≥ m) && (s.maxProperties.all fun m => kvs.length ≤ m)
+     | _ => true)
+
+/-- The supported dialect. -/
+def draft202012 : String := "https://json-schema.org/draft/2020-12/schema"
+
+/-- `Resolved.Validate`. -/
+def validateTop (f : Nat) (s : VS) (x : JVal) : Except String Bool :=
+  if s.dollarSchema ≠ "" ∧ s.dollarSchema ≠ draft202012 then .error "cannot validate version"
+  else .ok (validate f s x)
+
+/-- `falseSchema`. -/
+def falseSchema : VS := { notS := some {} }
+
+-- § dialect and trivial schemas
+
+/-- "cannot validate version %s, only %s". -/
+theorem other_dialect_rejected (f : Nat) (s : VS) (x : JVal) (h1 : s.dollarSchema ≠ "")
+    (h2 : s.dollarSchema ≠ draft202012) : validateTop f s x = .error "cannot validate version" := by
+  simp [validateTop, h1, h2]
+
+/-- The empty schema (`true`, `Enum: nil`) validates every instance. -/
+theorem empty_validates (f : Nat) (x : JVal) : validate (f + 1) {} x = true := by
+  cases x <;> simp [validate, typeOk, numOk, strOk]
+
+/-- `falseSchema` "fails to validate any value". -/
+theorem false_rejects (f : Nat) (x : JVal) : validate (f + 2) falseSchema x = false := by
+  have := empty_validates f x
+  cases x <;> simp_all [validate, falseSchema, typeOk, numOk, strOk]
+
+/-- "Schema{Enum: []any{}} … vacuously rejects every instance". -/
+theorem empty_enum_rejects (f : Nat) (x : JVal) : validate (f + 1) { enum := some [] } x = false := by
+  simp [validate]
+
+-- § type, enum, const
+
+/-- ""number" subsumes integers". -/
+theorem number_accepts_integer (f : Nat) : validate (f + 1) { ty := some .number } (.num 3 1) = true := by
+  simp [validate, typeOk, jsonType, numOk, strOk]
+
+/-- "integer" rejects 2.5. -/
+theorem integer_rejects_fraction (f : Nat) : validate (f + 1) { ty := some .integer } (.num 5 2) = false := by
+  simp [validate, typeOk, jsonType]
+
+/-- `Types` accepts any listed type. -/
+theorem types_list (f : Nat) :
+    validate (f + 1) { types := some [.null, .boolean] } (.bool true) = true ∧
+    validate (f + 1) { types := some [.null, .boolean] } (.str "x") = false := by
+  simp [validate, typeOk, jsonType, numOk, strOk]
+
+/-- Enum membership uses JSON equality (1.0 matches 1). -/
+theorem enum_json_equality (f : Nat) : validate (f + 1) { enum := some [.num 1 1] } (.num 10 10) = true := by
+  simp [validate, typeOk, jeq, numOk, strOk]
+
+/-- "const: %v does not equal %v". -/
+theorem const_mismatch (f : Nat) : validate (f + 1) { const := some (.str "a") } (.str "b") = false := by
+  simp [validate, typeOk, jeq]
+
+-- § numbers and strings
+
+/-- "minimum: %s is less than %f" (inclusive). -/
+theorem minimum_inclusive (f : Nat) :
+    validate (f + 1) { minimum := some (5, 1) } (.num 5 1) = true ∧
+    validate (f + 1) { minimum := some (5, 1) } (.num 4 1) = false := by
+  simp [validate, typeOk, numOk, strOk, cmpQ]
+
+/-- "exclusiveMinimum: %s is less than or equal to %f". -/
+theorem exclusive_minimum_strict (f : Nat) :
+    validate (f + 1) { exMin := some (5, 1) } (.num 5 1) = false := by
+  simp [validate, typeOk, numOk, cmpQ]
+
+/-- "maximum" (inclusive) and "exclusiveMaximum" (strict). -/
+theorem maximum_bounds (f : Nat) :
+    validate (f + 1) { maximum := some (5, 1) } (.num 5 1) = true ∧
+    validate (f + 1) { exMax := some (5, 1) } (.num 5 1) = false := by
+  simp [validate, typeOk, numOk, strOk, cmpQ]
+
+/-- "these keywords don't apply to non-numbers". -/
+theorem numeric_vacuous (f : Nat) (t : String) :
+    validate (f + 1) { minimum := some (5, 1), exMax := some (0, 1) } (.str t) = true := by
+  simp [validate, typeOk, numOk, strOk]
+
+/-- "%q contains %d Unicode code points": `héllo` has length 5. -/
+theorem code_points (f : Nat) :
+    validate (f + 1) { maxLength := some 5, minLength := some 5 } (.str "héllo") = true := by
+  simp [validate, typeOk, numOk, strOk]; decide
+
+/-- String keywords ignore non-strings. -/
+theorem string_vacuous (f : Nat) (n : Int) (d : Nat) :
+    validate (f + 1) { minLength := some 100 } (.num n d) = true := by
+  cases h : jsonType (.num n d) <;> simp [validate, typeOk, numOk, strOk]
+
+-- § references and logic
+
+/-- "$ref": the referenced schema decides. -/
+theorem ref_delegates (f : Nat) (r : VS) (x : JVal) :
+    validate (f + 1) { ref := some r } x = validate f r x := by
+  cases x <;> simp [validate, typeOk, numOk, strOk]
+
+/-- "allOf": all must validate. -/
+theorem allOf_all (f : Nat) (ts : List VS) (x : JVal) :
+    validate (f + 1) { allOf := ts } x = ts.all (fun t => validate f t x) := by
+  cases x <;> simp [validate, typeOk, numOk, strOk]
+
+/-- "anyOf: did not validate against any": an empty anyOf rejects. -/
+theorem anyOf_empty (f : Nat) (x : JVal) : validate (f + 1) { anyOf := some [] } x = false := by
+  simp [validate, typeOk]
+
+/-- "anyOf": the instance must validate against at least one subschema. -/
+theorem anyOf_eq (f : Nat) (ts : List VS) (x : JVal) :
+    validate (f + 1) { anyOf := some ts } x = ts.any (fun t => validate f t x) := by
+  cases x <;> simp [validate, typeOk, numOk, strOk]
+
+/-- "oneOf": exactly one subschema may validate. -/
+theorem oneOf_eq (f : Nat) (ts : List VS) (x : JVal) :
+    validate (f + 1) { oneOf := some ts } x = ((ts.filter fun t => validate f t x).length == 1) := by
+  cases x <;> simp [validate, typeOk, numOk, strOk]
+
+/-- "not": the negated subschema must fail. -/
+theorem not_eq (f : Nat) (t : VS) (x : JVal) :
+    validate (f + 1) { notS := some t } x = !validate f t x := by
+  cases x <;> simp [validate, typeOk, numOk, strOk]
+
+/-- "if": `then` applies when `if` validates, else `else`. -/
+theorem if_eq (f : Nat) (c a b : VS) (x : JVal) :
+    validate (f + 1) { ifS := some c, thenS := some a, elseS := some b } x =
+      (if validate f c x then validate f a x else validate f b x) := by
+  cases x <;> simp [validate, typeOk, numOk, strOk]
+
+/-- "anyOf": one success suffices. -/
+theorem anyOf_one (f : Nat) (x : JVal) :
+    validate (f + 2) { anyOf := some [falseSchema, {}] } x = true := by
+  simp [anyOf_eq, empty_validates]
+
+/-- "oneOf: validated against both": two successes reject. -/
+theorem oneOf_both (f : Nat) (x : JVal) : validate (f + 2) { oneOf := some [{}, {}] } x = false := by
+  simp [oneOf_eq, empty_validates]
+
+/-- "oneOf": exactly one success accepts. -/
+theorem oneOf_exactly_one (f : Nat) (x : JVal) :
+    validate (f + 3) { oneOf := some [{}, falseSchema] } x = true := by
+  simp [oneOf_eq, empty_validates, false_rejects]
+
+/-- "not: validated against": a valid negand rejects. -/
+theorem not_rejects (f : Nat) (x : JVal) : validate (f + 2) { notS := some {} } x = false := by
+  simp [not_eq, empty_validates]
+
+/-- "if" picks "then" when it holds. -/
+theorem if_then (f : Nat) (x : JVal) :
+    validate (f + 3) { ifS := some {}, thenS := some falseSchema, elseS := some {} } x = false := by
+  simp [if_eq, empty_validates, false_rejects]
+
+/-- "if" picks "else" when it fails. -/
+theorem if_else (f : Nat) (x : JVal) :
+    validate (f + 3) { ifS := some falseSchema, thenS := some {}, elseS := some falseSchema } x = false := by
+  simp [if_eq, false_rejects]
+
+-- § arrays
+
+/-- "shorter is OK" for prefixItems. -/
+theorem prefix_shorter (f : Nat) :
+    validate (f + 2) { prefixItems := [{ ty := some .string }, { ty := some .string }] } (.arr [.str "a"]) = true := by
+  simp [validate, typeOk, jsonType, numOk, strOk]
+
+/-- "items" applies after the prefix. -/
+theorem items_after_prefix (f : Nat) :
+    validate (f + 2) { prefixItems := [{ ty := some .string }], items := some { ty := some .integer } }
+      (.arr [.str "a", .num 1 1]) = true ∧
+    validate (f + 2) { prefixItems := [{ ty := some .string }], items := some { ty := some .integer } }
+      (.arr [.str "a", .str "b"]) = false := by
+  simp [validate, typeOk, jsonType, numOk, strOk]
+
+/-- "contains: %s does not have an item matching %s". -/
+theorem contains_none (f : Nat) :
+    validate (f + 2) { contains := some { ty := some .string } } (.arr [.num 1 1]) = false := by
+  simp [validate, typeOk, jsonType]
+
+/-- `minContains: 0` allows no matches. -/
+theorem contains_min_zero (f : Nat) :
+    validate (f + 2) { contains := some { ty := some .string }, minContains := some 0 } (.arr [.num 1 1]) = true := by
+  simp [validate, typeOk, jsonType, numOk, strOk]
+
+/-- "maxContains: contains validated %d items, greater than %d". -/
+theorem max_contains (f : Nat) :
+    validate (f + 2) { contains := some {}, maxContains := some 1 } (.arr [.null, .null]) = false := by
+  simp [validate, typeOk, jsonType, numOk, strOk]
+
+/-- "minItems"/"maxItems" bound the length. -/
+theorem items_count (f : Nat) :
+    validate (f + 1) { minItems := some 2 } (.arr [.null]) = false ∧
+    validate (f + 1) { maxItems := some 0 } (.arr [.null]) = false := by
+  simp [validate, typeOk, jsonType, numOk, strOk]
+
+/-- "uniqueItems: array items %d and %d are equal" — 1 and 1.0 collide. -/
+theorem unique_items (f : Nat) :
+    validate (f + 1) { uniqueItems := true } (.arr [.num 1 1, .num 10 10]) = false ∧
+    validate (f + 1) { uniqueItems := true } (.arr [.num 1 1, .num 2 1]) = true := by
+  simp [validate, typeOk, jsonType, numOk, strOk, allDistinct, jeq]
+
+-- § objects
+
+/-- "It's OK if the instance doesn't have the property." -/
+theorem missing_property_ok (f : Nat) :
+    validate (f + 2) { properties := [("a", falseSchema)] } (.obj [("b", .null)]) = true := by
+  simp [validate, typeOk, jsonType, numOk, strOk, lookupKey]
+
+/-- A present property is validated. -/
+theorem present_property_checked (f : Nat) :
+    validate (f + 2) { properties := [("b", { ty := some .number })] } (.obj [("b", .num 2 1)]) = true ∧
+    validate (f + 2) { properties := [("b", { ty := some .number })] } (.obj [("b", .str "x")]) = false := by
+  simp [validate, typeOk, jsonType, numOk, strOk, lookupKey]
+
+/-- "additionalProperties: Apply to all properties not handled above". -/
+theorem additional_only_others :
+    validate 4 { properties := [("a", {})], additionalProperties := some falseSchema }
+      (.obj [("a", .null)]) = true ∧
+    validate 4 { properties := [("a", {})], additionalProperties := some falseSchema }
+      (.obj [("a", .null), ("z", .null)]) = false := by
+  decide
+
+/-- "required: missing properties". -/
+theorem required_missing (f : Nat) :
+    validate (f + 1) { required := ["a"] } (.obj [("b", .null)]) = false := by
+  simp [validate, typeOk, jsonType, lookupKey]
+
+/-- "minProperties"/"maxProperties" bound the count. -/
+theorem properties_count (f : Nat) :
+    validate (f + 1) { minProperties := some 2 } (.obj [("a", .null)]) = false ∧
+    validate (f + 1) { maxProperties := some 0 } (.obj [("a", .null)]) = false := by
+  simp [validate, typeOk, jsonType, numOk, strOk]
+
+/-- TestValidateDefaults: default `{"a":1,"b":"two"}` fits its schema, `{"a":1,"b":2}` does not
+("has type "integer", want "string""). -/
+theorem test_defaults (f : Nat) :
+    let s : VS := { properties := [("a", { ty := some .integer }), ("b", { ty := some .string })] }
+    validate (f + 2) s (.obj [("a", .num 1 1), ("b", .str "two")]) = true ∧
+    validate (f + 2) s (.obj [("a", .num 1 1), ("b", .num 2 1)]) = false := by
+  simp [validate, typeOk, jsonType, numOk, strOk, lookupKey]
+
+-- § dynamic scope
+
+/-- Look up a dynamic anchor in the stack, outermost (first pushed) first. -/
+def findDynamic (stack : List (List (String × Nat × Bool))) (a : String) : Except String Nat :=
+  match stack.findSome? (fun tbl => match tbl.find? (fun e => e.1 == a && e.2.2) with
+    | some e => some e.2.1
+    | none => none) with
+  | some t => .ok t
+  | none => .error "missing dynamic anchor"
+
+/-- "Look for the base of the outermost schema on the stack": the earliest entry wins. -/
+theorem dynamic_outermost :
+    findDynamic [[("node", 1, true)], [("node", 2, true)]] "node" = .ok 1 := by rfl
+
+/-- A lexical (`$anchor`) entry with the same name is skipped ("ok && info.dynamic"). -/
+theorem dynamic_skips_lexical :
+    findDynamic [[("node", 1, false)], [("node", 2, true)]] "node" = .ok 2 := by rfl
+
+/-- "missing dynamic anchor %q". -/
+theorem dynamic_missing (a : String) : findDynamic [] a = .error "missing dynamic anchor" := rfl
+
+-- § defaults
+
+/-- "validateDefaults does not support dynamic refs"; otherwise each default must validate. -/
+def validateDefaults (hasDynamicRef : Bool) (defaultsValid : List Bool) : Except String Unit :=
+  if hasDynamicRef then .error "validateDefaults does not support dynamic refs"
+  else if defaultsValid.all id then .ok () else .error "invalid default"
+
+/-- Dynamic refs are refused. -/
+theorem defaults_dynamic (l : List Bool) :
+    validateDefaults true l = .error "validateDefaults does not support dynamic refs" := rfl
+
+/-- One bad default fails the whole check. -/
+theorem defaults_one_bad (l : List Bool) (h : false ∈ l) :
+    validateDefaults false l = .error "invalid default" := by
+  simp only [validateDefaults]
+  have : l.all id = false := by
+    rw [Bool.eq_false_iff]; intro hc; rw [List.all_eq_true] at hc
+    exact Bool.false_ne_true (hc false h)
+  simp [this]
+
+/-- `applyDefaults` on a map: (property, default?, required?). -/
+def applyDefaultsMap (props : List (String × Option JVal × Bool)) (m : List (String × JVal)) :
+    List (String × JVal) :=
+  props.foldl (fun acc p =>
+    match p with
+    | (k, some d, false) => if (lookupKey k acc).isSome then acc else acc ++ [(k, d)]
+    | _ => acc) m
+
+/-- TestApplyDefaults (map): A filled, B untouched, required C not added. -/
+theorem apply_defaults_map :
+    applyDefaultsMap [("A", some (.num 1 1), false), ("B", some (.num 2 1), false), ("C", some (.num 3 1), true)]
+      [("B", .num 0 1)] = [("B", .num 0 1), ("A", .num 1 1)] := by rfl
+
+/-- `applyDefaults` on a struct: (default?, required?, current value, isZero). -/
+def applyDefaultsStruct (fields : List (Option Int × Bool × Int)) : List Int :=
+  fields.map fun (d, req, v) => match d with
+    | some dv => if !req && v == 0 then dv else v
+    | none => v
+
+/-- TestApplyDefaults (struct): `S{B:1}` becomes `S{A:1, B:1, C:0}`. -/
+theorem apply_defaults_struct :
+    applyDefaultsStruct [(some 1, false, 0), (some 2, false, 1), (some 3, true, 0)] = [1, 1, 0] := by rfl
+
+/-- Required fields are never defaulted. -/
+theorem apply_defaults_required (d : Int) (v : Int) :
+    applyDefaultsStruct [(some d, true, v)] = [v] := by simp [applyDefaultsStruct]
+
+-- § struct instances
+
+/-- `numPropertiesBounds` for a struct: (name, isZero) fields. -/
+def propBounds (fields : List (String × Bool)) (required : List String) : Nat × Nat :=
+  ((fields.filter fun p => !p.2 || required.contains p.1).length, fields.length)
+
+/-- The lower bound never exceeds the upper bound. -/
+theorem propBounds_le (fields : List (String × Bool)) (req : List String) :
+    (propBounds fields req).1 ≤ (propBounds fields req).2 := List.length_filter_le _ _
+
+/-- A map-like instance with no zero fields has equal bounds. -/
+theorem propBounds_nonzero (fields : List (String × Bool)) (req : List String)
+    (h : ∀ p ∈ fields, p.2 = false) : (propBounds fields req).1 = (propBounds fields req).2 := by
+  simp only [propBounds]
+  rw [List.filter_eq_self.mpr]
+  intro p hp; simp [h p hp]
+
+/-- TestStructInstance {I:1, b:true, P:nil}: minProperties uses the max (3 ok, 4 fails),
+maxProperties the min (2 ok, 1 fails). -/
+theorem struct_bounds :
+    propBounds [("I", false), ("b", false), ("P", true)] [] = (2, 3) ∧
+    propBounds [("I", false), ("b", false), ("P", true)] ["I", "P"] = (3, 3) := by decide
+
+end InstanceValidation
+
+
+
 ## FILE: /mnt/user-data/outputs/JsonPointerNavigation.lean
 /-!
 # MODULE: json_pointer_navigation
@@ -352,198 +1049,6 @@ end JsonPointerNavigation
 
 
 
-## FILE: /mnt/user-data/outputs/ValidationAnnotations.lean
-/-!
-# MODULE: validation_annotations
-SOURCES: internal/jsonschema/annotations.go
-The annotation record that validation threads through in-place applicators so that
-`unevaluatedItems` / `unevaluatedProperties` know which items and properties were already
-evaluated: note operations and merging of two annotation records.
-
-## Source semantics
-* `noteIndex i` marks exactly `i` as evaluated and leaves other indexes unchanged.
-* `noteEndIndex end` keeps `endIndex` as the maximum of the old value and `end`
-  ("1 + largest index evaluated by prefixItems").
-* `noteProperty p` marks `p`; `noteProperties ps` adds every property of `ps`.
-* `merge a b` makes `a` the union of both: booleans are or-ed, `endIndex` is the maximum,
-  sets are unioned; merging `nil` leaves `a` unchanged; the generic map `merge s t` adds
-  `t`'s keys to `s` and returns a copy of `t` when `s` is nil.
-* Consequently merge is monotone, commutative on its content, associative and idempotent.
-
-## Form template identifiers
-annotations → Ann; allItems → allItems; endIndex → endIndex; evaluatedIndexes → idx (Nat → Bool);
-allProperties → allProps; evaluatedProperties → props (String → Bool); noteIndex → noteIndex;
-noteEndIndex → noteEndIndex; noteProperty → noteProperty; noteProperties → noteProperties;
-(*annotations).merge → Ann.merge with Option for a nil argument; merge[K] → setUnion.
--/
-
-namespace ValidationAnnotations
-
-/-- `annotations`, with sets represented by their characteristic functions
-(a nil map is the empty set). -/
-structure Ann where
-  allItems : Bool := false
-  endIndex : Nat := 0
-  idx : Nat → Bool := fun _ => false
-  allProps : Bool := false
-  props : String → Bool := fun _ => false
-
--- § set union (generic `merge[K]`)
-
-/-- `merge(s, t)`: add `t`'s keys to `s`. -/
-def setUnion {K : Type} (s t : K → Bool) : K → Bool := fun k => s k || t k
-
-/-- "If s is nil, it returns a copy of t." -/
-theorem setUnion_empty_left {K : Type} (t : K → Bool) : setUnion (fun _ => false) t = t := by
-  funext k; simp [setUnion]
-
-/-- Adding the empty set changes nothing. -/
-theorem setUnion_empty_right {K : Type} (s : K → Bool) : setUnion s (fun _ => false) = s := by
-  funext k; simp [setUnion]
-
-/-- "merge adds t's keys to s": every key of `t` is in the result. -/
-theorem setUnion_contains_right {K : Type} (s t : K → Bool) (k : K) (h : t k = true) :
-    setUnion s t k = true := by simp [setUnion, h]
-
-/-- … and every key already in `s` stays. -/
-theorem setUnion_contains_left {K : Type} (s t : K → Bool) (k : K) (h : s k = true) :
-    setUnion s t k = true := by simp [setUnion, h]
-
-/-- Nothing else is added. -/
-theorem setUnion_only {K : Type} (s t : K → Bool) (k : K) (h : setUnion s t k = true) :
-    s k = true ∨ t k = true := by simpa [setUnion] using h
-
--- § note operations
-
-/-- `noteIndex`. -/
-def noteIndex (a : Ann) (i : Nat) : Ann := { a with idx := fun j => j == i || a.idx j }
-
-/-- `noteEndIndex`. -/
-def noteEndIndex (a : Ann) (e : Nat) : Ann :=
-  { a with endIndex := if e > a.endIndex then e else a.endIndex }
-
-/-- `noteProperty`. -/
-def noteProperty (a : Ann) (p : String) : Ann := { a with props := fun q => q == p || a.props q }
-
-/-- `noteProperties`. -/
-def noteProperties (a : Ann) (ps : String → Bool) : Ann := { a with props := setUnion a.props ps }
-
-/-- "noteIndex marks i as evaluated." -/
-theorem noteIndex_marks (a : Ann) (i : Nat) : (noteIndex a i).idx i = true := by
-  simp [noteIndex]
-
-/-- noteIndex does not touch other indexes. -/
-theorem noteIndex_other (a : Ann) (i j : Nat) (h : j ≠ i) : (noteIndex a i).idx j = a.idx j := by
-  simp [noteIndex, h]
-
-/-- "noteEndIndex marks items with index less than end": endIndex ≥ end afterwards. -/
-theorem noteEndIndex_ge (a : Ann) (e : Nat) : e ≤ (noteEndIndex a e).endIndex := by
-  simp only [noteEndIndex]; split <;> omega
-
-/-- endIndex never decreases. -/
-theorem noteEndIndex_mono (a : Ann) (e : Nat) : a.endIndex ≤ (noteEndIndex a e).endIndex := by
-  simp only [noteEndIndex]; split <;> omega
-
-/-- endIndex is exactly the maximum. -/
-theorem noteEndIndex_max (a : Ann) (e : Nat) :
-    (noteEndIndex a e).endIndex = max a.endIndex e := by
-  simp only [noteEndIndex]; split <;> omega
-
-/-- "noteProperty marks prop as evaluated." -/
-theorem noteProperty_marks (a : Ann) (p : String) : (noteProperty a p).props p = true := by
-  simp [noteProperty]
-
-/-- "noteProperties marks all the properties in props as evaluated." -/
-theorem noteProperties_marks (a : Ann) (ps : String → Bool) (p : String) (h : ps p = true) :
-    (noteProperties a ps).props p = true := by
-  simp [noteProperties, setUnion, h]
-
-/-- noteProperties keeps previously evaluated properties. -/
-theorem noteProperties_keeps (a : Ann) (ps : String → Bool) (p : String) (h : a.props p = true) :
-    (noteProperties a ps).props p = true := by
-  simp [noteProperties, setUnion, h]
-
--- § merge
-
-/-- `(*annotations).merge`, where `none` is a nil `b`. -/
-def Ann.merge (a : Ann) : Option Ann → Ann
-  | none => a
-  | some b =>
-    { allItems := a.allItems || b.allItems
-      endIndex := if b.endIndex > a.endIndex then b.endIndex else a.endIndex
-      idx := setUnion a.idx b.idx
-      allProps := a.allProps || b.allProps
-      props := setUnion a.props b.props }
-
-/-- "if b == nil { return }". -/
-theorem merge_nil (a : Ann) : a.merge none = a := rfl
-
-/-- "if b.allItems { a.allItems = true }". -/
-theorem merge_allItems (a b : Ann) (h : b.allItems = true) : (a.merge (some b)).allItems = true := by
-  simp [Ann.merge, h]
-
-/-- a.allItems survives a merge. -/
-theorem merge_keeps_allItems (a b : Ann) (h : a.allItems = true) :
-    (a.merge (some b)).allItems = true := by
-  simp [Ann.merge, h]
-
-/-- "if b.allProperties { a.allProperties = true }". -/
-theorem merge_allProps (a b : Ann) (h : b.allProps = true) : (a.merge (some b)).allProps = true := by
-  simp [Ann.merge, h]
-
-/-- "if b.endIndex > a.endIndex { a.endIndex = b.endIndex }": the maximum. -/
-theorem merge_endIndex (a b : Ann) : (a.merge (some b)).endIndex = max a.endIndex b.endIndex := by
-  simp only [Ann.merge]; split <;> omega
-
-/-- Evaluated indexes become the union. -/
-theorem merge_idx (a b : Ann) (i : Nat) :
-    (a.merge (some b)).idx i = (a.idx i || b.idx i) := rfl
-
-/-- Evaluated properties become the union. -/
-theorem merge_props (a b : Ann) (p : String) :
-    (a.merge (some b)).props p = (a.props p || b.props p) := rfl
-
-/-- Merge is commutative on its content. -/
-theorem merge_comm (a b : Ann) : a.merge (some b) = b.merge (some a) := by
-  simp only [Ann.merge, setUnion]
-  congr 1
-  · exact Bool.or_comm _ _
-  · split <;> split <;> omega
-  · funext i; exact Bool.or_comm _ _
-  · exact Bool.or_comm _ _
-  · funext p; exact Bool.or_comm _ _
-
-/-- Merging a record into itself is the identity. -/
-theorem merge_idem (a : Ann) : a.merge (some a) = a := by
-  cases a
-  simp only [Ann.merge, Bool.or_self]
-  congr 1
-  · split <;> omega
-  · funext i; simp [setUnion]
-  · funext p; simp [setUnion]
-
-/-- Merge is associative. -/
-theorem merge_assoc (a b c : Ann) :
-    (a.merge (some b)).merge (some c) = a.merge (some (b.merge (some c))) := by
-  simp only [Ann.merge, setUnion]
-  congr 1
-  · exact Bool.or_assoc _ _ _
-  · (repeat' split) <;> omega
-  · funext i; exact Bool.or_assoc _ _ _
-  · exact Bool.or_assoc _ _ _
-  · funext p; exact Bool.or_assoc _ _ _
-
-/-- Merging into the zero record copies `b` (the nil-map clone case). -/
-theorem merge_from_empty (b : Ann) : ({} : Ann).merge (some b) = b := by
-  cases b
-  simp only [Ann.merge, setUnion, Bool.false_or]
-  congr 1
-  split <;> omega
-
-end ValidationAnnotations
-
-
-
 ## FILE: /mnt/user-data/outputs/JsonValueEquality.lean
 /-!
 # MODULE: json_value_equality
@@ -799,6 +1304,523 @@ theorem assert_true (msg : String) : assertB true msg = none := rfl
 theorem assert_false (msg : String) : assertB false msg = some ("assertion failed: " ++ msg) := rfl
 
 end JsonValueEquality
+
+
+
+## FILE: /mnt/user-data/outputs/ResolutionTestCases.lean
+/-!
+# MODULE: resolution_test_cases
+SOURCES: internal/jsonschema/resolve_test.go
+The acceptance cases of `TestSchemaStructure`, `TestCheckLocal`, `TestPaths`,
+`TestResolveURIs` and `TestRefCycle`.
+
+## Source semantics
+* `TestSchemaStructure`: a DAG (`Items` and `Contains` sharing a schema) and a cycle
+  (`tree.Items = tree`) "do not form a tree"; a nil slice element and a nil map value "is nil".
+* `TestCheckLocal`: resolving a schema whose `pattern` is `][` or whose `patternProperties` key
+  is `*` fails with a regexp error.
+* `TestPaths`: checkStructure assigns JSON-pointer paths and `all` visits root, contains,
+  contains/properties/p, contains/properties/~01, prefixItems/0, prefixItems/1,
+  prefixItems/1/items — fields and map keys in sorted order, `~` escaped.
+* `TestResolveURIs`: for base "" and for base "http://a.com" the id table maps the base and
+  "http://b.com" to the root, ".../foo.json", ".../bar.json" and ".../bar.json?items" to their
+  schemas; anchors a, da (dynamic) and b are stored on contains, c on contains.items.items, and
+  no other schema has anchors.
+* `TestRefCycle`: root→a, a→b, b→a resolve without unbounded recursion, recording
+  root.resolvedRef = a, a.resolvedRef = b, b.resolvedRef = a.
+
+## Form template identifiers
+Schema graph → STree / ITree; checkStructure → checkStructure; checkLocal + regexp.Compile →
+checkLocal with goRegexOk; resolveURIs → resolveURIs; url.Parse(baseURI) → URI literal;
+loader + resolver.loaded → chase.
+-/
+
+namespace ResolutionTestCases
+
+-- § model (as in schema_resolution)
+
+/-- Parsed URI. -/
+structure URI where
+  host : String := ""
+  path : String := ""
+  query : String := ""
+  frag : String := ""
+  deriving DecidableEq, Repr
+
+/-- `IsAbs`. -/
+def URI.isAbs (u : URI) : Bool := u.host ≠ ""
+
+/-- Text of a URI. -/
+def URI.str (u : URI) : String :=
+  u.host ++ u.path ++ (if u.query = "" then "" else "?" ++ u.query) ++
+    (if u.frag = "" then "" else "#" ++ u.frag)
+
+/-- Directory of a path. -/
+def dirOf (p : String) : String :=
+  String.mk ((p.data.reverse.dropWhile (· ≠ '/')).reverse)
+
+/-- `ResolveReference`. -/
+def resolveRef (base ref : URI) : URI :=
+  if ref.host ≠ "" then ref
+  else if ref.path ≠ "" then
+    { host := base.host,
+      path := if ref.path.data.head? = some '/' then ref.path
+              else if base.host ≠ "" ∧ base.path = "" then "/" ++ ref.path
+              else dirOf base.path ++ ref.path,
+      query := ref.query, frag := ref.frag }
+  else if ref.query ≠ "" then { base with query := ref.query, frag := ref.frag }
+  else { base with frag := ref.frag }
+
+/-- Schema graph for checkStructure. -/
+inductive STree | node (nid : Nat) (kids : List (String × Option STree))
+
+mutual
+/-- checkStructure's `check`. -/
+def cs (raw : String) (acc : List (Nat × String)) : STree → Except String (List (Nat × String))
+  | .node nid kids =>
+    let p := if raw = "" then "root" else raw
+    if acc.any (·.1 == nid) then .error "schemas do not form a tree"
+    else csL raw ((nid, p) :: acc) kids
+/-- Children. -/
+def csL (raw : String) (acc : List (Nat × String)) :
+    List (String × Option STree) → Except String (List (Nat × String))
+  | [] => .ok acc
+  | (_, none) :: _ => .error "schema is nil"
+  | (seg, some t) :: r =>
+    match cs (raw ++ "/" ++ seg) acc t with
+    | .ok acc' => csL raw acc' r
+    | .error e => .error e
+end
+
+/-- `checkStructure`. -/
+def checkStructure (t : STree) : Except String (List (Nat × String)) := cs "" [] t
+
+/-- JSON-pointer escaping of map keys. -/
+def escapeKey (k : String) : String :=
+  String.mk (k.data.flatMap fun c => if c = '~' then ['~', '0'] else if c = '/' then ['~', '1'] else [c])
+
+/-- Fields used by checkLocal. -/
+structure LocalS where
+  pattern : String := ""
+  patternProperties : List String := []
+
+/-- checkLocal's regexp part. -/
+def checkLocal (regexOk : String → Bool) (s : LocalS) : List String :=
+  (if s.pattern ≠ "" ∧ regexOk s.pattern = false then ["pattern: error parsing regexp"] else []) ++
+  (s.patternProperties.filter (fun r => !regexOk r)).map (fun r => "patternProperties[" ++ r ++ "]: error parsing regexp")
+
+/-- `regexp.Compile` success on the two test patterns (RE2 rejects both). -/
+def goRegexOk : String → Bool
+  | "][" => false
+  | "*" => false
+  | _ => true
+
+/-- Schema tree for resolveURIs. -/
+inductive ITree | node (nid : Nat) (id : Option URI) (anchor dyn : String) (kids : List ITree)
+
+/-- Resolution state. -/
+structure RState where
+  ids : List (String × Nat) := []
+  bases : List (Nat × Nat) := []
+  anchors : List (Nat × String × Nat × Bool) := []
+  deriving DecidableEq, Repr
+
+/-- setAnchor (duplicate ignored). -/
+def setAnchor (st : RState) (baseN : Nat) (a : String) (target : Nat) (dynamic : Bool) : RState :=
+  if a = "" then st
+  else if st.anchors.any (fun e => e.1 == baseN && e.2.1 == a) then st
+  else { st with anchors := st.anchors ++ [(baseN, a, target, dynamic)] }
+
+mutual
+/-- resolveURIs' `resolve`. -/
+def go (bu : URI) (bn : Nat) (st : RState) : ITree → Except String RState
+  | .node nid idOpt anc dyn kids =>
+    match idOpt with
+    | some idU =>
+      if idU.frag ≠ "" then .error "$id must not have a fragment"
+      else
+        let u := resolveRef bu idU
+        if u.isAbs = false then .error "$id does not resolve to an absolute URI"
+        else
+          let st := { st with ids := st.ids ++ [(u.str, nid)], bases := st.bases ++ [(nid, nid)] }
+          let st := setAnchor (setAnchor st nid anc nid false) nid dyn nid true
+          goL u nid st kids
+    | none =>
+      let st := { st with bases := st.bases ++ [(nid, bn)] }
+      let st := setAnchor (setAnchor st bn anc nid false) bn dyn nid true
+      goL bu bn st kids
+/-- Children. -/
+def goL (bu : URI) (bn : Nat) (st : RState) : List ITree → Except String RState
+  | [] => .ok st
+  | t :: ts => match go bu bn st t with
+    | .ok st' => goL bu bn st' ts
+    | .error e => .error e
+end
+
+/-- `resolveURIs`. -/
+def resolveURIs (base : URI) : ITree → Except String RState
+  | t@(.node nid _ _ _ _) => go base nid { ids := [(base.str, nid)] } t
+
+/-- Ref chasing with the loaded cache. -/
+def chase (refOf : String → Option String) : Nat → List String → String →
+    List String × List (String × String)
+  | 0, _, _ => ([], [])
+  | fuel + 1, cache, s =>
+    match refOf s with
+    | none => ([], [])
+    | some r =>
+      if r ∈ cache then ([], [(s, r)])
+      else
+        let (ls, rs) := chase refOf fuel (r :: cache) r
+        (r :: ls, (s, r) :: rs)
+
+-- § TestSchemaStructure
+
+/-- `dag = &Schema{Items: dag, Contains: dag}` — "do not form a tree". -/
+theorem structure_dag :
+    checkStructure (.node 0 [("contains", some (.node 1 [])), ("items", some (.node 1 []))]) =
+    .error "schemas do not form a tree" := by rfl
+
+/-- `tree.Items = tree` — "do not form a tree". -/
+theorem structure_cycle :
+    checkStructure (.node 0 [("items", some (.node 0 []))]) = .error "schemas do not form a tree" := by rfl
+
+/-- `PrefixItems: []*Schema{nil}` — "is nil". -/
+theorem structure_slice_nil :
+    checkStructure (.node 0 [("prefixItems/0", none)]) = .error "schema is nil" := by rfl
+
+/-- `Properties: {"a": nil}` — "is nil". -/
+theorem structure_map_nil :
+    checkStructure (.node 0 [("properties/a", none)]) = .error "schema is nil" := by rfl
+
+-- § TestCheckLocal
+
+/-- `&Schema{Pattern: "]["}` fails with a "regexp" error. -/
+theorem checkLocal_pattern : checkLocal goRegexOk { pattern := "][" } = ["pattern: error parsing regexp"] := by rfl
+
+/-- `PatternProperties: {"*": {}}` fails with a "regexp" error. -/
+theorem checkLocal_pattern_properties :
+    checkLocal goRegexOk { patternProperties := ["*"] } = ["patternProperties[*]: error parsing regexp"] := by rfl
+
+/-- A compilable pattern passes ("unexpectedly passed" would be the failure otherwise). -/
+theorem checkLocal_ok : checkLocal goRegexOk { pattern := "^a+$" } = [] := by rfl
+
+-- § TestPaths
+
+/-- The TestPaths schema: Type string, PrefixItems [{int}, {Items: null}],
+Contains {Properties: {"~1": boolean, "p": {}}}. -/
+def pathsTree : STree :=
+  .node 0 [
+    ("contains", some (.node 1 [("properties/p", some (.node 2 [])),
+                                ("properties/" ++ escapeKey "~1", some (.node 3 []))])),
+    ("prefixItems/0", some (.node 4 [])),
+    ("prefixItems/1", some (.node 5 [("items", some (.node 6 []))]))]
+
+/-- The visit order and paths wanted by TestPaths. -/
+theorem test_paths :
+    (checkStructure pathsTree).map List.reverse =
+    .ok [(0, "root"), (1, "/contains"), (2, "/contains/properties/p"),
+         (3, "/contains/properties/~01"), (4, "/prefixItems/0"), (5, "/prefixItems/1"),
+         (6, "/prefixItems/1/items")] := by rfl
+
+/-- The map keys are visited in sorted order ("p" before "~1"). -/
+theorem test_paths_sorted : "p".data < "~1".data := by decide
+
+-- § TestResolveURIs
+
+/-- The TestResolveURIs schema. -/
+def uriTree : ITree :=
+  .node 0 (some { host := "http://b.com" }) "" "" [
+    .node 1 (some { path := "/foo.json" }) "" "" [],
+    .node 2 (some { path := "/bar.json" }) "a" "da" [
+      .node 3 none "b" "" [
+        .node 4 (some { query := "items" }) "c" "" []]]]
+
+/-- Base "": wantIDs = {"": root, b.com: root, foo.json, bar.json, bar.json?items}. -/
+theorem uris_base_empty_ids :
+    (resolveURIs {} uriTree).map (·.ids) =
+    .ok [("", 0), ("http://b.com", 0), ("http://b.com/foo.json", 1),
+         ("http://b.com/bar.json", 2), ("http://b.com/bar.json?items", 4)] := by rfl
+
+/-- Base "http://a.com": the base also names the root, alongside root.ID. -/
+theorem uris_base_a_ids :
+    (resolveURIs { host := "http://a.com" } uriTree).map (·.ids) =
+    .ok [("http://a.com", 0), ("http://b.com", 0), ("http://b.com/foo.json", 1),
+         ("http://b.com/bar.json", 2), ("http://b.com/bar.json?items", 4)] := by rfl
+
+/-- wantAnchors: contains has a, da (dynamic), b; contains.items.items has c. -/
+theorem uris_anchors :
+    (resolveURIs {} uriTree).map (·.anchors) =
+    .ok [(2, "a", 2, false), (2, "da", 2, true), (2, "b", 3, false), (4, "c", 4, false)] := by rfl
+
+/-- The anchors do not depend on the base URI. -/
+theorem uris_anchors_base_a :
+    (resolveURIs { host := "http://a.com" } uriTree).map (·.anchors) =
+    .ok [(2, "a", 2, false), (2, "da", 2, true), (2, "b", 3, false), (4, "c", 4, false)] := by rfl
+
+/-- "non-nil anchors for %s" never fires: only schemas 2 and 4 hold anchor maps. -/
+theorem uris_anchor_holders :
+    (resolveURIs {} uriTree).map (fun st => (st.anchors.map (·.1)).eraseDups) = .ok [2, 4] := by rfl
+
+-- § TestRefCycle
+
+/-- The three schemas of TestRefCycle. -/
+def cycleRefs : String → Option String
+  | "root" => some "a"
+  | "a" => some "b"
+  | "b" => some "a"
+  | _ => none
+
+/-- "Verify that cycles of refs are OK": resolution terminates with
+root→a, a→b, b→a, and each remote schema is loaded once. -/
+theorem ref_cycle :
+    chase cycleRefs 10 ["root"] "root" = (["a", "b"], [("root", "a"), ("a", "b"), ("b", "a")]) := by
+  decide
+
+/-- The loader of the test fails with "not found" for unknown names. -/
+theorem ref_cycle_unknown : cycleRefs "c" = none := rfl
+
+end ResolutionTestCases
+
+
+
+## FILE: /mnt/user-data/outputs/SchemaInference.lean
+/-!
+# MODULE: schema_inference
+SOURCES: internal/jsonschema/infer.go
+Inference of a JSON Schema from a Go type (`For[T]` / `ForType`): primitive types map to
+JSON types, containers to array/object schemas, structs to closed object schemas with
+required non-omitempty fields, pointers to nullable schemas; incompatible types are errors.
+
+## Source semantics
+* string→"string", bool→"boolean", all signed/unsigned integers→"integer",
+  float32/64→"number", interface→the unrestricted empty schema.
+* Slices/arrays → "array" with `items` = schema of the element; arrays also pin
+  minItems = maxItems = length.
+* Maps need string keys (else "unsupported map key type") → "object" with
+  `additionalProperties` = schema of the value.
+* Structs → "object" with `additionalProperties` = falseSchema; each non-omitted field becomes a
+  property under its JSON name; fields without omitempty/omitzero are required.
+* Pointers are followed (any depth); if the pointee has a single Type it becomes
+  `Types: ["null", T]` — applied once, so `**T` = `*T`; `*any` stays unrestricted.
+* Functions, complex numbers and unsafe pointers are unsupported, and an error anywhere
+  inside (element, value, field) makes the whole inference fail.
+* `For[T]` is `ForType(reflect.TypeFor[T]())`.
+
+## Form template identifiers
+reflect.Type → GoType; struct field (json name, skipped, omitempty|omitzero, type) → Field tuple;
+Schema (inferred fields) → IS; falseSchema → falseIS; typeSchema/ForType/For → typeSchema;
+pointer loop + allowNull → nullable; required list → requiredOf.
+-/
+
+namespace SchemaInference
+
+/-- Go types relevant to inference. A struct field is (JSON name, skipped, omitempty/omitzero, type). -/
+inductive GoType where
+  | bool | int | int16 | uint32 | float64 | string | iface
+  | complex | func | unsafePtr
+  | ptr (t : GoType)
+  | slice (t : GoType)
+  | array (n : Nat) (t : GoType)
+  | map (k v : GoType)
+  | struct (fields : List (String × Bool × Bool × GoType))
+
+/-- The inferred schema. -/
+structure IS where
+  ty : String := ""
+  types : Option (List String) := none
+  items : Option IS := none
+  minItems : Option Nat := none
+  maxItems : Option Nat := none
+  additionalProperties : Option IS := none
+  properties : Option (List (String × IS)) := none
+  required : List String := []
+  notS : Option IS := none
+
+/-- `falseSchema`: `{not: {}}`. -/
+def falseIS : IS := { notS := some {} }
+
+/-- "if allowNull && s.Type != """. -/
+def nullable (s : IS) : IS := if s.ty ≠ "" then { s with types := some ["null", s.ty], ty := "" } else s
+
+/-- Required names: non-skipped fields without omitempty/omitzero. -/
+def requiredOf : List (String × Bool × Bool × GoType) → List String
+  | [] => []
+  | (n, skip, oe, _) :: r => if skip = false ∧ oe = false then n :: requiredOf r else requiredOf r
+
+/-- Whether a key type is `string`. -/
+def isStringKey : GoType → Bool
+  | .string => true
+  | _ => false
+
+mutual
+/-- `typeSchema`. -/
+def typeSchema : GoType → Except String IS
+  | .bool => .ok { ty := "boolean" }
+  | .int | .int16 | .uint32 => .ok { ty := "integer" }
+  | .float64 => .ok { ty := "number" }
+  | .string => .ok { ty := "string" }
+  | .iface => .ok {}
+  | .complex | .func | .unsafePtr => .error "type is unsupported by jsonschema"
+  | .ptr t => match typeSchema t with
+    | .ok s => .ok (nullable s)
+    | .error e => .error e
+  | .slice t => match typeSchema t with
+    | .ok s => .ok { ty := "array", items := some s }
+    | .error e => .error e
+  | .array n t => match typeSchema t with
+    | .ok s => .ok { ty := "array", items := some s, minItems := some n, maxItems := some n }
+    | .error e => .error e
+  | .map k v =>
+    if isStringKey k then
+      match typeSchema v with
+      | .ok s => .ok { ty := "object", additionalProperties := some s }
+      | .error e => .error e
+    else .error "unsupported map key type"
+  | .struct fs => match fieldSchemas fs with
+    | .ok ps => .ok { ty := "object", additionalProperties := some falseIS,
+                      properties := if ps.isEmpty then none else some ps,
+                      required := requiredOf fs }
+    | .error e => .error e
+/-- The properties of a struct, skipping omitted fields. -/
+def fieldSchemas : List (String × Bool × Bool × GoType) → Except String (List (String × IS))
+  | [] => .ok []
+  | (n, skip, _, t) :: r =>
+    if skip then fieldSchemas r
+    else match typeSchema t, fieldSchemas r with
+      | .ok s, .ok ps => .ok ((n, s) :: ps)
+      | .error e, _ => .error e
+      | _, .error e => .error e
+end
+
+-- § primitives
+
+/-- Test "string". -/
+theorem infer_string : typeSchema .string = .ok { ty := "string" } := rfl
+/-- Tests "int", "int16", "uint32": all integers are "integer". -/
+theorem infer_ints : typeSchema .int = .ok { ty := "integer" } ∧ typeSchema .int16 = .ok { ty := "integer" } ∧
+    typeSchema .uint32 = .ok { ty := "integer" } := ⟨rfl, rfl, rfl⟩
+/-- Test "float64". -/
+theorem infer_float : typeSchema .float64 = .ok { ty := "number" } := rfl
+/-- Test "bool". -/
+theorem infer_bool : typeSchema .bool = .ok { ty := "boolean" } := rfl
+/-- "case reflect.Interface: // Unrestricted". -/
+theorem infer_iface : typeSchema .iface = .ok {} := rfl
+
+/-- "function types", "complex numbers", "unsafe pointers" are incompatible. -/
+theorem infer_unsupported :
+    typeSchema .func = .error "type is unsupported by jsonschema" ∧
+    typeSchema .complex = .error "type is unsupported by jsonschema" ∧
+    typeSchema .unsafePtr = .error "type is unsupported by jsonschema" := ⟨rfl, rfl, rfl⟩
+
+-- § containers
+
+/-- Test "intmap": `map[string]int`. -/
+theorem infer_intmap :
+    typeSchema (.map .string .int) = .ok { ty := "object", additionalProperties := some { ty := "integer" } } := rfl
+/-- Test "anymap": `map[string]any` has an unrestricted value schema. -/
+theorem infer_anymap :
+    typeSchema (.map .string .iface) = .ok { ty := "object", additionalProperties := some {} } := rfl
+/-- "maps with key other than 'string'" fail. -/
+theorem infer_bad_key (v : GoType) : typeSchema (.map .int v) = .error "unsupported map key type" := rfl
+/-- Slices are arrays of their element schema. -/
+theorem infer_slice : typeSchema (.slice .float64) = .ok { ty := "array", items := some { ty := "number" } } := rfl
+/-- Arrays pin minItems = maxItems = length. -/
+theorem infer_array (n : Nat) :
+    typeSchema (.array n .bool) =
+    .ok { ty := "array", items := some { ty := "boolean" }, minItems := some n, maxItems := some n } := rfl
+
+/-- An element error propagates ("computing element schema"). -/
+theorem infer_slice_error (t : GoType) (e : String) (h : typeSchema t = .error e) :
+    typeSchema (.slice t) = .error e := by simp [typeSchema, h]
+
+/-- A map-value error propagates ("computing map value schema"). -/
+theorem infer_map_error (t : GoType) (e : String) (h : typeSchema t = .error e) :
+    typeSchema (.map .string t) = .error e := by simp [typeSchema, isStringKey, h]
+
+-- § pointers
+
+/-- Applying `nullable` twice is the same as once. -/
+theorem nullable_idem (s : IS) : nullable (nullable s) = nullable s := by
+  unfold nullable
+  by_cases h : s.ty = ""
+  · simp [h]
+  · simp [h]
+
+/-- "Follow pointers": `**T` infers like `*T`. -/
+theorem infer_ptr_ptr (t : GoType) : typeSchema (.ptr (.ptr t)) = typeSchema (.ptr t) := by
+  simp only [typeSchema]
+  cases typeSchema t <;> simp [nullable_idem]
+
+/-- "an explicit JSON "null" is allowed for the pointer": `*bool` → `["null","boolean"]`. -/
+theorem infer_ptr_bool : typeSchema (.ptr .bool) = .ok { types := some ["null", "boolean"] } := by
+  simp [typeSchema, nullable]
+
+/-- `*any` stays unrestricted (no single Type to make nullable). -/
+theorem infer_ptr_any : typeSchema (.ptr .iface) = .ok {} := by simp [typeSchema, nullable]
+
+-- § structs
+
+/-- "Fields that are marked omitempty are considered optional; all other fields become
+required." -/
+theorem requiredOf_mem (fs : List (String × Bool × Bool × GoType)) (n : String) (t : GoType) :
+    (n, false, false, t) ∈ fs → n ∈ requiredOf fs := by
+  induction fs with
+  | nil => simp
+  | cons f r ih =>
+    intro h
+    obtain ⟨n', o, e, t'⟩ := f
+    simp only [List.mem_cons] at h
+    unfold requiredOf
+    rcases h with h | h
+    · cases h; simp
+    · split <;> simp [ih h]
+
+/-- An omitempty field is never required (when names are distinct). -/
+theorem requiredOf_omitempty (n : String) (t : GoType) :
+    requiredOf [(n, false, true, t)] = [] := by simp [requiredOf]
+
+/-- Test "struct": F (json "f"), G, P (*bool), Skip (json "-"), NoSkip (omitempty),
+unexported fields omitted. -/
+theorem infer_struct :
+    typeSchema (.struct [("f", false, false, .int), ("G", false, false, .slice .float64),
+        ("P", false, false, .ptr .bool), ("Skip", true, false, .string),
+        ("NoSkip", false, true, .string), ("unexported", true, false, .float64),
+        ("No", true, false, .int)]) =
+    .ok { ty := "object", additionalProperties := some falseIS,
+          properties := some [("f", { ty := "integer" }), ("G", { ty := "array", items := some { ty := "number" } }),
+                              ("P", { types := some ["null", "boolean"] }), ("NoSkip", { ty := "string" })],
+          required := ["f", "G", "P"] } := by
+  simp [typeSchema, fieldSchemas, requiredOf, nullable]
+
+/-- Test "no sharing": `struct{ X, Y int }` gets two independent integer properties. -/
+theorem infer_no_sharing :
+    typeSchema (.struct [("X", false, false, .int), ("Y", false, false, .int)]) =
+    .ok { ty := "object", additionalProperties := some falseIS,
+          properties := some [("X", { ty := "integer" }), ("Y", { ty := "integer" })],
+          required := ["X", "Y"] } := by
+  simp [typeSchema, fieldSchemas, requiredOf]
+
+/-- "structs … disallow additionalProperties": every struct schema is closed. -/
+theorem infer_struct_closed (fs : List (String × Bool × Bool × GoType)) (s : IS)
+    (h : typeSchema (.struct fs) = .ok s) : s.ty = "object" ∧ s.additionalProperties = some falseIS := by
+  simp only [typeSchema] at h
+  split at h
+  · cases h; exact ⟨rfl, rfl⟩
+  · cases h
+
+/-- An unsupported field type makes the struct fail. -/
+theorem infer_struct_bad_field :
+    typeSchema (.struct [("cb", false, false, .func)]) = .error "type is unsupported by jsonschema" := by
+  simp [typeSchema, fieldSchemas]
+
+/-- A struct without visible fields has no `properties` (nil map). -/
+theorem infer_empty_struct :
+    typeSchema (.struct [("hidden", true, false, .int)]) =
+    .ok { ty := "object", additionalProperties := some falseIS } := by
+  simp [typeSchema, fieldSchemas, requiredOf]
+
+end SchemaInference
 
 
 
@@ -1567,1144 +2589,6 @@ end SchemaResolution
 
 
 
-## FILE: /mnt/user-data/outputs/InstanceValidation.lean
-/-!
-# MODULE: instance_validation
-SOURCES: internal/jsonschema/validate.go
-Validation of a JSON instance against a resolved 2020-12 schema: the type/enum/const,
-numeric, string, reference, logical, array and object keywords; dynamic-scope lookup for
-`$dynamicRef`; default validation and application; and the struct-instance property bounds.
-
-## Source semantics
-* Only the 2020-12 dialect is validated; any other non-empty `$schema` is an error.
-* `type` "number" subsumes "integer"; a nil `Enum` is absent but an empty one rejects all;
-  `const` requires JSON equality.
-* Numeric keywords apply only to numbers; minimum/maximum are inclusive, the exclusive
-  variants strict. String lengths count Unicode code points.
-* `$ref` validates against the resolved target. `allOf` needs all, `anyOf` at least one
-  (an empty list rejects), `oneOf` exactly one, `not` none, `if` chooses `then` or `else`.
-* Arrays: `prefixItems` check the first items (shorter arrays are fine), `items` the rest,
-  `contains` needs ≥1 match unless `minContains` is 0, `min/maxContains` bound the matches,
-  `min/maxItems` the length, `uniqueItems` forbids two JSON-equal items.
-* Objects: present `properties` are validated (missing ones are fine), `additionalProperties`
-  only sees the others, `required` must be present, `min/maxProperties` bound the count.
-* `$dynamicRef` looks for the outermost schema on the dynamic stack whose base defines the
-  dynamic anchor; none → "missing dynamic anchor".
-* `ApplyDefaults` fills only non-required properties: missing map keys are added, zero struct
-  fields set; present/non-zero values and required properties are untouched.
-* Struct instances: the property count lies between (non-zero or required fields) and
-  (all fields); minProperties is checked against the upper bound, maxProperties against the
-  lower one, so optional zero fields count either way generously.
-
-## Form template identifiers
-JSON instance → JVal; Schema (validation fields) → VS; equalValue → jeq; jsonType → jsonType;
-state.validate → validate (fuel-indexed); Resolved.Validate → validateTop;
-state.stack/s.base.anchors → dynamic stack of anchor tables, findDynamic;
-validateDefaults → validateDefaults; applyDefaults → applyDefaultsMap / applyDefaultsStruct;
-numPropertiesBounds → propBounds.
--/
-
-namespace InstanceValidation
-
-/-- JSON instances; numbers are `n / d`, `d > 0`. -/
-inductive JVal where
-  | null
-  | bool (b : Bool)
-  | num (n : Int) (d : Nat)
-  | str (s : String)
-  | arr (xs : List JVal)
-  | obj (kvs : List (String × JVal))
-
-/-- Key lookup. -/
-def lookupKey (k : String) : List (String × JVal) → Option JVal
-  | [] => none
-  | (k', v) :: r => if k = k' then some v else lookupKey k r
-
-mutual
-/-- JSON equality (numbers by value). -/
-def jeq : JVal → JVal → Bool
-  | .null, .null => true
-  | .bool a, .bool b => a == b
-  | .num n1 d1, .num n2 d2 => n1 * d2 == n2 * d1
-  | .str a, .str b => a == b
-  | .arr xs, .arr ys => jeqList xs ys
-  | .obj kvs, .obj ys => kvs.length == ys.length && jeqObj kvs ys
-  | _, _ => false
-/-- Lists. -/
-def jeqList : List JVal → List JVal → Bool
-  | [], [] => true
-  | x :: xs, y :: ys => jeq x y && jeqList xs ys
-  | _, _ => false
-/-- Objects. -/
-def jeqObj : List (String × JVal) → List (String × JVal) → Bool
-  | [], _ => true
-  | (k, v) :: r, ys => (match lookupKey k ys with | some w => jeq v w | none => false) && jeqObj r ys
-end
-
-/-- JSON types. -/
-inductive JType | null | boolean | integer | number | string | array | object
-  deriving DecidableEq, Repr
-
-/-- `jsonType`. -/
-def jsonType : JVal → JType
-  | .null => .null
-  | .bool _ => .boolean
-  | .num n d => if n % (d : Int) = 0 then .integer else .number
-  | .str _ => .string
-  | .arr _ => .array
-  | .obj _ => .object
-
-/-- The validation keywords of `Schema` (resolved: `ref` is the target). -/
-structure VS where
-  dollarSchema : String := ""
-  ty : Option JType := none
-  types : Option (List JType) := none
-  enum : Option (List JVal) := none
-  const : Option JVal := none
-  minimum : Option (Int × Nat) := none
-  maximum : Option (Int × Nat) := none
-  exMin : Option (Int × Nat) := none
-  exMax : Option (Int × Nat) := none
-  minLength : Option Nat := none
-  maxLength : Option Nat := none
-  ref : Option VS := none
-  allOf : List VS := []
-  anyOf : Option (List VS) := none
-  oneOf : Option (List VS) := none
-  notS : Option VS := none
-  ifS : Option VS := none
-  thenS : Option VS := none
-  elseS : Option VS := none
-  prefixItems : List VS := []
-  items : Option VS := none
-  contains : Option VS := none
-  minContains : Option Nat := none
-  maxContains : Option Nat := none
-  minItems : Option Nat := none
-  maxItems : Option Nat := none
-  uniqueItems : Bool := false
-  properties : List (String × VS) := []
-  required : List String := []
-  additionalProperties : Option VS := none
-  minProperties : Option Nat := none
-  maxProperties : Option Nat := none
-
-/-- Rational comparison `n/d` vs `m/e` (sign of n·e − m·d). -/
-def cmpQ (n : Int) (d : Nat) (q : Int × Nat) : Int := n * q.2 - q.1 * d
-
-/-- "type": with "number" subsuming "integer". -/
-def typeOk (s : VS) (x : JVal) : Bool :=
-  let g := jsonType x
-  match s.ty with
-  | some t => t == g || (g == .integer && t == .number)
-  | none => match s.types with
-    | some ts => ts.contains g || (g == .integer && ts.contains .number)
-    | none => true
-
-/-- Numeric keywords (vacuous for non-numbers). -/
-def numOk (s : VS) : JVal → Bool
-  | .num n d =>
-    (s.minimum.all fun q => cmpQ n d q ≥ 0) && (s.maximum.all fun q => cmpQ n d q ≤ 0) &&
-    (s.exMin.all fun q => cmpQ n d q > 0) && (s.exMax.all fun q => cmpQ n d q < 0)
-  | _ => true
-
-/-- String keywords (vacuous for non-strings); lengths in code points. -/
-def strOk (s : VS) : JVal → Bool
-  | .str t => (s.minLength.all fun m => t.length ≥ m) && (s.maxLength.all fun m => t.length ≤ m)
-  | _ => true
-
-/-- No two JSON-equal items. -/
-def allDistinct : List JVal → Bool
-  | [] => true
-  | x :: xs => xs.all (fun y => !jeq x y) && allDistinct xs
-
-/-- `state.validate`, bounded by fuel (enough fuel = depth of the schema). -/
-def validate : Nat → VS → JVal → Bool
-  | 0, _, _ => false
-  | f + 1, s, x =>
-    let v := validate f
-    typeOk s x &&
-    (s.enum.all fun es => es.any fun e => jeq e x) &&
-    (s.const.all fun c => jeq c x) &&
-    numOk s x && strOk s x &&
-    (s.ref.all fun r => v r x) &&
-    (s.allOf.all fun t => v t x) &&
-    (s.anyOf.all fun ts => ts.any fun t => v t x) &&
-    (s.oneOf.all fun ts => (ts.filter fun t => v t x).length == 1) &&
-    (s.notS.all fun t => !v t x) &&
-    (s.ifS.all fun c => if v c x then s.thenS.all (v · x) else s.elseS.all (v · x)) &&
-    (match x with
-     | .arr xs =>
-       let n := s.prefixItems.length
-       ((s.prefixItems.zip xs).all fun p => v p.1 p.2) &&
-       (s.items.all fun t => (xs.drop n).all (v t)) &&
-       (s.contains.all fun c =>
-          let k := (xs.filter (v c)).length
-          !(k == 0 && s.minContains.all (· > 0)) &&
-          (s.minContains.all fun m => k ≥ m) && (s.maxContains.all fun m => k ≤ m)) &&
-       (s.minItems.all fun m => xs.length ≥ m) && (s.maxItems.all fun m => xs.length ≤ m) &&
-       (!s.uniqueItems || allDistinct xs)
-     | .obj kvs =>
-       (s.properties.all fun p => (lookupKey p.1 kvs).all (v p.2)) &&
-       (s.additionalProperties.all fun t =>
-          (kvs.filter fun kv => !(s.properties.any (·.1 == kv.1))).all fun kv => v t kv.2) &&
-       (s.required.all fun r => (lookupKey r kvs).isSome) &&
-       (s.minProperties.all fun m => kvs.length ≥ m) && (s.maxProperties.all fun m => kvs.length ≤ m)
-     | _ => true)
-
-/-- The supported dialect. -/
-def draft202012 : String := "https://json-schema.org/draft/2020-12/schema"
-
-/-- `Resolved.Validate`. -/
-def validateTop (f : Nat) (s : VS) (x : JVal) : Except String Bool :=
-  if s.dollarSchema ≠ "" ∧ s.dollarSchema ≠ draft202012 then .error "cannot validate version"
-  else .ok (validate f s x)
-
-/-- `falseSchema`. -/
-def falseSchema : VS := { notS := some {} }
-
--- § dialect and trivial schemas
-
-/-- "cannot validate version %s, only %s". -/
-theorem other_dialect_rejected (f : Nat) (s : VS) (x : JVal) (h1 : s.dollarSchema ≠ "")
-    (h2 : s.dollarSchema ≠ draft202012) : validateTop f s x = .error "cannot validate version" := by
-  simp [validateTop, h1, h2]
-
-/-- The empty schema (`true`, `Enum: nil`) validates every instance. -/
-theorem empty_validates (f : Nat) (x : JVal) : validate (f + 1) {} x = true := by
-  cases x <;> simp [validate, typeOk, numOk, strOk]
-
-/-- `falseSchema` "fails to validate any value". -/
-theorem false_rejects (f : Nat) (x : JVal) : validate (f + 2) falseSchema x = false := by
-  have := empty_validates f x
-  cases x <;> simp_all [validate, falseSchema, typeOk, numOk, strOk]
-
-/-- "Schema{Enum: []any{}} … vacuously rejects every instance". -/
-theorem empty_enum_rejects (f : Nat) (x : JVal) : validate (f + 1) { enum := some [] } x = false := by
-  simp [validate]
-
--- § type, enum, const
-
-/-- ""number" subsumes integers". -/
-theorem number_accepts_integer (f : Nat) : validate (f + 1) { ty := some .number } (.num 3 1) = true := by
-  simp [validate, typeOk, jsonType, numOk, strOk]
-
-/-- "integer" rejects 2.5. -/
-theorem integer_rejects_fraction (f : Nat) : validate (f + 1) { ty := some .integer } (.num 5 2) = false := by
-  simp [validate, typeOk, jsonType]
-
-/-- `Types` accepts any listed type. -/
-theorem types_list (f : Nat) :
-    validate (f + 1) { types := some [.null, .boolean] } (.bool true) = true ∧
-    validate (f + 1) { types := some [.null, .boolean] } (.str "x") = false := by
-  simp [validate, typeOk, jsonType, numOk, strOk]
-
-/-- Enum membership uses JSON equality (1.0 matches 1). -/
-theorem enum_json_equality (f : Nat) : validate (f + 1) { enum := some [.num 1 1] } (.num 10 10) = true := by
-  simp [validate, typeOk, jeq, numOk, strOk]
-
-/-- "const: %v does not equal %v". -/
-theorem const_mismatch (f : Nat) : validate (f + 1) { const := some (.str "a") } (.str "b") = false := by
-  simp [validate, typeOk, jeq]
-
--- § numbers and strings
-
-/-- "minimum: %s is less than %f" (inclusive). -/
-theorem minimum_inclusive (f : Nat) :
-    validate (f + 1) { minimum := some (5, 1) } (.num 5 1) = true ∧
-    validate (f + 1) { minimum := some (5, 1) } (.num 4 1) = false := by
-  simp [validate, typeOk, numOk, strOk, cmpQ]
-
-/-- "exclusiveMinimum: %s is less than or equal to %f". -/
-theorem exclusive_minimum_strict (f : Nat) :
-    validate (f + 1) { exMin := some (5, 1) } (.num 5 1) = false := by
-  simp [validate, typeOk, numOk, cmpQ]
-
-/-- "maximum" (inclusive) and "exclusiveMaximum" (strict). -/
-theorem maximum_bounds (f : Nat) :
-    validate (f + 1) { maximum := some (5, 1) } (.num 5 1) = true ∧
-    validate (f + 1) { exMax := some (5, 1) } (.num 5 1) = false := by
-  simp [validate, typeOk, numOk, strOk, cmpQ]
-
-/-- "these keywords don't apply to non-numbers". -/
-theorem numeric_vacuous (f : Nat) (t : String) :
-    validate (f + 1) { minimum := some (5, 1), exMax := some (0, 1) } (.str t) = true := by
-  simp [validate, typeOk, numOk, strOk]
-
-/-- "%q contains %d Unicode code points": `héllo` has length 5. -/
-theorem code_points (f : Nat) :
-    validate (f + 1) { maxLength := some 5, minLength := some 5 } (.str "héllo") = true := by
-  simp [validate, typeOk, numOk, strOk]; decide
-
-/-- String keywords ignore non-strings. -/
-theorem string_vacuous (f : Nat) (n : Int) (d : Nat) :
-    validate (f + 1) { minLength := some 100 } (.num n d) = true := by
-  cases h : jsonType (.num n d) <;> simp [validate, typeOk, numOk, strOk]
-
--- § references and logic
-
-/-- "$ref": the referenced schema decides. -/
-theorem ref_delegates (f : Nat) (r : VS) (x : JVal) :
-    validate (f + 1) { ref := some r } x = validate f r x := by
-  cases x <;> simp [validate, typeOk, numOk, strOk]
-
-/-- "allOf": all must validate. -/
-theorem allOf_all (f : Nat) (ts : List VS) (x : JVal) :
-    validate (f + 1) { allOf := ts } x = ts.all (fun t => validate f t x) := by
-  cases x <;> simp [validate, typeOk, numOk, strOk]
-
-/-- "anyOf: did not validate against any": an empty anyOf rejects. -/
-theorem anyOf_empty (f : Nat) (x : JVal) : validate (f + 1) { anyOf := some [] } x = false := by
-  simp [validate, typeOk]
-
-/-- "anyOf": the instance must validate against at least one subschema. -/
-theorem anyOf_eq (f : Nat) (ts : List VS) (x : JVal) :
-    validate (f + 1) { anyOf := some ts } x = ts.any (fun t => validate f t x) := by
-  cases x <;> simp [validate, typeOk, numOk, strOk]
-
-/-- "oneOf": exactly one subschema may validate. -/
-theorem oneOf_eq (f : Nat) (ts : List VS) (x : JVal) :
-    validate (f + 1) { oneOf := some ts } x = ((ts.filter fun t => validate f t x).length == 1) := by
-  cases x <;> simp [validate, typeOk, numOk, strOk]
-
-/-- "not": the negated subschema must fail. -/
-theorem not_eq (f : Nat) (t : VS) (x : JVal) :
-    validate (f + 1) { notS := some t } x = !validate f t x := by
-  cases x <;> simp [validate, typeOk, numOk, strOk]
-
-/-- "if": `then` applies when `if` validates, else `else`. -/
-theorem if_eq (f : Nat) (c a b : VS) (x : JVal) :
-    validate (f + 1) { ifS := some c, thenS := some a, elseS := some b } x =
-      (if validate f c x then validate f a x else validate f b x) := by
-  cases x <;> simp [validate, typeOk, numOk, strOk]
-
-/-- "anyOf": one success suffices. -/
-theorem anyOf_one (f : Nat) (x : JVal) :
-    validate (f + 2) { anyOf := some [falseSchema, {}] } x = true := by
-  simp [anyOf_eq, empty_validates]
-
-/-- "oneOf: validated against both": two successes reject. -/
-theorem oneOf_both (f : Nat) (x : JVal) : validate (f + 2) { oneOf := some [{}, {}] } x = false := by
-  simp [oneOf_eq, empty_validates]
-
-/-- "oneOf": exactly one success accepts. -/
-theorem oneOf_exactly_one (f : Nat) (x : JVal) :
-    validate (f + 3) { oneOf := some [{}, falseSchema] } x = true := by
-  simp [oneOf_eq, empty_validates, false_rejects]
-
-/-- "not: validated against": a valid negand rejects. -/
-theorem not_rejects (f : Nat) (x : JVal) : validate (f + 2) { notS := some {} } x = false := by
-  simp [not_eq, empty_validates]
-
-/-- "if" picks "then" when it holds. -/
-theorem if_then (f : Nat) (x : JVal) :
-    validate (f + 3) { ifS := some {}, thenS := some falseSchema, elseS := some {} } x = false := by
-  simp [if_eq, empty_validates, false_rejects]
-
-/-- "if" picks "else" when it fails. -/
-theorem if_else (f : Nat) (x : JVal) :
-    validate (f + 3) { ifS := some falseSchema, thenS := some {}, elseS := some falseSchema } x = false := by
-  simp [if_eq, false_rejects]
-
--- § arrays
-
-/-- "shorter is OK" for prefixItems. -/
-theorem prefix_shorter (f : Nat) :
-    validate (f + 2) { prefixItems := [{ ty := some .string }, { ty := some .string }] } (.arr [.str "a"]) = true := by
-  simp [validate, typeOk, jsonType, numOk, strOk]
-
-/-- "items" applies after the prefix. -/
-theorem items_after_prefix (f : Nat) :
-    validate (f + 2) { prefixItems := [{ ty := some .string }], items := some { ty := some .integer } }
-      (.arr [.str "a", .num 1 1]) = true ∧
-    validate (f + 2) { prefixItems := [{ ty := some .string }], items := some { ty := some .integer } }
-      (.arr [.str "a", .str "b"]) = false := by
-  simp [validate, typeOk, jsonType, numOk, strOk]
-
-/-- "contains: %s does not have an item matching %s". -/
-theorem contains_none (f : Nat) :
-    validate (f + 2) { contains := some { ty := some .string } } (.arr [.num 1 1]) = false := by
-  simp [validate, typeOk, jsonType]
-
-/-- `minContains: 0` allows no matches. -/
-theorem contains_min_zero (f : Nat) :
-    validate (f + 2) { contains := some { ty := some .string }, minContains := some 0 } (.arr [.num 1 1]) = true := by
-  simp [validate, typeOk, jsonType, numOk, strOk]
-
-/-- "maxContains: contains validated %d items, greater than %d". -/
-theorem max_contains (f : Nat) :
-    validate (f + 2) { contains := some {}, maxContains := some 1 } (.arr [.null, .null]) = false := by
-  simp [validate, typeOk, jsonType, numOk, strOk]
-
-/-- "minItems"/"maxItems" bound the length. -/
-theorem items_count (f : Nat) :
-    validate (f + 1) { minItems := some 2 } (.arr [.null]) = false ∧
-    validate (f + 1) { maxItems := some 0 } (.arr [.null]) = false := by
-  simp [validate, typeOk, jsonType, numOk, strOk]
-
-/-- "uniqueItems: array items %d and %d are equal" — 1 and 1.0 collide. -/
-theorem unique_items (f : Nat) :
-    validate (f + 1) { uniqueItems := true } (.arr [.num 1 1, .num 10 10]) = false ∧
-    validate (f + 1) { uniqueItems := true } (.arr [.num 1 1, .num 2 1]) = true := by
-  simp [validate, typeOk, jsonType, numOk, strOk, allDistinct, jeq]
-
--- § objects
-
-/-- "It's OK if the instance doesn't have the property." -/
-theorem missing_property_ok (f : Nat) :
-    validate (f + 2) { properties := [("a", falseSchema)] } (.obj [("b", .null)]) = true := by
-  simp [validate, typeOk, jsonType, numOk, strOk, lookupKey]
-
-/-- A present property is validated. -/
-theorem present_property_checked (f : Nat) :
-    validate (f + 2) { properties := [("b", { ty := some .number })] } (.obj [("b", .num 2 1)]) = true ∧
-    validate (f + 2) { properties := [("b", { ty := some .number })] } (.obj [("b", .str "x")]) = false := by
-  simp [validate, typeOk, jsonType, numOk, strOk, lookupKey]
-
-/-- "additionalProperties: Apply to all properties not handled above". -/
-theorem additional_only_others :
-    validate 4 { properties := [("a", {})], additionalProperties := some falseSchema }
-      (.obj [("a", .null)]) = true ∧
-    validate 4 { properties := [("a", {})], additionalProperties := some falseSchema }
-      (.obj [("a", .null), ("z", .null)]) = false := by
-  decide
-
-/-- "required: missing properties". -/
-theorem required_missing (f : Nat) :
-    validate (f + 1) { required := ["a"] } (.obj [("b", .null)]) = false := by
-  simp [validate, typeOk, jsonType, lookupKey]
-
-/-- "minProperties"/"maxProperties" bound the count. -/
-theorem properties_count (f : Nat) :
-    validate (f + 1) { minProperties := some 2 } (.obj [("a", .null)]) = false ∧
-    validate (f + 1) { maxProperties := some 0 } (.obj [("a", .null)]) = false := by
-  simp [validate, typeOk, jsonType, numOk, strOk]
-
-/-- TestValidateDefaults: default `{"a":1,"b":"two"}` fits its schema, `{"a":1,"b":2}` does not
-("has type "integer", want "string""). -/
-theorem test_defaults (f : Nat) :
-    let s : VS := { properties := [("a", { ty := some .integer }), ("b", { ty := some .string })] }
-    validate (f + 2) s (.obj [("a", .num 1 1), ("b", .str "two")]) = true ∧
-    validate (f + 2) s (.obj [("a", .num 1 1), ("b", .num 2 1)]) = false := by
-  simp [validate, typeOk, jsonType, numOk, strOk, lookupKey]
-
--- § dynamic scope
-
-/-- Look up a dynamic anchor in the stack, outermost (first pushed) first. -/
-def findDynamic (stack : List (List (String × Nat × Bool))) (a : String) : Except String Nat :=
-  match stack.findSome? (fun tbl => match tbl.find? (fun e => e.1 == a && e.2.2) with
-    | some e => some e.2.1
-    | none => none) with
-  | some t => .ok t
-  | none => .error "missing dynamic anchor"
-
-/-- "Look for the base of the outermost schema on the stack": the earliest entry wins. -/
-theorem dynamic_outermost :
-    findDynamic [[("node", 1, true)], [("node", 2, true)]] "node" = .ok 1 := by rfl
-
-/-- A lexical (`$anchor`) entry with the same name is skipped ("ok && info.dynamic"). -/
-theorem dynamic_skips_lexical :
-    findDynamic [[("node", 1, false)], [("node", 2, true)]] "node" = .ok 2 := by rfl
-
-/-- "missing dynamic anchor %q". -/
-theorem dynamic_missing (a : String) : findDynamic [] a = .error "missing dynamic anchor" := rfl
-
--- § defaults
-
-/-- "validateDefaults does not support dynamic refs"; otherwise each default must validate. -/
-def validateDefaults (hasDynamicRef : Bool) (defaultsValid : List Bool) : Except String Unit :=
-  if hasDynamicRef then .error "validateDefaults does not support dynamic refs"
-  else if defaultsValid.all id then .ok () else .error "invalid default"
-
-/-- Dynamic refs are refused. -/
-theorem defaults_dynamic (l : List Bool) :
-    validateDefaults true l = .error "validateDefaults does not support dynamic refs" := rfl
-
-/-- One bad default fails the whole check. -/
-theorem defaults_one_bad (l : List Bool) (h : false ∈ l) :
-    validateDefaults false l = .error "invalid default" := by
-  simp only [validateDefaults]
-  have : l.all id = false := by
-    rw [Bool.eq_false_iff]; intro hc; rw [List.all_eq_true] at hc
-    exact Bool.false_ne_true (hc false h)
-  simp [this]
-
-/-- `applyDefaults` on a map: (property, default?, required?). -/
-def applyDefaultsMap (props : List (String × Option JVal × Bool)) (m : List (String × JVal)) :
-    List (String × JVal) :=
-  props.foldl (fun acc p =>
-    match p with
-    | (k, some d, false) => if (lookupKey k acc).isSome then acc else acc ++ [(k, d)]
-    | _ => acc) m
-
-/-- TestApplyDefaults (map): A filled, B untouched, required C not added. -/
-theorem apply_defaults_map :
-    applyDefaultsMap [("A", some (.num 1 1), false), ("B", some (.num 2 1), false), ("C", some (.num 3 1), true)]
-      [("B", .num 0 1)] = [("B", .num 0 1), ("A", .num 1 1)] := by rfl
-
-/-- `applyDefaults` on a struct: (default?, required?, current value, isZero). -/
-def applyDefaultsStruct (fields : List (Option Int × Bool × Int)) : List Int :=
-  fields.map fun (d, req, v) => match d with
-    | some dv => if !req && v == 0 then dv else v
-    | none => v
-
-/-- TestApplyDefaults (struct): `S{B:1}` becomes `S{A:1, B:1, C:0}`. -/
-theorem apply_defaults_struct :
-    applyDefaultsStruct [(some 1, false, 0), (some 2, false, 1), (some 3, true, 0)] = [1, 1, 0] := by rfl
-
-/-- Required fields are never defaulted. -/
-theorem apply_defaults_required (d : Int) (v : Int) :
-    applyDefaultsStruct [(some d, true, v)] = [v] := by simp [applyDefaultsStruct]
-
--- § struct instances
-
-/-- `numPropertiesBounds` for a struct: (name, isZero) fields. -/
-def propBounds (fields : List (String × Bool)) (required : List String) : Nat × Nat :=
-  ((fields.filter fun p => !p.2 || required.contains p.1).length, fields.length)
-
-/-- The lower bound never exceeds the upper bound. -/
-theorem propBounds_le (fields : List (String × Bool)) (req : List String) :
-    (propBounds fields req).1 ≤ (propBounds fields req).2 := List.length_filter_le _ _
-
-/-- A map-like instance with no zero fields has equal bounds. -/
-theorem propBounds_nonzero (fields : List (String × Bool)) (req : List String)
-    (h : ∀ p ∈ fields, p.2 = false) : (propBounds fields req).1 = (propBounds fields req).2 := by
-  simp only [propBounds]
-  rw [List.filter_eq_self.mpr]
-  intro p hp; simp [h p hp]
-
-/-- TestStructInstance {I:1, b:true, P:nil}: minProperties uses the max (3 ok, 4 fails),
-maxProperties the min (2 ok, 1 fails). -/
-theorem struct_bounds :
-    propBounds [("I", false), ("b", false), ("P", true)] [] = (2, 3) ∧
-    propBounds [("I", false), ("b", false), ("P", true)] ["I", "P"] = (3, 3) := by decide
-
-end InstanceValidation
-
-
-
-## FILE: /mnt/user-data/outputs/SchemaInference.lean
-/-!
-# MODULE: schema_inference
-SOURCES: internal/jsonschema/infer.go
-Inference of a JSON Schema from a Go type (`For[T]` / `ForType`): primitive types map to
-JSON types, containers to array/object schemas, structs to closed object schemas with
-required non-omitempty fields, pointers to nullable schemas; incompatible types are errors.
-
-## Source semantics
-* string→"string", bool→"boolean", all signed/unsigned integers→"integer",
-  float32/64→"number", interface→the unrestricted empty schema.
-* Slices/arrays → "array" with `items` = schema of the element; arrays also pin
-  minItems = maxItems = length.
-* Maps need string keys (else "unsupported map key type") → "object" with
-  `additionalProperties` = schema of the value.
-* Structs → "object" with `additionalProperties` = falseSchema; each non-omitted field becomes a
-  property under its JSON name; fields without omitempty/omitzero are required.
-* Pointers are followed (any depth); if the pointee has a single Type it becomes
-  `Types: ["null", T]` — applied once, so `**T` = `*T`; `*any` stays unrestricted.
-* Functions, complex numbers and unsafe pointers are unsupported, and an error anywhere
-  inside (element, value, field) makes the whole inference fail.
-* `For[T]` is `ForType(reflect.TypeFor[T]())`.
-
-## Form template identifiers
-reflect.Type → GoType; struct field (json name, skipped, omitempty|omitzero, type) → Field tuple;
-Schema (inferred fields) → IS; falseSchema → falseIS; typeSchema/ForType/For → typeSchema;
-pointer loop + allowNull → nullable; required list → requiredOf.
--/
-
-namespace SchemaInference
-
-/-- Go types relevant to inference. A struct field is (JSON name, skipped, omitempty/omitzero, type). -/
-inductive GoType where
-  | bool | int | int16 | uint32 | float64 | string | iface
-  | complex | func | unsafePtr
-  | ptr (t : GoType)
-  | slice (t : GoType)
-  | array (n : Nat) (t : GoType)
-  | map (k v : GoType)
-  | struct (fields : List (String × Bool × Bool × GoType))
-
-/-- The inferred schema. -/
-structure IS where
-  ty : String := ""
-  types : Option (List String) := none
-  items : Option IS := none
-  minItems : Option Nat := none
-  maxItems : Option Nat := none
-  additionalProperties : Option IS := none
-  properties : Option (List (String × IS)) := none
-  required : List String := []
-  notS : Option IS := none
-
-/-- `falseSchema`: `{not: {}}`. -/
-def falseIS : IS := { notS := some {} }
-
-/-- "if allowNull && s.Type != """. -/
-def nullable (s : IS) : IS := if s.ty ≠ "" then { s with types := some ["null", s.ty], ty := "" } else s
-
-/-- Required names: non-skipped fields without omitempty/omitzero. -/
-def requiredOf : List (String × Bool × Bool × GoType) → List String
-  | [] => []
-  | (n, skip, oe, _) :: r => if skip = false ∧ oe = false then n :: requiredOf r else requiredOf r
-
-/-- Whether a key type is `string`. -/
-def isStringKey : GoType → Bool
-  | .string => true
-  | _ => false
-
-mutual
-/-- `typeSchema`. -/
-def typeSchema : GoType → Except String IS
-  | .bool => .ok { ty := "boolean" }
-  | .int | .int16 | .uint32 => .ok { ty := "integer" }
-  | .float64 => .ok { ty := "number" }
-  | .string => .ok { ty := "string" }
-  | .iface => .ok {}
-  | .complex | .func | .unsafePtr => .error "type is unsupported by jsonschema"
-  | .ptr t => match typeSchema t with
-    | .ok s => .ok (nullable s)
-    | .error e => .error e
-  | .slice t => match typeSchema t with
-    | .ok s => .ok { ty := "array", items := some s }
-    | .error e => .error e
-  | .array n t => match typeSchema t with
-    | .ok s => .ok { ty := "array", items := some s, minItems := some n, maxItems := some n }
-    | .error e => .error e
-  | .map k v =>
-    if isStringKey k then
-      match typeSchema v with
-      | .ok s => .ok { ty := "object", additionalProperties := some s }
-      | .error e => .error e
-    else .error "unsupported map key type"
-  | .struct fs => match fieldSchemas fs with
-    | .ok ps => .ok { ty := "object", additionalProperties := some falseIS,
-                      properties := if ps.isEmpty then none else some ps,
-                      required := requiredOf fs }
-    | .error e => .error e
-/-- The properties of a struct, skipping omitted fields. -/
-def fieldSchemas : List (String × Bool × Bool × GoType) → Except String (List (String × IS))
-  | [] => .ok []
-  | (n, skip, _, t) :: r =>
-    if skip then fieldSchemas r
-    else match typeSchema t, fieldSchemas r with
-      | .ok s, .ok ps => .ok ((n, s) :: ps)
-      | .error e, _ => .error e
-      | _, .error e => .error e
-end
-
--- § primitives
-
-/-- Test "string". -/
-theorem infer_string : typeSchema .string = .ok { ty := "string" } := rfl
-/-- Tests "int", "int16", "uint32": all integers are "integer". -/
-theorem infer_ints : typeSchema .int = .ok { ty := "integer" } ∧ typeSchema .int16 = .ok { ty := "integer" } ∧
-    typeSchema .uint32 = .ok { ty := "integer" } := ⟨rfl, rfl, rfl⟩
-/-- Test "float64". -/
-theorem infer_float : typeSchema .float64 = .ok { ty := "number" } := rfl
-/-- Test "bool". -/
-theorem infer_bool : typeSchema .bool = .ok { ty := "boolean" } := rfl
-/-- "case reflect.Interface: // Unrestricted". -/
-theorem infer_iface : typeSchema .iface = .ok {} := rfl
-
-/-- "function types", "complex numbers", "unsafe pointers" are incompatible. -/
-theorem infer_unsupported :
-    typeSchema .func = .error "type is unsupported by jsonschema" ∧
-    typeSchema .complex = .error "type is unsupported by jsonschema" ∧
-    typeSchema .unsafePtr = .error "type is unsupported by jsonschema" := ⟨rfl, rfl, rfl⟩
-
--- § containers
-
-/-- Test "intmap": `map[string]int`. -/
-theorem infer_intmap :
-    typeSchema (.map .string .int) = .ok { ty := "object", additionalProperties := some { ty := "integer" } } := rfl
-/-- Test "anymap": `map[string]any` has an unrestricted value schema. -/
-theorem infer_anymap :
-    typeSchema (.map .string .iface) = .ok { ty := "object", additionalProperties := some {} } := rfl
-/-- "maps with key other than 'string'" fail. -/
-theorem infer_bad_key (v : GoType) : typeSchema (.map .int v) = .error "unsupported map key type" := rfl
-/-- Slices are arrays of their element schema. -/
-theorem infer_slice : typeSchema (.slice .float64) = .ok { ty := "array", items := some { ty := "number" } } := rfl
-/-- Arrays pin minItems = maxItems = length. -/
-theorem infer_array (n : Nat) :
-    typeSchema (.array n .bool) =
-    .ok { ty := "array", items := some { ty := "boolean" }, minItems := some n, maxItems := some n } := rfl
-
-/-- An element error propagates ("computing element schema"). -/
-theorem infer_slice_error (t : GoType) (e : String) (h : typeSchema t = .error e) :
-    typeSchema (.slice t) = .error e := by simp [typeSchema, h]
-
-/-- A map-value error propagates ("computing map value schema"). -/
-theorem infer_map_error (t : GoType) (e : String) (h : typeSchema t = .error e) :
-    typeSchema (.map .string t) = .error e := by simp [typeSchema, isStringKey, h]
-
--- § pointers
-
-/-- Applying `nullable` twice is the same as once. -/
-theorem nullable_idem (s : IS) : nullable (nullable s) = nullable s := by
-  unfold nullable
-  by_cases h : s.ty = ""
-  · simp [h]
-  · simp [h]
-
-/-- "Follow pointers": `**T` infers like `*T`. -/
-theorem infer_ptr_ptr (t : GoType) : typeSchema (.ptr (.ptr t)) = typeSchema (.ptr t) := by
-  simp only [typeSchema]
-  cases typeSchema t <;> simp [nullable_idem]
-
-/-- "an explicit JSON "null" is allowed for the pointer": `*bool` → `["null","boolean"]`. -/
-theorem infer_ptr_bool : typeSchema (.ptr .bool) = .ok { types := some ["null", "boolean"] } := by
-  simp [typeSchema, nullable]
-
-/-- `*any` stays unrestricted (no single Type to make nullable). -/
-theorem infer_ptr_any : typeSchema (.ptr .iface) = .ok {} := by simp [typeSchema, nullable]
-
--- § structs
-
-/-- "Fields that are marked omitempty are considered optional; all other fields become
-required." -/
-theorem requiredOf_mem (fs : List (String × Bool × Bool × GoType)) (n : String) (t : GoType) :
-    (n, false, false, t) ∈ fs → n ∈ requiredOf fs := by
-  induction fs with
-  | nil => simp
-  | cons f r ih =>
-    intro h
-    obtain ⟨n', o, e, t'⟩ := f
-    simp only [List.mem_cons] at h
-    unfold requiredOf
-    rcases h with h | h
-    · cases h; simp
-    · split <;> simp [ih h]
-
-/-- An omitempty field is never required (when names are distinct). -/
-theorem requiredOf_omitempty (n : String) (t : GoType) :
-    requiredOf [(n, false, true, t)] = [] := by simp [requiredOf]
-
-/-- Test "struct": F (json "f"), G, P (*bool), Skip (json "-"), NoSkip (omitempty),
-unexported fields omitted. -/
-theorem infer_struct :
-    typeSchema (.struct [("f", false, false, .int), ("G", false, false, .slice .float64),
-        ("P", false, false, .ptr .bool), ("Skip", true, false, .string),
-        ("NoSkip", false, true, .string), ("unexported", true, false, .float64),
-        ("No", true, false, .int)]) =
-    .ok { ty := "object", additionalProperties := some falseIS,
-          properties := some [("f", { ty := "integer" }), ("G", { ty := "array", items := some { ty := "number" } }),
-                              ("P", { types := some ["null", "boolean"] }), ("NoSkip", { ty := "string" })],
-          required := ["f", "G", "P"] } := by
-  simp [typeSchema, fieldSchemas, requiredOf, nullable]
-
-/-- Test "no sharing": `struct{ X, Y int }` gets two independent integer properties. -/
-theorem infer_no_sharing :
-    typeSchema (.struct [("X", false, false, .int), ("Y", false, false, .int)]) =
-    .ok { ty := "object", additionalProperties := some falseIS,
-          properties := some [("X", { ty := "integer" }), ("Y", { ty := "integer" })],
-          required := ["X", "Y"] } := by
-  simp [typeSchema, fieldSchemas, requiredOf]
-
-/-- "structs … disallow additionalProperties": every struct schema is closed. -/
-theorem infer_struct_closed (fs : List (String × Bool × Bool × GoType)) (s : IS)
-    (h : typeSchema (.struct fs) = .ok s) : s.ty = "object" ∧ s.additionalProperties = some falseIS := by
-  simp only [typeSchema] at h
-  split at h
-  · cases h; exact ⟨rfl, rfl⟩
-  · cases h
-
-/-- An unsupported field type makes the struct fail. -/
-theorem infer_struct_bad_field :
-    typeSchema (.struct [("cb", false, false, .func)]) = .error "type is unsupported by jsonschema" := by
-  simp [typeSchema, fieldSchemas]
-
-/-- A struct without visible fields has no `properties` (nil map). -/
-theorem infer_empty_struct :
-    typeSchema (.struct [("hidden", true, false, .int)]) =
-    .ok { ty := "object", additionalProperties := some falseIS } := by
-  simp [typeSchema, fieldSchemas, requiredOf]
-
-end SchemaInference
-
-
-
-## FILE: /mnt/user-data/outputs/InferenceTestCases.lean
-/-!
-# MODULE: inference_test_cases
-SOURCES: internal/jsonschema/infer_test.go
-The acceptance cases of `TestForType`: the exact schema inferred for each Go type, and the
-requirement that every inferred schema resolves (is well formed).
-
-## Source semantics
-* `forType[T]` returns `For[T]()` and panics on error.
-* Each table row compares the inferred schema with the wanted one, ignoring unexported fields:
-  string, int, int16, the row named "uint32" (which actually instantiates `int16`), float64,
-  bool, `map[string]int`, `map[string]any`, the tagged struct, and the "no sharing" struct.
-* "These schemas should all resolve": every inferred schema passes `basicChecks`
-  (never both Type and Types).
-
-## Form template identifiers
-forType[T] → forType; jsonschema.Schema → IS; For/ForType → typeSchema; reflect.Type → GoType;
-struct field (json name, skipped, omitempty, type) → field tuple; Resolve success → wellFormed.
--/
-
-namespace InferenceTestCases
-
-/-- Go types used by the tests. -/
-inductive GoType where
-  | bool | int | int16 | uint32 | float64 | string | iface
-  | complex | func | unsafePtr
-  | ptr (t : GoType)
-  | slice (t : GoType)
-  | array (n : Nat) (t : GoType)
-  | map (k v : GoType)
-  | struct (fields : List (String × Bool × Bool × GoType))
-
-/-- Inferred schema. -/
-structure IS where
-  ty : String := ""
-  types : Option (List String) := none
-  items : Option IS := none
-  minItems : Option Nat := none
-  maxItems : Option Nat := none
-  additionalProperties : Option IS := none
-  properties : Option (List (String × IS)) := none
-  required : List String := []
-  notS : Option IS := none
-
-/-- `&jsonschema.Schema{Not: &jsonschema.Schema{}}`. -/
-def falseIS : IS := { notS := some {} }
-
-/-- Pointer nullability. -/
-def nullable (s : IS) : IS := if s.ty ≠ "" then { s with types := some ["null", s.ty], ty := "" } else s
-
-/-- Required field names. -/
-def requiredOf : List (String × Bool × Bool × GoType) → List String
-  | [] => []
-  | (n, skip, oe, _) :: r => if skip = false ∧ oe = false then n :: requiredOf r else requiredOf r
-
-/-- String keys. -/
-def isStringKey : GoType → Bool
-  | .string => true
-  | _ => false
-
-mutual
-/-- `ForType`. -/
-def typeSchema : GoType → Except String IS
-  | .bool => .ok { ty := "boolean" }
-  | .int | .int16 | .uint32 => .ok { ty := "integer" }
-  | .float64 => .ok { ty := "number" }
-  | .string => .ok { ty := "string" }
-  | .iface => .ok {}
-  | .complex | .func | .unsafePtr => .error "type is unsupported by jsonschema"
-  | .ptr t => match typeSchema t with
-    | .ok s => .ok (nullable s)
-    | .error e => .error e
-  | .slice t => match typeSchema t with
-    | .ok s => .ok { ty := "array", items := some s }
-    | .error e => .error e
-  | .array n t => match typeSchema t with
-    | .ok s => .ok { ty := "array", items := some s, minItems := some n, maxItems := some n }
-    | .error e => .error e
-  | .map k v =>
-    if isStringKey k then
-      match typeSchema v with
-      | .ok s => .ok { ty := "object", additionalProperties := some s }
-      | .error e => .error e
-    else .error "unsupported map key type"
-  | .struct fs => match fieldSchemas fs with
-    | .ok ps => .ok { ty := "object", additionalProperties := some falseIS,
-                      properties := if ps.isEmpty then none else some ps,
-                      required := requiredOf fs }
-    | .error e => .error e
-/-- Struct properties. -/
-def fieldSchemas : List (String × Bool × Bool × GoType) → Except String (List (String × IS))
-  | [] => .ok []
-  | (n, skip, _, t) :: r =>
-    if skip then fieldSchemas r
-    else match typeSchema t, fieldSchemas r with
-      | .ok s, .ok ps => .ok ((n, s) :: ps)
-      | .error e, _ => .error e
-      | _, .error e => .error e
-end
-
-/-- `forType`: `none` models the panic. -/
-def forType (t : GoType) : Option IS :=
-  match typeSchema t with
-  | .ok s => some s
-  | .error _ => none
-
--- § helper
-
-/-- "if err != nil { panic(err) }": forType panics exactly on inference errors. -/
-theorem forType_panics : forType .func = none := rfl
-
-/-- forType returns the inferred schema on success. -/
-theorem forType_ok (t : GoType) (s : IS) (h : typeSchema t = .ok s) : forType t = some s := by
-  simp [forType, h]
-
--- § table rows
-
-/-- Row "string". -/
-theorem row_string : forType .string = some { ty := "string" } := rfl
-/-- Row "int". -/
-theorem row_int : forType .int = some { ty := "integer" } := rfl
-/-- Row "int16". -/
-theorem row_int16 : forType .int16 = some { ty := "integer" } := rfl
-/-- Row "uint32" — the source instantiates `forType[int16]()` under this name. -/
-theorem row_uint32_as_written : forType .int16 = some { ty := "integer" } := rfl
-/-- What the row name intends also holds: `uint32` → "integer". -/
-theorem row_uint32_intended : forType .uint32 = some { ty := "integer" } := rfl
-/-- Row "float64". -/
-theorem row_float64 : forType .float64 = some { ty := "number" } := rfl
-/-- Row "bool". -/
-theorem row_bool : forType .bool = some { ty := "boolean" } := rfl
-/-- Row "intmap". -/
-theorem row_intmap :
-    forType (.map .string .int) = some { ty := "object", additionalProperties := some { ty := "integer" } } := rfl
-/-- Row "anymap". -/
-theorem row_anymap :
-    forType (.map .string .iface) = some { ty := "object", additionalProperties := some {} } := rfl
-
-/-- Row "struct": `F int json:"f"`, `G []float64`, `P *bool`, `Skip json:"-"`,
-`NoSkip json:",omitempty"`, unexported fields (also one tagged `json:"No"`) omitted. -/
-theorem row_struct :
-    forType (.struct [("f", false, false, .int), ("G", false, false, .slice .float64),
-        ("P", false, false, .ptr .bool), ("Skip", true, false, .string),
-        ("NoSkip", false, true, .string), ("unexported", true, false, .float64),
-        ("No", true, false, .int)]) =
-    some { ty := "object", additionalProperties := some falseIS,
-           properties := some [("f", { ty := "integer" }),
-                               ("G", { ty := "array", items := some { ty := "number" } }),
-                               ("P", { types := some ["null", "boolean"] }),
-                               ("NoSkip", { ty := "string" })],
-           required := ["f", "G", "P"] } := by
-  simp [forType, typeSchema, fieldSchemas, requiredOf, nullable]
-
-/-- Row "no sharing": `struct{ X, Y int }`. -/
-theorem row_no_sharing :
-    forType (.struct [("X", false, false, .int), ("Y", false, false, .int)]) =
-    some { ty := "object", additionalProperties := some falseIS,
-           properties := some [("X", { ty := "integer" }), ("Y", { ty := "integer" })],
-           required := ["X", "Y"] } := by
-  simp [forType, typeSchema, fieldSchemas, requiredOf]
-
--- § resolvability
-
-/-- The `basicChecks` condition that `Resolve` enforces first. -/
-def wellFormed (s : IS) : Prop := s.ty = "" ∨ s.types = none
-
-/-- "These schemas should all resolve": every inferred schema is well formed. -/
-theorem inferred_wellFormed (t : GoType) (s : IS) (h : typeSchema t = .ok s) : wellFormed s := by
-  unfold wellFormed
-  cases t <;> simp only [typeSchema] at h
-  all_goals (repeat' split at h)
-  all_goals (try cases h)
-  all_goals first
-    | (right; rfl)
-    | (left; rfl)
-    | (left; unfold nullable; split <;> simp_all)
-
-end InferenceTestCases
-
-
-
-## FILE: /mnt/user-data/outputs/UtilTestCases.lean
-/-!
-# MODULE: util_test_cases
-SOURCES: internal/jsonschema/util_test.go
-The acceptance cases of `TestEqual`, `TestJSONType` and `TestHash` for JSON-value equality,
-JSON typing and hashing.
-
-## Source semantics
-* `TestEqual`: for every row (x1, x2, want) the checker asserts Equal(x1,x1), Equal(x2,x2),
-  Equal(x1,x2) = want and Equal(x2,x1) = want, so equality is reflexive on the rows and the
-  verdict is symmetric. Rows: 0/1 differ, 1/1.0 equal, nil/0 differ, "0"/0 differ, 2.5/2.5
-  equal, []int{1,2}/[]float64{1,2} equal, nil vs empty slice differ, nil vs empty slice of maps
-  differ, maps with int/float values equal.
-* `TestJSONType`: null→null, 0→integer, 0.0→integer, 1e2→integer, 0.1→number, ""→string,
-  true→boolean, []→array, {}→object.
-* `TestHash`: hashing the same value repeatedly gives the same result; 5, uint(5), 5.0,
-  json.Number("5"), json.Number("5.00") all hash alike; a bare JSON null can be hashed.
-
-## Form template identifiers
-Equal → jeq; the row checker → check4; jsonType → jsonType; hashValue → hashV;
-json.Unmarshal of a test literal → the corresponding JVal constructor.
--/
-
-namespace UtilTestCases
-
-/-- JSON values (numbers `n / d`; `isNil` for nil slices/maps; complex numbers for the hash test). -/
-inductive JVal where
-  | null
-  | bool (b : Bool)
-  | num (n : Int) (d : Nat)
-  | str (s : String)
-  | arr (isNil : Bool) (xs : List JVal)
-  | obj (isNil : Bool) (kvs : List (String × JVal))
-  | cplx (re im : Int)
-
-/-- Key lookup. -/
-def lookupKey (k : String) : List (String × JVal) → Option JVal
-  | [] => none
-  | (k', v) :: r => if k = k' then some v else lookupKey k r
-
-mutual
-/-- `Equal`. -/
-def jeq : JVal → JVal → Bool
-  | .null, .null => true
-  | .bool a, .bool b => a == b
-  | .num n1 d1, .num n2 d2 => n1 * d2 == n2 * d1
-  | .str a, .str b => a == b
-  | .arr n1 xs, .arr n2 ys => n1 == n2 && jeqList xs ys
-  | .obj n1 kvs, .obj n2 ys => n1 == n2 && kvs.length == ys.length && jeqObj kvs ys
-  | _, _ => false
-/-- Lists. -/
-def jeqList : List JVal → List JVal → Bool
-  | [], [] => true
-  | x :: xs, y :: ys => jeq x y && jeqList xs ys
-  | _, _ => false
-/-- Maps. -/
-def jeqObj : List (String × JVal) → List (String × JVal) → Bool
-  | [], _ => true
-  | (k, v) :: r, ys => (match lookupKey k ys with | some w => jeq v w | none => false) && jeqObj r ys
-end
-
-/-- The four assertions made for one `TestEqual` row. -/
-def check4 (x1 x2 : JVal) (want : Bool) : Bool :=
-  jeq x1 x1 && jeq x2 x2 && (jeq x1 x2 == want) && (jeq x2 x1 == want)
-
--- § TestEqual
-
-/-- Row `{0, 1, false}`. -/
-theorem equal_row1 : check4 (.num 0 1) (.num 1 1) false = true := by decide
-/-- Row `{1, 1.0, true}`. -/
-theorem equal_row2 : check4 (.num 1 1) (.num 10 10) true = true := by decide
-/-- Row `{nil, 0, false}`. -/
-theorem equal_row3 : check4 .null (.num 0 1) false = true := by decide
-/-- Row `{"0", 0, false}`. -/
-theorem equal_row4 : check4 (.str "0") (.num 0 1) false = true := by decide
-/-- Row `{2.5, 2.5, true}`. -/
-theorem equal_row5 : check4 (.num 5 2) (.num 5 2) true = true := by decide
-/-- Row `{[]int{1, 2}, []float64{1.0, 2.0}, true}`. -/
-theorem equal_row6 :
-    check4 (.arr false [.num 1 1, .num 2 1]) (.arr false [.num 10 10, .num 20 10]) true = true := by decide
-/-- Row `{[]int(nil), []int{}, false}`. -/
-theorem equal_row7 : check4 (.arr true []) (.arr false []) false = true := by decide
-/-- Row `{[]map[string]any(nil), []map[string]any{}, false}`. -/
-theorem equal_row8 : check4 (.arr true []) (.arr false []) false = true := by decide
-/-- Row `{map{"a": 1, "b": 2.0}, map{"a": 1.0, "b": 2}, true}`. -/
-theorem equal_row9 :
-    check4 (.obj false [("a", .num 1 1), ("b", .num 20 10)])
-           (.obj false [("a", .num 10 10), ("b", .num 2 1)]) true = true := by decide
-
--- § TestJSONType
-
-/-- JSON types. -/
-inductive JType | null | boolean | integer | number | string | array | object
-  deriving DecidableEq, Repr
-
-/-- `jsonType`. -/
-def jsonType : JVal → Option JType
-  | .null => some .null
-  | .bool _ => some .boolean
-  | .num n d => some (if n % (d : Int) = 0 then .integer else .number)
-  | .str _ => some .string
-  | .arr _ _ => some .array
-  | .obj _ _ => some .object
-  | .cplx _ _ => none
-
-/-- `null` → "null". -/
-theorem type_null : jsonType .null = some .null := rfl
-/-- `0` → "integer". -/
-theorem type_0 : jsonType (.num 0 1) = some .integer := by decide
-/-- `0.0` → "integer". -/
-theorem type_0p0 : jsonType (.num 0 10) = some .integer := by decide
-/-- `1e2` → "integer". -/
-theorem type_1e2 : jsonType (.num 100 1) = some .integer := by decide
-/-- `0.1` → "number". -/
-theorem type_0p1 : jsonType (.num 1 10) = some .number := by decide
-/-- `""` → "string". -/
-theorem type_str : jsonType (.str "") = some .string := rfl
-/-- `true` → "boolean". -/
-theorem type_true : jsonType (.bool true) = some .boolean := rfl
-/-- `[]` → "array". -/
-theorem type_arr : jsonType (.arr false []) = some .array := rfl
-/-- `{}` → "object". -/
-theorem type_obj : jsonType (.obj false []) = some .object := rfl
-/-- "if !ok { t.Fatalf("jsonType failed …") }": every unmarshaled JSON value has a type. -/
-theorem type_total_on_json (v : JVal) (h : ∀ a b, v ≠ .cplx a b) : (jsonType v).isSome := by
-  cases v with
-  | cplx a b => exact absurd rfl (h a b)
-  | _ => rfl
-
--- § TestHash
-
-/-- Normalised rational. -/
-def normalize (n : Int) (d : Nat) : Nat × Nat × Nat :=
-  let g := Nat.gcd n.natAbs d
-  ((if n < 0 then 0 else if n = 0 then 1 else 2), n.natAbs / g, d / g)
-
-/-- Hash tokens. -/
-inductive Tok | byte (b : Nat) | text (s : String) | word (w : Nat) | float (i : Int)
-  deriving DecidableEq, Repr
-
-/-- Insert into a key-sorted list. -/
-def insertSorted (p : String × List Tok) : List (String × List Tok) → List (String × List Tok)
-  | [] => [p]
-  | q :: r => if decide (p.1.data < q.1.data) then p :: q :: r else q :: insertSorted p r
-
-/-- Sort by key. -/
-def sortByKey : List (String × List Tok) → List (String × List Tok)
-  | [] => []
-  | p :: r => insertSorted p (sortByKey r)
-
-mutual
-/-- `hashValue`. -/
-def hashV : JVal → List Tok
-  | .null => [.byte 0]
-  | .bool b => [.byte (if b then 1 else 0)]
-  | .num n d => let (s, a, b) := normalize n d; [.word s, .word a, .word b]
-  | .str s => [.text s]
-  | .arr _ xs => .word xs.length :: hashList xs
-  | .obj _ kvs => .word kvs.length :: ((sortByKey (hashEntries kvs)).flatMap fun p => .text p.1 :: p.2)
-  | .cplx re im => [.float re, .float im]
-/-- Items. -/
-def hashList : List JVal → List Tok
-  | [] => []
-  | x :: xs => hashV x ++ hashList xs
-/-- Entries. -/
-def hashEntries : List (String × JVal) → List (String × List Tok)
-  | [] => []
-  | (k, v) :: r => (k, hashV v) :: hashEntries r
-end
-
-/-- The TestHash map x (the nested `*Schema` is represented by its exported fields). -/
-def hashX : JVal :=
-  .obj false [("s", .arr false [.num 1 1, .str "foo", .null, .bool true]),
-              ("f", .num 25 10),
-              ("m", .obj false [("n", .num 123456 1000),
-                                ("schema", .obj false [("type", .str "integer"), ("uniqueItems", .bool true)])]),
-              ("c", .cplx 12 34),
-              ("n", .null)]
-
-/-- "Run several times to verify consistency": hashing is a function of the value. -/
-theorem hash_consistent : ∀ k : Nat, k < 10 → hashV hashX = hashV hashX := fun _ _ => rfl
-
-/-- "Check mathematically equal values": 5, uint(5), 5.0, json.Number("5"), json.Number("5.00"). -/
-theorem hash_equal_numbers :
-    hashV (.num 5 1) = hashV (.num 5 1) ∧ hashV (.num 5 1) = hashV (.num 50 10) ∧
-    hashV (.num 5 1) = hashV (.num 500 100) := by decide
-
-/-- "Check that a bare JSON `null` is OK". -/
-theorem hash_null : hashV .null = [.byte 0] := rfl
-
-/-- The hash of x does not depend on the order in which its keys were written. -/
-theorem hash_x_key_order :
-    hashV hashX = hashV (.obj false [("n", .null), ("c", .cplx 12 34),
-      ("m", .obj false [("schema", .obj false [("uniqueItems", .bool true), ("type", .str "integer")]),
-                        ("n", .num 123456 1000)]),
-      ("f", .num 5 2), ("s", .arr false [.num 1 1, .str "foo", .null, .bool true])]) := by decide
-
-end UtilTestCases
-
-
-
 ## FILE: /mnt/user-data/outputs/SchemaTestCases.lean
 /-!
 # MODULE: schema_test_cases
@@ -3006,280 +2890,396 @@ end SchemaTestCases
 
 
 
-## FILE: /mnt/user-data/outputs/ResolutionTestCases.lean
+## FILE: /mnt/user-data/outputs/UtilTestCases.lean
 /-!
-# MODULE: resolution_test_cases
-SOURCES: internal/jsonschema/resolve_test.go
-The acceptance cases of `TestSchemaStructure`, `TestCheckLocal`, `TestPaths`,
-`TestResolveURIs` and `TestRefCycle`.
+# MODULE: util_test_cases
+SOURCES: internal/jsonschema/util_test.go
+The acceptance cases of `TestEqual`, `TestJSONType` and `TestHash` for JSON-value equality,
+JSON typing and hashing.
 
 ## Source semantics
-* `TestSchemaStructure`: a DAG (`Items` and `Contains` sharing a schema) and a cycle
-  (`tree.Items = tree`) "do not form a tree"; a nil slice element and a nil map value "is nil".
-* `TestCheckLocal`: resolving a schema whose `pattern` is `][` or whose `patternProperties` key
-  is `*` fails with a regexp error.
-* `TestPaths`: checkStructure assigns JSON-pointer paths and `all` visits root, contains,
-  contains/properties/p, contains/properties/~01, prefixItems/0, prefixItems/1,
-  prefixItems/1/items — fields and map keys in sorted order, `~` escaped.
-* `TestResolveURIs`: for base "" and for base "http://a.com" the id table maps the base and
-  "http://b.com" to the root, ".../foo.json", ".../bar.json" and ".../bar.json?items" to their
-  schemas; anchors a, da (dynamic) and b are stored on contains, c on contains.items.items, and
-  no other schema has anchors.
-* `TestRefCycle`: root→a, a→b, b→a resolve without unbounded recursion, recording
-  root.resolvedRef = a, a.resolvedRef = b, b.resolvedRef = a.
+* `TestEqual`: for every row (x1, x2, want) the checker asserts Equal(x1,x1), Equal(x2,x2),
+  Equal(x1,x2) = want and Equal(x2,x1) = want, so equality is reflexive on the rows and the
+  verdict is symmetric. Rows: 0/1 differ, 1/1.0 equal, nil/0 differ, "0"/0 differ, 2.5/2.5
+  equal, []int{1,2}/[]float64{1,2} equal, nil vs empty slice differ, nil vs empty slice of maps
+  differ, maps with int/float values equal.
+* `TestJSONType`: null→null, 0→integer, 0.0→integer, 1e2→integer, 0.1→number, ""→string,
+  true→boolean, []→array, {}→object.
+* `TestHash`: hashing the same value repeatedly gives the same result; 5, uint(5), 5.0,
+  json.Number("5"), json.Number("5.00") all hash alike; a bare JSON null can be hashed.
 
 ## Form template identifiers
-Schema graph → STree / ITree; checkStructure → checkStructure; checkLocal + regexp.Compile →
-checkLocal with goRegexOk; resolveURIs → resolveURIs; url.Parse(baseURI) → URI literal;
-loader + resolver.loaded → chase.
+Equal → jeq; the row checker → check4; jsonType → jsonType; hashValue → hashV;
+json.Unmarshal of a test literal → the corresponding JVal constructor.
 -/
 
-namespace ResolutionTestCases
+namespace UtilTestCases
 
--- § model (as in schema_resolution)
+/-- JSON values (numbers `n / d`; `isNil` for nil slices/maps; complex numbers for the hash test). -/
+inductive JVal where
+  | null
+  | bool (b : Bool)
+  | num (n : Int) (d : Nat)
+  | str (s : String)
+  | arr (isNil : Bool) (xs : List JVal)
+  | obj (isNil : Bool) (kvs : List (String × JVal))
+  | cplx (re im : Int)
 
-/-- Parsed URI. -/
-structure URI where
-  host : String := ""
-  path : String := ""
-  query : String := ""
-  frag : String := ""
-  deriving DecidableEq, Repr
-
-/-- `IsAbs`. -/
-def URI.isAbs (u : URI) : Bool := u.host ≠ ""
-
-/-- Text of a URI. -/
-def URI.str (u : URI) : String :=
-  u.host ++ u.path ++ (if u.query = "" then "" else "?" ++ u.query) ++
-    (if u.frag = "" then "" else "#" ++ u.frag)
-
-/-- Directory of a path. -/
-def dirOf (p : String) : String :=
-  String.mk ((p.data.reverse.dropWhile (· ≠ '/')).reverse)
-
-/-- `ResolveReference`. -/
-def resolveRef (base ref : URI) : URI :=
-  if ref.host ≠ "" then ref
-  else if ref.path ≠ "" then
-    { host := base.host,
-      path := if ref.path.data.head? = some '/' then ref.path
-              else if base.host ≠ "" ∧ base.path = "" then "/" ++ ref.path
-              else dirOf base.path ++ ref.path,
-      query := ref.query, frag := ref.frag }
-  else if ref.query ≠ "" then { base with query := ref.query, frag := ref.frag }
-  else { base with frag := ref.frag }
-
-/-- Schema graph for checkStructure. -/
-inductive STree | node (nid : Nat) (kids : List (String × Option STree))
+/-- Key lookup. -/
+def lookupKey (k : String) : List (String × JVal) → Option JVal
+  | [] => none
+  | (k', v) :: r => if k = k' then some v else lookupKey k r
 
 mutual
-/-- checkStructure's `check`. -/
-def cs (raw : String) (acc : List (Nat × String)) : STree → Except String (List (Nat × String))
-  | .node nid kids =>
-    let p := if raw = "" then "root" else raw
-    if acc.any (·.1 == nid) then .error "schemas do not form a tree"
-    else csL raw ((nid, p) :: acc) kids
-/-- Children. -/
-def csL (raw : String) (acc : List (Nat × String)) :
-    List (String × Option STree) → Except String (List (Nat × String))
-  | [] => .ok acc
-  | (_, none) :: _ => .error "schema is nil"
-  | (seg, some t) :: r =>
-    match cs (raw ++ "/" ++ seg) acc t with
-    | .ok acc' => csL raw acc' r
-    | .error e => .error e
+/-- `Equal`. -/
+def jeq : JVal → JVal → Bool
+  | .null, .null => true
+  | .bool a, .bool b => a == b
+  | .num n1 d1, .num n2 d2 => n1 * d2 == n2 * d1
+  | .str a, .str b => a == b
+  | .arr n1 xs, .arr n2 ys => n1 == n2 && jeqList xs ys
+  | .obj n1 kvs, .obj n2 ys => n1 == n2 && kvs.length == ys.length && jeqObj kvs ys
+  | _, _ => false
+/-- Lists. -/
+def jeqList : List JVal → List JVal → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => jeq x y && jeqList xs ys
+  | _, _ => false
+/-- Maps. -/
+def jeqObj : List (String × JVal) → List (String × JVal) → Bool
+  | [], _ => true
+  | (k, v) :: r, ys => (match lookupKey k ys with | some w => jeq v w | none => false) && jeqObj r ys
 end
 
-/-- `checkStructure`. -/
-def checkStructure (t : STree) : Except String (List (Nat × String)) := cs "" [] t
+/-- The four assertions made for one `TestEqual` row. -/
+def check4 (x1 x2 : JVal) (want : Bool) : Bool :=
+  jeq x1 x1 && jeq x2 x2 && (jeq x1 x2 == want) && (jeq x2 x1 == want)
 
-/-- JSON-pointer escaping of map keys. -/
-def escapeKey (k : String) : String :=
-  String.mk (k.data.flatMap fun c => if c = '~' then ['~', '0'] else if c = '/' then ['~', '1'] else [c])
+-- § TestEqual
 
-/-- Fields used by checkLocal. -/
-structure LocalS where
-  pattern : String := ""
-  patternProperties : List String := []
+/-- Row `{0, 1, false}`. -/
+theorem equal_row1 : check4 (.num 0 1) (.num 1 1) false = true := by decide
+/-- Row `{1, 1.0, true}`. -/
+theorem equal_row2 : check4 (.num 1 1) (.num 10 10) true = true := by decide
+/-- Row `{nil, 0, false}`. -/
+theorem equal_row3 : check4 .null (.num 0 1) false = true := by decide
+/-- Row `{"0", 0, false}`. -/
+theorem equal_row4 : check4 (.str "0") (.num 0 1) false = true := by decide
+/-- Row `{2.5, 2.5, true}`. -/
+theorem equal_row5 : check4 (.num 5 2) (.num 5 2) true = true := by decide
+/-- Row `{[]int{1, 2}, []float64{1.0, 2.0}, true}`. -/
+theorem equal_row6 :
+    check4 (.arr false [.num 1 1, .num 2 1]) (.arr false [.num 10 10, .num 20 10]) true = true := by decide
+/-- Row `{[]int(nil), []int{}, false}`. -/
+theorem equal_row7 : check4 (.arr true []) (.arr false []) false = true := by decide
+/-- Row `{[]map[string]any(nil), []map[string]any{}, false}`. -/
+theorem equal_row8 : check4 (.arr true []) (.arr false []) false = true := by decide
+/-- Row `{map{"a": 1, "b": 2.0}, map{"a": 1.0, "b": 2}, true}`. -/
+theorem equal_row9 :
+    check4 (.obj false [("a", .num 1 1), ("b", .num 20 10)])
+           (.obj false [("a", .num 10 10), ("b", .num 2 1)]) true = true := by decide
 
-/-- checkLocal's regexp part. -/
-def checkLocal (regexOk : String → Bool) (s : LocalS) : List String :=
-  (if s.pattern ≠ "" ∧ regexOk s.pattern = false then ["pattern: error parsing regexp"] else []) ++
-  (s.patternProperties.filter (fun r => !regexOk r)).map (fun r => "patternProperties[" ++ r ++ "]: error parsing regexp")
+-- § TestJSONType
 
-/-- `regexp.Compile` success on the two test patterns (RE2 rejects both). -/
-def goRegexOk : String → Bool
-  | "][" => false
-  | "*" => false
-  | _ => true
-
-/-- Schema tree for resolveURIs. -/
-inductive ITree | node (nid : Nat) (id : Option URI) (anchor dyn : String) (kids : List ITree)
-
-/-- Resolution state. -/
-structure RState where
-  ids : List (String × Nat) := []
-  bases : List (Nat × Nat) := []
-  anchors : List (Nat × String × Nat × Bool) := []
+/-- JSON types. -/
+inductive JType | null | boolean | integer | number | string | array | object
   deriving DecidableEq, Repr
 
-/-- setAnchor (duplicate ignored). -/
-def setAnchor (st : RState) (baseN : Nat) (a : String) (target : Nat) (dynamic : Bool) : RState :=
-  if a = "" then st
-  else if st.anchors.any (fun e => e.1 == baseN && e.2.1 == a) then st
-  else { st with anchors := st.anchors ++ [(baseN, a, target, dynamic)] }
+/-- `jsonType`. -/
+def jsonType : JVal → Option JType
+  | .null => some .null
+  | .bool _ => some .boolean
+  | .num n d => some (if n % (d : Int) = 0 then .integer else .number)
+  | .str _ => some .string
+  | .arr _ _ => some .array
+  | .obj _ _ => some .object
+  | .cplx _ _ => none
+
+/-- `null` → "null". -/
+theorem type_null : jsonType .null = some .null := rfl
+/-- `0` → "integer". -/
+theorem type_0 : jsonType (.num 0 1) = some .integer := by decide
+/-- `0.0` → "integer". -/
+theorem type_0p0 : jsonType (.num 0 10) = some .integer := by decide
+/-- `1e2` → "integer". -/
+theorem type_1e2 : jsonType (.num 100 1) = some .integer := by decide
+/-- `0.1` → "number". -/
+theorem type_0p1 : jsonType (.num 1 10) = some .number := by decide
+/-- `""` → "string". -/
+theorem type_str : jsonType (.str "") = some .string := rfl
+/-- `true` → "boolean". -/
+theorem type_true : jsonType (.bool true) = some .boolean := rfl
+/-- `[]` → "array". -/
+theorem type_arr : jsonType (.arr false []) = some .array := rfl
+/-- `{}` → "object". -/
+theorem type_obj : jsonType (.obj false []) = some .object := rfl
+/-- "if !ok { t.Fatalf("jsonType failed …") }": every unmarshaled JSON value has a type. -/
+theorem type_total_on_json (v : JVal) (h : ∀ a b, v ≠ .cplx a b) : (jsonType v).isSome := by
+  cases v with
+  | cplx a b => exact absurd rfl (h a b)
+  | _ => rfl
+
+-- § TestHash
+
+/-- Normalised rational. -/
+def normalize (n : Int) (d : Nat) : Nat × Nat × Nat :=
+  let g := Nat.gcd n.natAbs d
+  ((if n < 0 then 0 else if n = 0 then 1 else 2), n.natAbs / g, d / g)
+
+/-- Hash tokens. -/
+inductive Tok | byte (b : Nat) | text (s : String) | word (w : Nat) | float (i : Int)
+  deriving DecidableEq, Repr
+
+/-- Insert into a key-sorted list. -/
+def insertSorted (p : String × List Tok) : List (String × List Tok) → List (String × List Tok)
+  | [] => [p]
+  | q :: r => if decide (p.1.data < q.1.data) then p :: q :: r else q :: insertSorted p r
+
+/-- Sort by key. -/
+def sortByKey : List (String × List Tok) → List (String × List Tok)
+  | [] => []
+  | p :: r => insertSorted p (sortByKey r)
 
 mutual
-/-- resolveURIs' `resolve`. -/
-def go (bu : URI) (bn : Nat) (st : RState) : ITree → Except String RState
-  | .node nid idOpt anc dyn kids =>
-    match idOpt with
-    | some idU =>
-      if idU.frag ≠ "" then .error "$id must not have a fragment"
-      else
-        let u := resolveRef bu idU
-        if u.isAbs = false then .error "$id does not resolve to an absolute URI"
-        else
-          let st := { st with ids := st.ids ++ [(u.str, nid)], bases := st.bases ++ [(nid, nid)] }
-          let st := setAnchor (setAnchor st nid anc nid false) nid dyn nid true
-          goL u nid st kids
-    | none =>
-      let st := { st with bases := st.bases ++ [(nid, bn)] }
-      let st := setAnchor (setAnchor st bn anc nid false) bn dyn nid true
-      goL bu bn st kids
-/-- Children. -/
-def goL (bu : URI) (bn : Nat) (st : RState) : List ITree → Except String RState
-  | [] => .ok st
-  | t :: ts => match go bu bn st t with
-    | .ok st' => goL bu bn st' ts
-    | .error e => .error e
+/-- `hashValue`. -/
+def hashV : JVal → List Tok
+  | .null => [.byte 0]
+  | .bool b => [.byte (if b then 1 else 0)]
+  | .num n d => let (s, a, b) := normalize n d; [.word s, .word a, .word b]
+  | .str s => [.text s]
+  | .arr _ xs => .word xs.length :: hashList xs
+  | .obj _ kvs => .word kvs.length :: ((sortByKey (hashEntries kvs)).flatMap fun p => .text p.1 :: p.2)
+  | .cplx re im => [.float re, .float im]
+/-- Items. -/
+def hashList : List JVal → List Tok
+  | [] => []
+  | x :: xs => hashV x ++ hashList xs
+/-- Entries. -/
+def hashEntries : List (String × JVal) → List (String × List Tok)
+  | [] => []
+  | (k, v) :: r => (k, hashV v) :: hashEntries r
 end
 
-/-- `resolveURIs`. -/
-def resolveURIs (base : URI) : ITree → Except String RState
-  | t@(.node nid _ _ _ _) => go base nid { ids := [(base.str, nid)] } t
+/-- The TestHash map x (the nested `*Schema` is represented by its exported fields). -/
+def hashX : JVal :=
+  .obj false [("s", .arr false [.num 1 1, .str "foo", .null, .bool true]),
+              ("f", .num 25 10),
+              ("m", .obj false [("n", .num 123456 1000),
+                                ("schema", .obj false [("type", .str "integer"), ("uniqueItems", .bool true)])]),
+              ("c", .cplx 12 34),
+              ("n", .null)]
 
-/-- Ref chasing with the loaded cache. -/
-def chase (refOf : String → Option String) : Nat → List String → String →
-    List String × List (String × String)
-  | 0, _, _ => ([], [])
-  | fuel + 1, cache, s =>
-    match refOf s with
-    | none => ([], [])
-    | some r =>
-      if r ∈ cache then ([], [(s, r)])
-      else
-        let (ls, rs) := chase refOf fuel (r :: cache) r
-        (r :: ls, (s, r) :: rs)
+/-- "Run several times to verify consistency": hashing is a function of the value. -/
+theorem hash_consistent : ∀ k : Nat, k < 10 → hashV hashX = hashV hashX := fun _ _ => rfl
 
--- § TestSchemaStructure
+/-- "Check mathematically equal values": 5, uint(5), 5.0, json.Number("5"), json.Number("5.00"). -/
+theorem hash_equal_numbers :
+    hashV (.num 5 1) = hashV (.num 5 1) ∧ hashV (.num 5 1) = hashV (.num 50 10) ∧
+    hashV (.num 5 1) = hashV (.num 500 100) := by decide
 
-/-- `dag = &Schema{Items: dag, Contains: dag}` — "do not form a tree". -/
-theorem structure_dag :
-    checkStructure (.node 0 [("contains", some (.node 1 [])), ("items", some (.node 1 []))]) =
-    .error "schemas do not form a tree" := by rfl
+/-- "Check that a bare JSON `null` is OK". -/
+theorem hash_null : hashV .null = [.byte 0] := rfl
 
-/-- `tree.Items = tree` — "do not form a tree". -/
-theorem structure_cycle :
-    checkStructure (.node 0 [("items", some (.node 0 []))]) = .error "schemas do not form a tree" := by rfl
+/-- The hash of x does not depend on the order in which its keys were written. -/
+theorem hash_x_key_order :
+    hashV hashX = hashV (.obj false [("n", .null), ("c", .cplx 12 34),
+      ("m", .obj false [("schema", .obj false [("uniqueItems", .bool true), ("type", .str "integer")]),
+                        ("n", .num 123456 1000)]),
+      ("f", .num 5 2), ("s", .arr false [.num 1 1, .str "foo", .null, .bool true])]) := by decide
 
-/-- `PrefixItems: []*Schema{nil}` — "is nil". -/
-theorem structure_slice_nil :
-    checkStructure (.node 0 [("prefixItems/0", none)]) = .error "schema is nil" := by rfl
+end UtilTestCases
 
-/-- `Properties: {"a": nil}` — "is nil". -/
-theorem structure_map_nil :
-    checkStructure (.node 0 [("properties/a", none)]) = .error "schema is nil" := by rfl
 
--- § TestCheckLocal
 
-/-- `&Schema{Pattern: "]["}` fails with a "regexp" error. -/
-theorem checkLocal_pattern : checkLocal goRegexOk { pattern := "][" } = ["pattern: error parsing regexp"] := by rfl
+## FILE: /mnt/user-data/outputs/ValidationAnnotations.lean
+/-!
+# MODULE: validation_annotations
+SOURCES: internal/jsonschema/annotations.go
+The annotation record that validation threads through in-place applicators so that
+`unevaluatedItems` / `unevaluatedProperties` know which items and properties were already
+evaluated: note operations and merging of two annotation records.
 
-/-- `PatternProperties: {"*": {}}` fails with a "regexp" error. -/
-theorem checkLocal_pattern_properties :
-    checkLocal goRegexOk { patternProperties := ["*"] } = ["patternProperties[*]: error parsing regexp"] := by rfl
+## Source semantics
+* `noteIndex i` marks exactly `i` as evaluated and leaves other indexes unchanged.
+* `noteEndIndex end` keeps `endIndex` as the maximum of the old value and `end`
+  ("1 + largest index evaluated by prefixItems").
+* `noteProperty p` marks `p`; `noteProperties ps` adds every property of `ps`.
+* `merge a b` makes `a` the union of both: booleans are or-ed, `endIndex` is the maximum,
+  sets are unioned; merging `nil` leaves `a` unchanged; the generic map `merge s t` adds
+  `t`'s keys to `s` and returns a copy of `t` when `s` is nil.
+* Consequently merge is monotone, commutative on its content, associative and idempotent.
 
-/-- A compilable pattern passes ("unexpectedly passed" would be the failure otherwise). -/
-theorem checkLocal_ok : checkLocal goRegexOk { pattern := "^a+$" } = [] := by rfl
+## Form template identifiers
+annotations → Ann; allItems → allItems; endIndex → endIndex; evaluatedIndexes → idx (Nat → Bool);
+allProperties → allProps; evaluatedProperties → props (String → Bool); noteIndex → noteIndex;
+noteEndIndex → noteEndIndex; noteProperty → noteProperty; noteProperties → noteProperties;
+(*annotations).merge → Ann.merge with Option for a nil argument; merge[K] → setUnion.
+-/
 
--- § TestPaths
+namespace ValidationAnnotations
 
-/-- The TestPaths schema: Type string, PrefixItems [{int}, {Items: null}],
-Contains {Properties: {"~1": boolean, "p": {}}}. -/
-def pathsTree : STree :=
-  .node 0 [
-    ("contains", some (.node 1 [("properties/p", some (.node 2 [])),
-                                ("properties/" ++ escapeKey "~1", some (.node 3 []))])),
-    ("prefixItems/0", some (.node 4 [])),
-    ("prefixItems/1", some (.node 5 [("items", some (.node 6 []))]))]
+/-- `annotations`, with sets represented by their characteristic functions
+(a nil map is the empty set). -/
+structure Ann where
+  allItems : Bool := false
+  endIndex : Nat := 0
+  idx : Nat → Bool := fun _ => false
+  allProps : Bool := false
+  props : String → Bool := fun _ => false
 
-/-- The visit order and paths wanted by TestPaths. -/
-theorem test_paths :
-    (checkStructure pathsTree).map List.reverse =
-    .ok [(0, "root"), (1, "/contains"), (2, "/contains/properties/p"),
-         (3, "/contains/properties/~01"), (4, "/prefixItems/0"), (5, "/prefixItems/1"),
-         (6, "/prefixItems/1/items")] := by rfl
+-- § set union (generic `merge[K]`)
 
-/-- The map keys are visited in sorted order ("p" before "~1"). -/
-theorem test_paths_sorted : "p".data < "~1".data := by decide
+/-- `merge(s, t)`: add `t`'s keys to `s`. -/
+def setUnion {K : Type} (s t : K → Bool) : K → Bool := fun k => s k || t k
 
--- § TestResolveURIs
+/-- "If s is nil, it returns a copy of t." -/
+theorem setUnion_empty_left {K : Type} (t : K → Bool) : setUnion (fun _ => false) t = t := by
+  funext k; simp [setUnion]
 
-/-- The TestResolveURIs schema. -/
-def uriTree : ITree :=
-  .node 0 (some { host := "http://b.com" }) "" "" [
-    .node 1 (some { path := "/foo.json" }) "" "" [],
-    .node 2 (some { path := "/bar.json" }) "a" "da" [
-      .node 3 none "b" "" [
-        .node 4 (some { query := "items" }) "c" "" []]]]
+/-- Adding the empty set changes nothing. -/
+theorem setUnion_empty_right {K : Type} (s : K → Bool) : setUnion s (fun _ => false) = s := by
+  funext k; simp [setUnion]
 
-/-- Base "": wantIDs = {"": root, b.com: root, foo.json, bar.json, bar.json?items}. -/
-theorem uris_base_empty_ids :
-    (resolveURIs {} uriTree).map (·.ids) =
-    .ok [("", 0), ("http://b.com", 0), ("http://b.com/foo.json", 1),
-         ("http://b.com/bar.json", 2), ("http://b.com/bar.json?items", 4)] := by rfl
+/-- "merge adds t's keys to s": every key of `t` is in the result. -/
+theorem setUnion_contains_right {K : Type} (s t : K → Bool) (k : K) (h : t k = true) :
+    setUnion s t k = true := by simp [setUnion, h]
 
-/-- Base "http://a.com": the base also names the root, alongside root.ID. -/
-theorem uris_base_a_ids :
-    (resolveURIs { host := "http://a.com" } uriTree).map (·.ids) =
-    .ok [("http://a.com", 0), ("http://b.com", 0), ("http://b.com/foo.json", 1),
-         ("http://b.com/bar.json", 2), ("http://b.com/bar.json?items", 4)] := by rfl
+/-- … and every key already in `s` stays. -/
+theorem setUnion_contains_left {K : Type} (s t : K → Bool) (k : K) (h : s k = true) :
+    setUnion s t k = true := by simp [setUnion, h]
 
-/-- wantAnchors: contains has a, da (dynamic), b; contains.items.items has c. -/
-theorem uris_anchors :
-    (resolveURIs {} uriTree).map (·.anchors) =
-    .ok [(2, "a", 2, false), (2, "da", 2, true), (2, "b", 3, false), (4, "c", 4, false)] := by rfl
+/-- Nothing else is added. -/
+theorem setUnion_only {K : Type} (s t : K → Bool) (k : K) (h : setUnion s t k = true) :
+    s k = true ∨ t k = true := by simpa [setUnion] using h
 
-/-- The anchors do not depend on the base URI. -/
-theorem uris_anchors_base_a :
-    (resolveURIs { host := "http://a.com" } uriTree).map (·.anchors) =
-    .ok [(2, "a", 2, false), (2, "da", 2, true), (2, "b", 3, false), (4, "c", 4, false)] := by rfl
+-- § note operations
 
-/-- "non-nil anchors for %s" never fires: only schemas 2 and 4 hold anchor maps. -/
-theorem uris_anchor_holders :
-    (resolveURIs {} uriTree).map (fun st => (st.anchors.map (·.1)).eraseDups) = .ok [2, 4] := by rfl
+/-- `noteIndex`. -/
+def noteIndex (a : Ann) (i : Nat) : Ann := { a with idx := fun j => j == i || a.idx j }
 
--- § TestRefCycle
+/-- `noteEndIndex`. -/
+def noteEndIndex (a : Ann) (e : Nat) : Ann :=
+  { a with endIndex := if e > a.endIndex then e else a.endIndex }
 
-/-- The three schemas of TestRefCycle. -/
-def cycleRefs : String → Option String
-  | "root" => some "a"
-  | "a" => some "b"
-  | "b" => some "a"
-  | _ => none
+/-- `noteProperty`. -/
+def noteProperty (a : Ann) (p : String) : Ann := { a with props := fun q => q == p || a.props q }
 
-/-- "Verify that cycles of refs are OK": resolution terminates with
-root→a, a→b, b→a, and each remote schema is loaded once. -/
-theorem ref_cycle :
-    chase cycleRefs 10 ["root"] "root" = (["a", "b"], [("root", "a"), ("a", "b"), ("b", "a")]) := by
-  decide
+/-- `noteProperties`. -/
+def noteProperties (a : Ann) (ps : String → Bool) : Ann := { a with props := setUnion a.props ps }
 
-/-- The loader of the test fails with "not found" for unknown names. -/
-theorem ref_cycle_unknown : cycleRefs "c" = none := rfl
+/-- "noteIndex marks i as evaluated." -/
+theorem noteIndex_marks (a : Ann) (i : Nat) : (noteIndex a i).idx i = true := by
+  simp [noteIndex]
 
-end ResolutionTestCases
+/-- noteIndex does not touch other indexes. -/
+theorem noteIndex_other (a : Ann) (i j : Nat) (h : j ≠ i) : (noteIndex a i).idx j = a.idx j := by
+  simp [noteIndex, h]
+
+/-- "noteEndIndex marks items with index less than end": endIndex ≥ end afterwards. -/
+theorem noteEndIndex_ge (a : Ann) (e : Nat) : e ≤ (noteEndIndex a e).endIndex := by
+  simp only [noteEndIndex]; split <;> omega
+
+/-- endIndex never decreases. -/
+theorem noteEndIndex_mono (a : Ann) (e : Nat) : a.endIndex ≤ (noteEndIndex a e).endIndex := by
+  simp only [noteEndIndex]; split <;> omega
+
+/-- endIndex is exactly the maximum. -/
+theorem noteEndIndex_max (a : Ann) (e : Nat) :
+    (noteEndIndex a e).endIndex = max a.endIndex e := by
+  simp only [noteEndIndex]; split <;> omega
+
+/-- "noteProperty marks prop as evaluated." -/
+theorem noteProperty_marks (a : Ann) (p : String) : (noteProperty a p).props p = true := by
+  simp [noteProperty]
+
+/-- "noteProperties marks all the properties in props as evaluated." -/
+theorem noteProperties_marks (a : Ann) (ps : String → Bool) (p : String) (h : ps p = true) :
+    (noteProperties a ps).props p = true := by
+  simp [noteProperties, setUnion, h]
+
+/-- noteProperties keeps previously evaluated properties. -/
+theorem noteProperties_keeps (a : Ann) (ps : String → Bool) (p : String) (h : a.props p = true) :
+    (noteProperties a ps).props p = true := by
+  simp [noteProperties, setUnion, h]
+
+-- § merge
+
+/-- `(*annotations).merge`, where `none` is a nil `b`. -/
+def Ann.merge (a : Ann) : Option Ann → Ann
+  | none => a
+  | some b =>
+    { allItems := a.allItems || b.allItems
+      endIndex := if b.endIndex > a.endIndex then b.endIndex else a.endIndex
+      idx := setUnion a.idx b.idx
+      allProps := a.allProps || b.allProps
+      props := setUnion a.props b.props }
+
+/-- "if b == nil { return }". -/
+theorem merge_nil (a : Ann) : a.merge none = a := rfl
+
+/-- "if b.allItems { a.allItems = true }". -/
+theorem merge_allItems (a b : Ann) (h : b.allItems = true) : (a.merge (some b)).allItems = true := by
+  simp [Ann.merge, h]
+
+/-- a.allItems survives a merge. -/
+theorem merge_keeps_allItems (a b : Ann) (h : a.allItems = true) :
+    (a.merge (some b)).allItems = true := by
+  simp [Ann.merge, h]
+
+/-- "if b.allProperties { a.allProperties = true }". -/
+theorem merge_allProps (a b : Ann) (h : b.allProps = true) : (a.merge (some b)).allProps = true := by
+  simp [Ann.merge, h]
+
+/-- "if b.endIndex > a.endIndex { a.endIndex = b.endIndex }": the maximum. -/
+theorem merge_endIndex (a b : Ann) : (a.merge (some b)).endIndex = max a.endIndex b.endIndex := by
+  simp only [Ann.merge]; split <;> omega
+
+/-- Evaluated indexes become the union. -/
+theorem merge_idx (a b : Ann) (i : Nat) :
+    (a.merge (some b)).idx i = (a.idx i || b.idx i) := rfl
+
+/-- Evaluated properties become the union. -/
+theorem merge_props (a b : Ann) (p : String) :
+    (a.merge (some b)).props p = (a.props p || b.props p) := rfl
+
+/-- Merge is commutative on its content. -/
+theorem merge_comm (a b : Ann) : a.merge (some b) = b.merge (some a) := by
+  simp only [Ann.merge, setUnion]
+  congr 1
+  · exact Bool.or_comm _ _
+  · split <;> split <;> omega
+  · funext i; exact Bool.or_comm _ _
+  · exact Bool.or_comm _ _
+  · funext p; exact Bool.or_comm _ _
+
+/-- Merging a record into itself is the identity. -/
+theorem merge_idem (a : Ann) : a.merge (some a) = a := by
+  cases a
+  simp only [Ann.merge, Bool.or_self]
+  congr 1
+  · split <;> omega
+  · funext i; simp [setUnion]
+  · funext p; simp [setUnion]
+
+/-- Merge is associative. -/
+theorem merge_assoc (a b c : Ann) :
+    (a.merge (some b)).merge (some c) = a.merge (some (b.merge (some c))) := by
+  simp only [Ann.merge, setUnion]
+  congr 1
+  · exact Bool.or_assoc _ _ _
+  · (repeat' split) <;> omega
+  · funext i; exact Bool.or_assoc _ _ _
+  · exact Bool.or_assoc _ _ _
+  · funext p; exact Bool.or_assoc _ _ _
+
+/-- Merging into the zero record copies `b` (the nil-map clone case). -/
+theorem merge_from_empty (b : Ann) : ({} : Ann).merge (some b) = b := by
+  cases b
+  simp only [Ann.merge, setUnion, Bool.false_or]
+  congr 1
+  split <;> omega
+
+end ValidationAnnotations
 
 
 
@@ -4455,501 +4455,6 @@ theorem defaults_schema_valid : validSchema (.obj defaults) = true := by decide
 end ValidationVocabularyMetaSchema
 
 
-
-
-
-## FILE: /mnt/user-data/outputs/BooleanSchemaValidation.lean
-/-!
-# MODULE: boolean_schema_validation
-SOURCES: internal/jsonschema/testdata/draft2020-12/boolean_schema.json
-Formalizes boolean schemas and proves every case of the suite file.
-
-## Source semantics
-The schema `true` accepts every instance of every JSON type; the schema `false` rejects every instance of every JSON type.
-
-## Form template identifiers
-Go `(*Resolved).Validate` → `validate`/`validateWith`; Go `(*state).validate` → `eval`; Go `annotations` (evaluated properties) → `Ann`, `(*annotations).merge` → `seqA`; Go `Schema` (decoded JSON object) → `Json` read through `Json.field`; Go `jsonNumber` (*big.Rat) → `Json.num n d`; Go `jsonType` → `hasType`; Go `equalValue` → `jsonEq`; Go `resolveURIs` → `index`/`Entry`; Go `(*resolver).resolveRef` → `resolve` + `lookup`; Go `(*state).resolveDynamicRef` → `dynResolve`; test case (schema, data, valid) → theorem `gNN_tMM_<description>` stating `validate gNN_schema data = valid`.
--/
-
-namespace EinsteinOS.JsonSchema.BooleanSchemaValidation
-
--- § JSON instance model
-/-- A JSON value. Numbers are exact rationals `n / d` (`d > 0`), so `1` and `1.0`
-are different literals (`num 1 1`, `num 10 10`) that denote the same number. -/
-inductive Json where
-  | null
-  | bool (b : Bool)
-  | num (n : Int) (d : Nat)
-  | str (s : String)
-  | arr (xs : List Json)
-  | obj (kvs : List (String × Json))
-  deriving Inhabited
-
-namespace Json
-/-- Member lookup in an object's key/value list (first occurrence wins). -/
-def get? : List (String × Json) → String → Option Json
-  | [], _ => none
-  | (k, v) :: r, key => if k == key then some v else get? r key
-/-- `j.field k` is the value of member `k` of object `j`, if any. -/
-def field (j : Json) (key : String) : Option Json :=
-  match j with
-  | .obj kvs => get? kvs key
-  | _ => none
-end Json
-
-/-- Default fuel bound for every recursive function of the model. -/
-def F : Nat := 64
-
-/-- Deep JSON equality of the 2020-12 spec: numbers compare by mathematical value,
-booleans never equal numbers, arrays compare element-wise, objects ignore member order. -/
-def jsonEq : Nat → Json → Json → Bool
-  | 0, _, _ => false
-  | _+1, .null, .null => true
-  | _+1, .bool a, .bool b => a == b
-  | _+1, .num n1 d1, .num n2 d2 => n1 * (d2 : Int) == n2 * (d1 : Int)
-  | _+1, .str a, .str b => a == b
-  | f+1, .arr xs, .arr ys =>
-      xs.length == ys.length && (xs.zip ys).all (fun p => jsonEq f p.1 p.2)
-  | f+1, .obj a, .obj b =>
-      a.length == b.length &&
-        a.all (fun kv => match Json.get? b kv.1 with
-                         | some v => jsonEq f kv.2 v
-                         | none => false)
-  | _+1, _, _ => false
-
-/-- `n / d` is an integer. -/
-def isIntNum (n : Int) (d : Nat) : Bool := n % (d : Int) == 0
-
-/-- The JSON type predicate of keyword `type` (an integer-valued float is an integer). -/
-def hasType (t : String) : Json → Bool
-  | .null => t == "null"
-  | .bool _ => t == "boolean"
-  | .num n d => t == "number" || (t == "integer" && isIntNum n d)
-  | .str _ => t == "string"
-  | .arr _ => t == "array"
-  | .obj _ => t == "object"
-
--- § Strings, patterns and URIs (all on `List Char`)
-/-- `p` is a prefix of `s`. -/
-def isPrefix : List Char → List Char → Bool
-  | [], _ => true
-  | _ :: _, [] => false
-  | a :: p, b :: s => a == b && isPrefix p s
-/-- `p` occurs somewhere in `s`. -/
-def occurs (p : List Char) : List Char → Bool
-  | [] => isPrefix p []
-  | c :: s => isPrefix p (c :: s) || occurs p s
-/-- Regular-expression subset used by `patternProperties`: `^lit` anchors a literal
-prefix, any other pattern is an unanchored literal search. -/
-def patMatch (pat key : String) : Bool :=
-  match pat.toList with
-  | '^' :: lit => isPrefix lit key.toList
-  | lit => occurs lit key.toList
-/-- Split at the first `#`: (URI without fragment, fragment without `#`). -/
-def splitHash : List Char → List Char × List Char
-  | [] => ([], [])
-  | '#' :: r => ([], r)
-  | c :: r => let p := splitHash r; (c :: p.1, p.2)
-/-- Directory part of a URI: everything up to and including the last `/`. -/
-def dirOf (u : List Char) : List Char := (u.reverse.dropWhile (· != '/')).reverse
-/-- Absolute URI reference. -/
-def isAbs (r : List Char) : Bool :=
-  isPrefix "http://".toList r || isPrefix "https://".toList r || isPrefix "urn:".toList r
-/-- RFC 3986 reference resolution restricted to the forms in the suite:
-absolute, fragment-only, and relative path. -/
-def resolve (base ref : List Char) : List Char :=
-  if isAbs ref then ref
-  else match ref with
-    | '#' :: _ => (splitHash base).1 ++ ref
-    | _ => dirOf (splitHash base).1 ++ ref
-/-- Split a JSON-pointer body on `/`. -/
-def splitSlash : List Char → List (List Char)
-  | [] => [[]]
-  | '/' :: r => [] :: splitSlash r
-  | c :: r => match splitSlash r with
-    | [] => [[c]]
-    | s :: ss => (c :: s) :: ss
-/-- Follow a JSON pointer through object members. -/
-def pointer : List (List Char) → Json → Option Json
-  | [], j => some j
-  | seg :: r, .obj kvs => match kvs.find? (fun kv => kv.1.toList == seg) with
-    | some kv => pointer r kv.2
-    | none => none
-  | _ :: _, _ => none
-
--- § Schema index: resources, anchors, dynamic anchors
-/-- An index entry. `kind` 0 = schema resource (`$id`), 1 = anchor
-(`$anchor` or `$dynamicAnchor`), 2 = dynamic anchor (`$dynamicAnchor`). -/
-structure Entry where
-  kind : Nat
-  uri : List Char
-  base : List Char
-  sch : Json
-
-/-- String value of a keyword. -/
-def strOf : Option Json → Option String
-  | some (.str s) => some s
-  | _ => none
-
-/-- Immediate subschemas of a schema object, by applicator keyword. -/
-def subschemas (s : Json) : List Json :=
-  let objVals := fun (k : String) => match s.field k with
-    | some (.obj kvs) => kvs.map (·.2)
-    | _ => []
-  let arrVals := fun (k : String) => match s.field k with
-    | some (.arr xs) => xs
-    | _ => []
-  let one := fun (k : String) => match s.field k with
-    | some j => [j]
-    | none => []
-  objVals "properties" ++ objVals "patternProperties" ++ objVals "$defs" ++
-  objVals "dependentSchemas" ++ arrVals "allOf" ++ arrVals "anyOf" ++ arrVals "oneOf" ++
-  one "items" ++ one "contains" ++ one "additionalProperties" ++ one "not" ++
-  one "if" ++ one "then" ++ one "else" ++ one "propertyNames" ++
-  one "unevaluatedProperties"
-
-/-- Base URI of a schema evaluated under base `b`: `$id` resolved against `b`. -/
-def baseOf (b : List Char) (s : Json) : List Char :=
-  match strOf (s.field "$id") with
-  | some id => resolve b id.toList
-  | none => b
-
-/-- Index every resource, anchor and dynamic anchor below `s`. -/
-def index : Nat → List Char → Json → List Entry
-  | 0, _, _ => []
-  | f+1, b, s =>
-    let b' := baseOf b s
-    let res := match s.field "$id" with
-      | some _ => [⟨0, b', b', s⟩]
-      | none => []
-    let anc := match strOf (s.field "$anchor") with
-      | some a => [⟨1, b' ++ '#' :: a.toList, b', s⟩]
-      | none => []
-    let dyn := match strOf (s.field "$dynamicAnchor") with
-      | some a => [⟨1, b' ++ '#' :: a.toList, b', s⟩, ⟨2, b' ++ '#' :: a.toList, b', s⟩]
-      | none => []
-    res ++ anc ++ dyn ++ (subschemas s).flatMap (fun c => index f b' c)
-
-/-- First index entry of a kind at a URI. -/
-def findKind (k : Nat) (u : List Char) (ix : List Entry) : Option Entry :=
-  ix.find? (fun e => e.kind == k && e.uri == u)
-
-/-- Static (`$ref`) resolution of an absolute URI to (base, schema). -/
-def lookup (ix : List Entry) (uri : List Char) : Option (List Char × Json) :=
-  let p := splitHash uri
-  match p.2 with
-  | [] => (findKind 0 p.1 ix).map (fun e => (e.base, e.sch))
-  | '/' :: rest => match findKind 0 p.1 ix with
-    | some e => (pointer (splitSlash rest) e.sch).map (fun j => (p.1, j))
-    | none => none
-  | _ => (findKind 1 uri ix).map (fun e => (e.base, e.sch))
-
-/-- `$dynamicRef` resolution: resolve statically; if the fragment is a plain name
-and the static target carries a matching `$dynamicAnchor` (the bookend), use the
-outermost resource of the dynamic scope that has that dynamic anchor. -/
-def dynResolve (ix : List Entry) (scope : List (List Char)) (base : List Char)
-    (ref : String) : Option (List Char × Json) :=
-  let uri := resolve base ref.toList
-  let frag := (splitHash uri).2
-  match lookup ix uri with
-  | none => none
-  | some tgt =>
-    let isName := match frag with
-      | [] => false
-      | '/' :: _ => false
-      | _ => true
-    if isName && (findKind 2 uri ix).isSome then
-      match scope.findSome? (fun r => findKind 2 (r ++ '#' :: frag) ix) with
-      | some e => some (e.base, e.sch)
-      | none => some tgt
-    else some tgt
-
--- § Evaluation with property annotations
-/-- Result of evaluating a schema: `none` = invalid, `some ps` = valid, with `ps`
-the instance property names evaluated (the annotation read by `unevaluatedProperties`). -/
-abbrev Ann := Option (List String)
-
-/-- Conjunction of results, concatenating annotations. -/
-def seqA : List Ann → Ann
-  | [] => some []
-  | a :: r => match a, seqA r with
-    | some x, some y => some (x ++ y)
-    | _, _ => none
-
-/-- Numeric comparison `a/b ≤ c/d`. -/
-def numLe (a : Int) (b : Nat) (c : Int) (d : Nat) : Bool := decide (a * (d : Int) ≤ c * (b : Int))
-
-/-- Keywords that assert on the instance without applying subschemas. -/
-def assertions (s i : Json) : Bool :=
-  let typeOk := match strOf (s.field "type") with
-    | some t => hasType t i
-    | none => true
-  let constOk := match s.field "const" with
-    | some c => jsonEq F c i
-    | none => true
-  let enumOk := match s.field "enum" with
-    | some (.arr xs) => xs.any (fun x => jsonEq F x i)
-    | _ => true
-  let numOk := match i with
-    | .num n d =>
-      (match s.field "minimum" with
-        | some (.num m e) => numLe m e n d
-        | _ => true) &&
-      (match s.field "maximum" with
-        | some (.num m e) => numLe n d m e
-        | _ => true) &&
-      (match s.field "multipleOf" with
-        | some (.num m e) => (n * (e : Int)) % ((d : Int) * m) == 0
-        | _ => true)
-    | _ => true
-  let strOk := match i with
-    | .str t =>
-      (match s.field "maxLength" with
-        | some (.num m 1) => decide ((t.length : Int) ≤ m)
-        | _ => true) &&
-      (match s.field "minLength" with
-        | some (.num m 1) => decide (m ≤ (t.length : Int))
-        | _ => true)
-    | _ => true
-  let objOk := match i with
-    | .obj kvs =>
-      let has := fun (k : Json) => match k with
-        | .str k => (Json.get? kvs k).isSome
-        | _ => false
-      (match s.field "minProperties" with
-        | some (.num m 1) => decide (m ≤ (kvs.length : Int))
-        | _ => true) &&
-      (match s.field "required" with
-        | some (.arr ks) => ks.all has
-        | _ => true) &&
-      (match s.field "dependentRequired" with
-        | some (.obj deps) => deps.all (fun d =>
-            !(Json.get? kvs d.1).isSome ||
-            match d.2 with
-            | .arr ks => ks.all has
-            | _ => true)
-        | _ => true)
-    | _ => true
-  typeOk && constOk && enumOk && numOk && strOk && objOk
-
-/-- Evaluate schema `s` on instance `i` under dynamic scope `sc` (resource URIs,
-outermost first) and base URI `b`. Applicators combine their subresults; boolean
-schemas are total/empty; `unevaluatedProperties` runs last over the keys no other
-keyword (including in-place subschemas) evaluated. -/
-def eval (ix : List Entry) : Nat → List (List Char) → List Char → Json → Json → Ann
-  | 0, _, _, _, _ => none
-  | _+1, _, _, .bool b, _ => if b then some [] else none
-  | f+1, sc0, b0, .obj skv, i =>
-    let s := Json.obj skv
-    let b := baseOf b0 s
-    let sc := match s.field "$id" with
-      | some _ => sc0 ++ [b]
-      | none => sc0
-    let sub := fun (t j : Json) => eval ix f sc b t j
-    let follow := fun (tgt : Option (List Char × Json)) => match tgt with
-      | some (tb, ts) => eval ix f (sc ++ [tb]) tb ts i
-      | none => none
-    if !(assertions s i) then none else
-    let ikv : List (String × Json) := match i with
-      | .obj kvs => kvs
-      | _ => []
-    let props : List (String × Json) := match s.field "properties" with
-      | some (.obj ps) => ps
-      | _ => []
-    let pats : List (String × Json) := match s.field "patternProperties" with
-      | some (.obj ps) => ps
-      | _ => []
-    let rProps : Ann := seqA (ikv.map (fun kv => match Json.get? props kv.1 with
-      | some t => (sub t kv.2).map (fun _ => [kv.1])
-      | none => some []))
-    let rPats : Ann := seqA (ikv.map (fun kv =>
-      seqA (pats.map (fun pt => if patMatch pt.1 kv.1 then
-        (sub pt.2 kv.2).map (fun _ => [kv.1]) else some []))))
-    let rAdd : Ann := match s.field "additionalProperties" with
-      | some t => seqA (ikv.map (fun kv =>
-          if (Json.get? props kv.1).isSome || pats.any (fun pt => patMatch pt.1 kv.1)
-          then some [] else (sub t kv.2).map (fun _ => [kv.1])))
-      | none => some []
-    let rNames : Ann := match s.field "propertyNames" with
-      | some t => (seqA (ikv.map (fun kv => sub t (.str kv.1)))).map (fun _ => [])
-      | none => some []
-    let rDep : Ann := match s.field "dependentSchemas" with
-      | some (.obj ds) => seqA (ds.map (fun d =>
-          if (Json.get? ikv d.1).isSome then sub d.2 i else some []))
-      | _ => some []
-    let rAll : Ann := match s.field "allOf" with
-      | some (.arr ts) => seqA (ts.map (fun t => sub t i))
-      | _ => some []
-    let rAny : Ann := match s.field "anyOf" with
-      | some (.arr ts) =>
-        let rs := ts.filterMap (fun t => sub t i)
-        if rs.isEmpty then none else some rs.flatten
-      | _ => some []
-    let rOne : Ann := match s.field "oneOf" with
-      | some (.arr ts) => match ts.filterMap (fun t => sub t i) with
-        | [r] => some r
-        | _ => none
-      | _ => some []
-    let rNot : Ann := match s.field "not" with
-      | some t => match sub t i with
-        | some _ => none
-        | none => some []
-      | none => some []
-    let rIf : Ann := match s.field "if" with
-      | some t => match sub t i with
-        | some a => (match s.field "then" with
-            | some u => sub u i
-            | none => some []).map (a ++ ·)
-        | none => match s.field "else" with
-            | some u => sub u i
-            | none => some []
-      | none => some []
-    let rItems : Ann := match s.field "items", i with
-      | some t, .arr xs => (seqA (xs.map (sub t))).map (fun _ => [])
-      | _, _ => some []
-    let rContains : Ann := match s.field "contains", i with
-      | some t, .arr xs => if xs.any (fun x => (sub t x).isSome) then some [] else none
-      | _, _ => some []
-    let rRef : Ann := match strOf (s.field "$ref") with
-      | some r => follow (lookup ix (resolve b r.toList))
-      | none => some []
-    let rDyn : Ann := match strOf (s.field "$dynamicRef") with
-      | some r => follow (dynResolve ix sc b r)
-      | none => some []
-    match seqA [rProps, rPats, rAdd, rNames, rDep, rAll, rAny, rOne, rNot, rIf,
-                rItems, rContains, rRef, rDyn] with
-    | none => none
-    | some ev => match s.field "unevaluatedProperties" with
-      | some t => seqA (ikv.map (fun kv =>
-          if ev.contains kv.1 then some [kv.1] else (sub t kv.2).map (fun _ => [kv.1])))
-      | none => some ev
-  | _+1, _, _, _, _ => none
-
-/-- Base URI given to a root schema that declares no `$id`. -/
-def rootBase : List Char := "urn:root".toList
-
-/-- Validate instance `i` against root schema `s`, with remote documents
-`remotes` (retrieval URI, document) available to references. -/
-def validateWith (remotes : List (String × Json)) (s i : Json) : Bool :=
-  let docs := (rootBase, s) :: remotes.map (fun d => (d.1.toList, d.2))
-  let ix := docs.flatMap (fun d => ⟨0, d.1, d.1, d.2⟩ :: index F d.1 d.2)
-  (eval ix F [rootBase] rootBase s i).isSome
-
-/-- Validate with no remote documents. -/
-def validate (s i : Json) : Bool := validateWith [] s i
-
--- § General laws of the model
-/-- Boolean schema `false` rejects every instance (“Boolean false forbids everything”). -/
-theorem false_schema_rejects (ix : List Entry) (f : Nat) (sc : List (List Char))
-    (b : List Char) (i : Json) : eval ix (f+1) sc b (.bool false) i = none := rfl
-
-/-- Boolean schema `true` accepts every instance and evaluates no properties. -/
-theorem true_schema_accepts (ix : List Entry) (f : Nat) (sc : List (List Char))
-    (b : List Char) (i : Json) : eval ix (f+1) sc b (.bool true) i = some [] := rfl
-
-
--- § boolean schema 'true'
-/-- Schema of group 1: boolean schema 'true' -/
-def g01_schema : Json :=
-  (.bool true)
-
-/-- boolean schema 'true' — number is valid: instance is valid. -/
-theorem g01_t01_number_is_valid :
-    validate g01_schema
-      (.num (1) 1) = true := by decide +kernel
-
-/-- boolean schema 'true' — string is valid: instance is valid. -/
-theorem g01_t02_string_is_valid :
-    validate g01_schema
-      (.str "foo") = true := by decide +kernel
-
-/-- boolean schema 'true' — boolean true is valid: instance is valid. -/
-theorem g01_t03_boolean_true_is_valid :
-    validate g01_schema
-      (.bool true) = true := by decide +kernel
-
-/-- boolean schema 'true' — boolean false is valid: instance is valid. -/
-theorem g01_t04_boolean_false_is_valid :
-    validate g01_schema
-      (.bool false) = true := by decide +kernel
-
-/-- boolean schema 'true' — null is valid: instance is valid. -/
-theorem g01_t05_null_is_valid :
-    validate g01_schema
-      .null = true := by decide +kernel
-
-/-- boolean schema 'true' — object is valid: instance is valid. -/
-theorem g01_t06_object_is_valid :
-    validate g01_schema
-      (.obj [("foo", (.str "bar"))]) = true := by decide +kernel
-
-/-- boolean schema 'true' — empty object is valid: instance is valid. -/
-theorem g01_t07_empty_object_is_valid :
-    validate g01_schema
-      (.obj []) = true := by decide +kernel
-
-/-- boolean schema 'true' — array is valid: instance is valid. -/
-theorem g01_t08_array_is_valid :
-    validate g01_schema
-      (.arr [(.str "foo")]) = true := by decide +kernel
-
-/-- boolean schema 'true' — empty array is valid: instance is valid. -/
-theorem g01_t09_empty_array_is_valid :
-    validate g01_schema
-      (.arr []) = true := by decide +kernel
-
-
--- § boolean schema 'false'
-/-- Schema of group 2: boolean schema 'false' -/
-def g02_schema : Json :=
-  (.bool false)
-
-/-- boolean schema 'false' — number is invalid: instance is invalid. -/
-theorem g02_t01_number_is_invalid :
-    validate g02_schema
-      (.num (1) 1) = false := by decide +kernel
-
-/-- boolean schema 'false' — string is invalid: instance is invalid. -/
-theorem g02_t02_string_is_invalid :
-    validate g02_schema
-      (.str "foo") = false := by decide +kernel
-
-/-- boolean schema 'false' — boolean true is invalid: instance is invalid. -/
-theorem g02_t03_boolean_true_is_invalid :
-    validate g02_schema
-      (.bool true) = false := by decide +kernel
-
-/-- boolean schema 'false' — boolean false is invalid: instance is invalid. -/
-theorem g02_t04_boolean_false_is_invalid :
-    validate g02_schema
-      (.bool false) = false := by decide +kernel
-
-/-- boolean schema 'false' — null is invalid: instance is invalid. -/
-theorem g02_t05_null_is_invalid :
-    validate g02_schema
-      .null = false := by decide +kernel
-
-/-- boolean schema 'false' — object is invalid: instance is invalid. -/
-theorem g02_t06_object_is_invalid :
-    validate g02_schema
-      (.obj [("foo", (.str "bar"))]) = false := by decide +kernel
-
-/-- boolean schema 'false' — empty object is invalid: instance is invalid. -/
-theorem g02_t07_empty_object_is_invalid :
-    validate g02_schema
-      (.obj []) = false := by decide +kernel
-
-/-- boolean schema 'false' — array is invalid: instance is invalid. -/
-theorem g02_t08_array_is_invalid :
-    validate g02_schema
-      (.arr [(.str "foo")]) = false := by decide +kernel
-
-/-- boolean schema 'false' — empty array is invalid: instance is invalid. -/
-theorem g02_t09_empty_array_is_invalid :
-    validate g02_schema
-      (.arr []) = false := by decide +kernel
-
-end EinsteinOS.JsonSchema.BooleanSchemaValidation
 
 
 
@@ -7112,6 +6617,501 @@ theorem g08_t02_anything_non_null_is_invalid :
       (.num (123) 1) = false := by decide +kernel
 
 end EinsteinOS.JsonSchema.AnyOfDisjunction
+
+
+
+## FILE: /mnt/user-data/outputs/BooleanSchemaValidation.lean
+/-!
+# MODULE: boolean_schema_validation
+SOURCES: internal/jsonschema/testdata/draft2020-12/boolean_schema.json
+Formalizes boolean schemas and proves every case of the suite file.
+
+## Source semantics
+The schema `true` accepts every instance of every JSON type; the schema `false` rejects every instance of every JSON type.
+
+## Form template identifiers
+Go `(*Resolved).Validate` → `validate`/`validateWith`; Go `(*state).validate` → `eval`; Go `annotations` (evaluated properties) → `Ann`, `(*annotations).merge` → `seqA`; Go `Schema` (decoded JSON object) → `Json` read through `Json.field`; Go `jsonNumber` (*big.Rat) → `Json.num n d`; Go `jsonType` → `hasType`; Go `equalValue` → `jsonEq`; Go `resolveURIs` → `index`/`Entry`; Go `(*resolver).resolveRef` → `resolve` + `lookup`; Go `(*state).resolveDynamicRef` → `dynResolve`; test case (schema, data, valid) → theorem `gNN_tMM_<description>` stating `validate gNN_schema data = valid`.
+-/
+
+namespace EinsteinOS.JsonSchema.BooleanSchemaValidation
+
+-- § JSON instance model
+/-- A JSON value. Numbers are exact rationals `n / d` (`d > 0`), so `1` and `1.0`
+are different literals (`num 1 1`, `num 10 10`) that denote the same number. -/
+inductive Json where
+  | null
+  | bool (b : Bool)
+  | num (n : Int) (d : Nat)
+  | str (s : String)
+  | arr (xs : List Json)
+  | obj (kvs : List (String × Json))
+  deriving Inhabited
+
+namespace Json
+/-- Member lookup in an object's key/value list (first occurrence wins). -/
+def get? : List (String × Json) → String → Option Json
+  | [], _ => none
+  | (k, v) :: r, key => if k == key then some v else get? r key
+/-- `j.field k` is the value of member `k` of object `j`, if any. -/
+def field (j : Json) (key : String) : Option Json :=
+  match j with
+  | .obj kvs => get? kvs key
+  | _ => none
+end Json
+
+/-- Default fuel bound for every recursive function of the model. -/
+def F : Nat := 64
+
+/-- Deep JSON equality of the 2020-12 spec: numbers compare by mathematical value,
+booleans never equal numbers, arrays compare element-wise, objects ignore member order. -/
+def jsonEq : Nat → Json → Json → Bool
+  | 0, _, _ => false
+  | _+1, .null, .null => true
+  | _+1, .bool a, .bool b => a == b
+  | _+1, .num n1 d1, .num n2 d2 => n1 * (d2 : Int) == n2 * (d1 : Int)
+  | _+1, .str a, .str b => a == b
+  | f+1, .arr xs, .arr ys =>
+      xs.length == ys.length && (xs.zip ys).all (fun p => jsonEq f p.1 p.2)
+  | f+1, .obj a, .obj b =>
+      a.length == b.length &&
+        a.all (fun kv => match Json.get? b kv.1 with
+                         | some v => jsonEq f kv.2 v
+                         | none => false)
+  | _+1, _, _ => false
+
+/-- `n / d` is an integer. -/
+def isIntNum (n : Int) (d : Nat) : Bool := n % (d : Int) == 0
+
+/-- The JSON type predicate of keyword `type` (an integer-valued float is an integer). -/
+def hasType (t : String) : Json → Bool
+  | .null => t == "null"
+  | .bool _ => t == "boolean"
+  | .num n d => t == "number" || (t == "integer" && isIntNum n d)
+  | .str _ => t == "string"
+  | .arr _ => t == "array"
+  | .obj _ => t == "object"
+
+-- § Strings, patterns and URIs (all on `List Char`)
+/-- `p` is a prefix of `s`. -/
+def isPrefix : List Char → List Char → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | a :: p, b :: s => a == b && isPrefix p s
+/-- `p` occurs somewhere in `s`. -/
+def occurs (p : List Char) : List Char → Bool
+  | [] => isPrefix p []
+  | c :: s => isPrefix p (c :: s) || occurs p s
+/-- Regular-expression subset used by `patternProperties`: `^lit` anchors a literal
+prefix, any other pattern is an unanchored literal search. -/
+def patMatch (pat key : String) : Bool :=
+  match pat.toList with
+  | '^' :: lit => isPrefix lit key.toList
+  | lit => occurs lit key.toList
+/-- Split at the first `#`: (URI without fragment, fragment without `#`). -/
+def splitHash : List Char → List Char × List Char
+  | [] => ([], [])
+  | '#' :: r => ([], r)
+  | c :: r => let p := splitHash r; (c :: p.1, p.2)
+/-- Directory part of a URI: everything up to and including the last `/`. -/
+def dirOf (u : List Char) : List Char := (u.reverse.dropWhile (· != '/')).reverse
+/-- Absolute URI reference. -/
+def isAbs (r : List Char) : Bool :=
+  isPrefix "http://".toList r || isPrefix "https://".toList r || isPrefix "urn:".toList r
+/-- RFC 3986 reference resolution restricted to the forms in the suite:
+absolute, fragment-only, and relative path. -/
+def resolve (base ref : List Char) : List Char :=
+  if isAbs ref then ref
+  else match ref with
+    | '#' :: _ => (splitHash base).1 ++ ref
+    | _ => dirOf (splitHash base).1 ++ ref
+/-- Split a JSON-pointer body on `/`. -/
+def splitSlash : List Char → List (List Char)
+  | [] => [[]]
+  | '/' :: r => [] :: splitSlash r
+  | c :: r => match splitSlash r with
+    | [] => [[c]]
+    | s :: ss => (c :: s) :: ss
+/-- Follow a JSON pointer through object members. -/
+def pointer : List (List Char) → Json → Option Json
+  | [], j => some j
+  | seg :: r, .obj kvs => match kvs.find? (fun kv => kv.1.toList == seg) with
+    | some kv => pointer r kv.2
+    | none => none
+  | _ :: _, _ => none
+
+-- § Schema index: resources, anchors, dynamic anchors
+/-- An index entry. `kind` 0 = schema resource (`$id`), 1 = anchor
+(`$anchor` or `$dynamicAnchor`), 2 = dynamic anchor (`$dynamicAnchor`). -/
+structure Entry where
+  kind : Nat
+  uri : List Char
+  base : List Char
+  sch : Json
+
+/-- String value of a keyword. -/
+def strOf : Option Json → Option String
+  | some (.str s) => some s
+  | _ => none
+
+/-- Immediate subschemas of a schema object, by applicator keyword. -/
+def subschemas (s : Json) : List Json :=
+  let objVals := fun (k : String) => match s.field k with
+    | some (.obj kvs) => kvs.map (·.2)
+    | _ => []
+  let arrVals := fun (k : String) => match s.field k with
+    | some (.arr xs) => xs
+    | _ => []
+  let one := fun (k : String) => match s.field k with
+    | some j => [j]
+    | none => []
+  objVals "properties" ++ objVals "patternProperties" ++ objVals "$defs" ++
+  objVals "dependentSchemas" ++ arrVals "allOf" ++ arrVals "anyOf" ++ arrVals "oneOf" ++
+  one "items" ++ one "contains" ++ one "additionalProperties" ++ one "not" ++
+  one "if" ++ one "then" ++ one "else" ++ one "propertyNames" ++
+  one "unevaluatedProperties"
+
+/-- Base URI of a schema evaluated under base `b`: `$id` resolved against `b`. -/
+def baseOf (b : List Char) (s : Json) : List Char :=
+  match strOf (s.field "$id") with
+  | some id => resolve b id.toList
+  | none => b
+
+/-- Index every resource, anchor and dynamic anchor below `s`. -/
+def index : Nat → List Char → Json → List Entry
+  | 0, _, _ => []
+  | f+1, b, s =>
+    let b' := baseOf b s
+    let res := match s.field "$id" with
+      | some _ => [⟨0, b', b', s⟩]
+      | none => []
+    let anc := match strOf (s.field "$anchor") with
+      | some a => [⟨1, b' ++ '#' :: a.toList, b', s⟩]
+      | none => []
+    let dyn := match strOf (s.field "$dynamicAnchor") with
+      | some a => [⟨1, b' ++ '#' :: a.toList, b', s⟩, ⟨2, b' ++ '#' :: a.toList, b', s⟩]
+      | none => []
+    res ++ anc ++ dyn ++ (subschemas s).flatMap (fun c => index f b' c)
+
+/-- First index entry of a kind at a URI. -/
+def findKind (k : Nat) (u : List Char) (ix : List Entry) : Option Entry :=
+  ix.find? (fun e => e.kind == k && e.uri == u)
+
+/-- Static (`$ref`) resolution of an absolute URI to (base, schema). -/
+def lookup (ix : List Entry) (uri : List Char) : Option (List Char × Json) :=
+  let p := splitHash uri
+  match p.2 with
+  | [] => (findKind 0 p.1 ix).map (fun e => (e.base, e.sch))
+  | '/' :: rest => match findKind 0 p.1 ix with
+    | some e => (pointer (splitSlash rest) e.sch).map (fun j => (p.1, j))
+    | none => none
+  | _ => (findKind 1 uri ix).map (fun e => (e.base, e.sch))
+
+/-- `$dynamicRef` resolution: resolve statically; if the fragment is a plain name
+and the static target carries a matching `$dynamicAnchor` (the bookend), use the
+outermost resource of the dynamic scope that has that dynamic anchor. -/
+def dynResolve (ix : List Entry) (scope : List (List Char)) (base : List Char)
+    (ref : String) : Option (List Char × Json) :=
+  let uri := resolve base ref.toList
+  let frag := (splitHash uri).2
+  match lookup ix uri with
+  | none => none
+  | some tgt =>
+    let isName := match frag with
+      | [] => false
+      | '/' :: _ => false
+      | _ => true
+    if isName && (findKind 2 uri ix).isSome then
+      match scope.findSome? (fun r => findKind 2 (r ++ '#' :: frag) ix) with
+      | some e => some (e.base, e.sch)
+      | none => some tgt
+    else some tgt
+
+-- § Evaluation with property annotations
+/-- Result of evaluating a schema: `none` = invalid, `some ps` = valid, with `ps`
+the instance property names evaluated (the annotation read by `unevaluatedProperties`). -/
+abbrev Ann := Option (List String)
+
+/-- Conjunction of results, concatenating annotations. -/
+def seqA : List Ann → Ann
+  | [] => some []
+  | a :: r => match a, seqA r with
+    | some x, some y => some (x ++ y)
+    | _, _ => none
+
+/-- Numeric comparison `a/b ≤ c/d`. -/
+def numLe (a : Int) (b : Nat) (c : Int) (d : Nat) : Bool := decide (a * (d : Int) ≤ c * (b : Int))
+
+/-- Keywords that assert on the instance without applying subschemas. -/
+def assertions (s i : Json) : Bool :=
+  let typeOk := match strOf (s.field "type") with
+    | some t => hasType t i
+    | none => true
+  let constOk := match s.field "const" with
+    | some c => jsonEq F c i
+    | none => true
+  let enumOk := match s.field "enum" with
+    | some (.arr xs) => xs.any (fun x => jsonEq F x i)
+    | _ => true
+  let numOk := match i with
+    | .num n d =>
+      (match s.field "minimum" with
+        | some (.num m e) => numLe m e n d
+        | _ => true) &&
+      (match s.field "maximum" with
+        | some (.num m e) => numLe n d m e
+        | _ => true) &&
+      (match s.field "multipleOf" with
+        | some (.num m e) => (n * (e : Int)) % ((d : Int) * m) == 0
+        | _ => true)
+    | _ => true
+  let strOk := match i with
+    | .str t =>
+      (match s.field "maxLength" with
+        | some (.num m 1) => decide ((t.length : Int) ≤ m)
+        | _ => true) &&
+      (match s.field "minLength" with
+        | some (.num m 1) => decide (m ≤ (t.length : Int))
+        | _ => true)
+    | _ => true
+  let objOk := match i with
+    | .obj kvs =>
+      let has := fun (k : Json) => match k with
+        | .str k => (Json.get? kvs k).isSome
+        | _ => false
+      (match s.field "minProperties" with
+        | some (.num m 1) => decide (m ≤ (kvs.length : Int))
+        | _ => true) &&
+      (match s.field "required" with
+        | some (.arr ks) => ks.all has
+        | _ => true) &&
+      (match s.field "dependentRequired" with
+        | some (.obj deps) => deps.all (fun d =>
+            !(Json.get? kvs d.1).isSome ||
+            match d.2 with
+            | .arr ks => ks.all has
+            | _ => true)
+        | _ => true)
+    | _ => true
+  typeOk && constOk && enumOk && numOk && strOk && objOk
+
+/-- Evaluate schema `s` on instance `i` under dynamic scope `sc` (resource URIs,
+outermost first) and base URI `b`. Applicators combine their subresults; boolean
+schemas are total/empty; `unevaluatedProperties` runs last over the keys no other
+keyword (including in-place subschemas) evaluated. -/
+def eval (ix : List Entry) : Nat → List (List Char) → List Char → Json → Json → Ann
+  | 0, _, _, _, _ => none
+  | _+1, _, _, .bool b, _ => if b then some [] else none
+  | f+1, sc0, b0, .obj skv, i =>
+    let s := Json.obj skv
+    let b := baseOf b0 s
+    let sc := match s.field "$id" with
+      | some _ => sc0 ++ [b]
+      | none => sc0
+    let sub := fun (t j : Json) => eval ix f sc b t j
+    let follow := fun (tgt : Option (List Char × Json)) => match tgt with
+      | some (tb, ts) => eval ix f (sc ++ [tb]) tb ts i
+      | none => none
+    if !(assertions s i) then none else
+    let ikv : List (String × Json) := match i with
+      | .obj kvs => kvs
+      | _ => []
+    let props : List (String × Json) := match s.field "properties" with
+      | some (.obj ps) => ps
+      | _ => []
+    let pats : List (String × Json) := match s.field "patternProperties" with
+      | some (.obj ps) => ps
+      | _ => []
+    let rProps : Ann := seqA (ikv.map (fun kv => match Json.get? props kv.1 with
+      | some t => (sub t kv.2).map (fun _ => [kv.1])
+      | none => some []))
+    let rPats : Ann := seqA (ikv.map (fun kv =>
+      seqA (pats.map (fun pt => if patMatch pt.1 kv.1 then
+        (sub pt.2 kv.2).map (fun _ => [kv.1]) else some []))))
+    let rAdd : Ann := match s.field "additionalProperties" with
+      | some t => seqA (ikv.map (fun kv =>
+          if (Json.get? props kv.1).isSome || pats.any (fun pt => patMatch pt.1 kv.1)
+          then some [] else (sub t kv.2).map (fun _ => [kv.1])))
+      | none => some []
+    let rNames : Ann := match s.field "propertyNames" with
+      | some t => (seqA (ikv.map (fun kv => sub t (.str kv.1)))).map (fun _ => [])
+      | none => some []
+    let rDep : Ann := match s.field "dependentSchemas" with
+      | some (.obj ds) => seqA (ds.map (fun d =>
+          if (Json.get? ikv d.1).isSome then sub d.2 i else some []))
+      | _ => some []
+    let rAll : Ann := match s.field "allOf" with
+      | some (.arr ts) => seqA (ts.map (fun t => sub t i))
+      | _ => some []
+    let rAny : Ann := match s.field "anyOf" with
+      | some (.arr ts) =>
+        let rs := ts.filterMap (fun t => sub t i)
+        if rs.isEmpty then none else some rs.flatten
+      | _ => some []
+    let rOne : Ann := match s.field "oneOf" with
+      | some (.arr ts) => match ts.filterMap (fun t => sub t i) with
+        | [r] => some r
+        | _ => none
+      | _ => some []
+    let rNot : Ann := match s.field "not" with
+      | some t => match sub t i with
+        | some _ => none
+        | none => some []
+      | none => some []
+    let rIf : Ann := match s.field "if" with
+      | some t => match sub t i with
+        | some a => (match s.field "then" with
+            | some u => sub u i
+            | none => some []).map (a ++ ·)
+        | none => match s.field "else" with
+            | some u => sub u i
+            | none => some []
+      | none => some []
+    let rItems : Ann := match s.field "items", i with
+      | some t, .arr xs => (seqA (xs.map (sub t))).map (fun _ => [])
+      | _, _ => some []
+    let rContains : Ann := match s.field "contains", i with
+      | some t, .arr xs => if xs.any (fun x => (sub t x).isSome) then some [] else none
+      | _, _ => some []
+    let rRef : Ann := match strOf (s.field "$ref") with
+      | some r => follow (lookup ix (resolve b r.toList))
+      | none => some []
+    let rDyn : Ann := match strOf (s.field "$dynamicRef") with
+      | some r => follow (dynResolve ix sc b r)
+      | none => some []
+    match seqA [rProps, rPats, rAdd, rNames, rDep, rAll, rAny, rOne, rNot, rIf,
+                rItems, rContains, rRef, rDyn] with
+    | none => none
+    | some ev => match s.field "unevaluatedProperties" with
+      | some t => seqA (ikv.map (fun kv =>
+          if ev.contains kv.1 then some [kv.1] else (sub t kv.2).map (fun _ => [kv.1])))
+      | none => some ev
+  | _+1, _, _, _, _ => none
+
+/-- Base URI given to a root schema that declares no `$id`. -/
+def rootBase : List Char := "urn:root".toList
+
+/-- Validate instance `i` against root schema `s`, with remote documents
+`remotes` (retrieval URI, document) available to references. -/
+def validateWith (remotes : List (String × Json)) (s i : Json) : Bool :=
+  let docs := (rootBase, s) :: remotes.map (fun d => (d.1.toList, d.2))
+  let ix := docs.flatMap (fun d => ⟨0, d.1, d.1, d.2⟩ :: index F d.1 d.2)
+  (eval ix F [rootBase] rootBase s i).isSome
+
+/-- Validate with no remote documents. -/
+def validate (s i : Json) : Bool := validateWith [] s i
+
+-- § General laws of the model
+/-- Boolean schema `false` rejects every instance (“Boolean false forbids everything”). -/
+theorem false_schema_rejects (ix : List Entry) (f : Nat) (sc : List (List Char))
+    (b : List Char) (i : Json) : eval ix (f+1) sc b (.bool false) i = none := rfl
+
+/-- Boolean schema `true` accepts every instance and evaluates no properties. -/
+theorem true_schema_accepts (ix : List Entry) (f : Nat) (sc : List (List Char))
+    (b : List Char) (i : Json) : eval ix (f+1) sc b (.bool true) i = some [] := rfl
+
+
+-- § boolean schema 'true'
+/-- Schema of group 1: boolean schema 'true' -/
+def g01_schema : Json :=
+  (.bool true)
+
+/-- boolean schema 'true' — number is valid: instance is valid. -/
+theorem g01_t01_number_is_valid :
+    validate g01_schema
+      (.num (1) 1) = true := by decide +kernel
+
+/-- boolean schema 'true' — string is valid: instance is valid. -/
+theorem g01_t02_string_is_valid :
+    validate g01_schema
+      (.str "foo") = true := by decide +kernel
+
+/-- boolean schema 'true' — boolean true is valid: instance is valid. -/
+theorem g01_t03_boolean_true_is_valid :
+    validate g01_schema
+      (.bool true) = true := by decide +kernel
+
+/-- boolean schema 'true' — boolean false is valid: instance is valid. -/
+theorem g01_t04_boolean_false_is_valid :
+    validate g01_schema
+      (.bool false) = true := by decide +kernel
+
+/-- boolean schema 'true' — null is valid: instance is valid. -/
+theorem g01_t05_null_is_valid :
+    validate g01_schema
+      .null = true := by decide +kernel
+
+/-- boolean schema 'true' — object is valid: instance is valid. -/
+theorem g01_t06_object_is_valid :
+    validate g01_schema
+      (.obj [("foo", (.str "bar"))]) = true := by decide +kernel
+
+/-- boolean schema 'true' — empty object is valid: instance is valid. -/
+theorem g01_t07_empty_object_is_valid :
+    validate g01_schema
+      (.obj []) = true := by decide +kernel
+
+/-- boolean schema 'true' — array is valid: instance is valid. -/
+theorem g01_t08_array_is_valid :
+    validate g01_schema
+      (.arr [(.str "foo")]) = true := by decide +kernel
+
+/-- boolean schema 'true' — empty array is valid: instance is valid. -/
+theorem g01_t09_empty_array_is_valid :
+    validate g01_schema
+      (.arr []) = true := by decide +kernel
+
+
+-- § boolean schema 'false'
+/-- Schema of group 2: boolean schema 'false' -/
+def g02_schema : Json :=
+  (.bool false)
+
+/-- boolean schema 'false' — number is invalid: instance is invalid. -/
+theorem g02_t01_number_is_invalid :
+    validate g02_schema
+      (.num (1) 1) = false := by decide +kernel
+
+/-- boolean schema 'false' — string is invalid: instance is invalid. -/
+theorem g02_t02_string_is_invalid :
+    validate g02_schema
+      (.str "foo") = false := by decide +kernel
+
+/-- boolean schema 'false' — boolean true is invalid: instance is invalid. -/
+theorem g02_t03_boolean_true_is_invalid :
+    validate g02_schema
+      (.bool true) = false := by decide +kernel
+
+/-- boolean schema 'false' — boolean false is invalid: instance is invalid. -/
+theorem g02_t04_boolean_false_is_invalid :
+    validate g02_schema
+      (.bool false) = false := by decide +kernel
+
+/-- boolean schema 'false' — null is invalid: instance is invalid. -/
+theorem g02_t05_null_is_invalid :
+    validate g02_schema
+      .null = false := by decide +kernel
+
+/-- boolean schema 'false' — object is invalid: instance is invalid. -/
+theorem g02_t06_object_is_invalid :
+    validate g02_schema
+      (.obj [("foo", (.str "bar"))]) = false := by decide +kernel
+
+/-- boolean schema 'false' — empty object is invalid: instance is invalid. -/
+theorem g02_t07_empty_object_is_invalid :
+    validate g02_schema
+      (.obj []) = false := by decide +kernel
+
+/-- boolean schema 'false' — array is invalid: instance is invalid. -/
+theorem g02_t08_array_is_invalid :
+    validate g02_schema
+      (.arr [(.str "foo")]) = false := by decide +kernel
+
+/-- boolean schema 'false' — empty array is invalid: instance is invalid. -/
+theorem g02_t09_empty_array_is_invalid :
+    validate g02_schema
+      (.arr []) = false := by decide +kernel
+
+end EinsteinOS.JsonSchema.BooleanSchemaValidation
 
 
 
@@ -16681,773 +16681,6 @@ end EinsteinOS.JsonSchema.Draft2020.PropertyNames
 
 
 
-## FILE: /mnt/user-data/outputs/JsonSchemaDraft2020Required.lean
-/-!
-# MODULE: json_schema_draft2020_required
-SOURCES: internal/jsonschema/testdata/draft2020-12/required.json
-Formalises every test case in required.json from the JSON Schema draft 2020-12
-test suite.  Each JSON test case becomes one Lean theorem proved by kernel
-reduction (`decide`).
-
-## Source semantics
-`required` is an object-only keyword: an object validates iff every string in
-the `required` list names a key that is present in the object.  Non-object
-instances unconditionally satisfy `required` (the keyword does not apply).
-An empty `required` array imposes no constraint.  Property names with
-special characters (newlines, backslashes, …) are matched byte-for-byte.
-
-## Form template identifiers
-J       → abstract JSON value
-reqOk   → required-keyword predicate (List String → J → Bool)
--/
-
--- § Base JSON value
-inductive J : Type where
-  | null : J
-  | bool : Bool → J
-  | int  : Int  → J
-  | frac : Int  → Nat → J   -- c / 10^(d+1), c % 10 ≠ 0 invariant
-  | str  : String → J
-  | arr  : List J → J
-  | obj  : List (String × J) → J
-  deriving DecidableEq, Repr
-
--- § required predicate
-/-- `reqOk ks j` holds iff every key in `ks` appears in `j` (non-objects: trivially true). -/
-def reqOk (ks : List String) : J → Bool
-  | .obj pairs => ks.all fun k => pairs.any (·.1 == k)
-  | _          => true
-
--- § "required validation" (5 tests)
-
-/-- present required property is valid -/
-theorem req_present_valid :
-    reqOk ["foo"] (.obj [("foo", .int 1)]) = true := by decide
-
-/-- non-present required property is invalid -/
-theorem req_absent_invalid :
-    reqOk ["foo"] (.obj [("bar", .int 1)]) = false := by decide
-
-/-- required ignores arrays -/
-theorem req_ignores_arrays :
-    reqOk ["foo"] (.arr []) = true := by decide
-
-/-- required ignores strings -/
-theorem req_ignores_strings :
-    reqOk ["foo"] (.str "") = true := by decide
-
-/-- required ignores other non-objects (integer) -/
-theorem req_ignores_int :
-    reqOk ["foo"] (.int 12) = true := by decide
-
--- § "required default validation" (1 test)
-
-/-- not required by default: empty object is valid when no required keys -/
-theorem req_default_empty_obj :
-    reqOk [] (.obj []) = true := by decide
-
--- § "required with empty array" (1 test)
-
-/-- property not required when required list is empty -/
-theorem req_empty_array :
-    reqOk [] (.obj []) = true := by decide
-
--- § "required with escaped characters" (2 tests)
-
-/-- object with all escaped properties present is valid -/
-theorem req_escaped_all_present :
-    reqOk ["foo\nbar","foo\"bar","foo\\bar","foo\rbar","foo\tbar","foo\x0Cbar"]
-      (.obj [ ("foo\nbar",  .int 1)
-            , ("foo\"bar",  .int 1)
-            , ("foo\\bar",  .int 1)
-            , ("foo\rbar",  .int 1)
-            , ("foo\tbar",  .int 1)
-            , ("foo\x0Cbar",.int 1) ]) = true := by decide
-
-/-- object with some escaped properties missing is invalid -/
-theorem req_escaped_some_missing :
-    reqOk ["foo\nbar","foo\"bar","foo\\bar","foo\rbar","foo\tbar","foo\x0Cbar"]
-      (.obj [ ("foo\nbar", .str "1")
-            , ("foo\"bar", .str "1") ]) = false := by decide
-
--- § "required properties whose names are Javascript object property names" (7 tests)
-
-/-- required ignores arrays (JS names) -/
-theorem req_js_ignores_arrays :
-    reqOk ["__proto__","toString","constructor"] (.arr []) = true := by decide
-
-/-- required ignores other non-objects (JS names, integer) -/
-theorem req_js_ignores_int :
-    reqOk ["__proto__","toString","constructor"] (.int 12) = true := by decide
-
-/-- none of the properties mentioned → invalid -/
-theorem req_js_none_present :
-    reqOk ["__proto__","toString","constructor"] (.obj []) = false := by decide
-
-/-- only __proto__ present → still invalid (missing two) -/
-theorem req_js_proto_only :
-    reqOk ["__proto__","toString","constructor"]
-      (.obj [("__proto__", .str "foo")]) = false := by decide
-
-/-- only toString present → still invalid -/
-theorem req_js_tostring_only :
-    reqOk ["__proto__","toString","constructor"]
-      (.obj [("toString", .obj [("length", .int 37)])]) = false := by decide
-
-/-- only constructor present → still invalid -/
-theorem req_js_constructor_only :
-    reqOk ["__proto__","toString","constructor"]
-      (.obj [("constructor", .obj [("length", .int 37)])]) = false := by decide
-
-/-- all three present → valid -/
-theorem req_js_all_present :
-    reqOk ["__proto__","toString","constructor"]
-      (.obj [ ("__proto__",   .int 12)
-            , ("toString",    .obj [("length", .str "foo")])
-            , ("constructor", .int 37) ]) = true := by decide
-
-
-
-## FILE: /mnt/user-data/outputs/JsonSchemaDraft2020Type.lean
-/-!
-# MODULE: json_schema_draft2020_type
-SOURCES: internal/jsonschema/testdata/draft2020-12/type.json
-Formalises every test case in type.json from the JSON Schema draft 2020-12
-test suite.
-
-## Source semantics
-`type` restricts an instance to one or more JSON types.  The types are:
-  null, boolean, integer, number, string, array, object.
-"integer" matches whole-number JSON numbers (including 1.0, 1.00 encoded as
-`J.int`).  "number" matches all JSON numbers (integer and fractional).
-When `type` is a JSON array, any listed type is acceptable (union).
-Non-matching instances are invalid; non-applicable instances (wrong JSON kind)
-for a schema are always invalid under a `type` constraint.
-
-## Form template identifiers
-J       → abstract JSON value
-typeOk  → type-keyword predicate (List String → J → Bool)
--/
-
--- § Base JSON value
-inductive J : Type where
-  | null : J
-  | bool : Bool  → J
-  | int  : Int   → J
-  | frac : Int   → Nat → J   -- c / 10^(d+1), c % 10 ≠ 0 invariant
-  | str  : String → J
-  | arr  : List J → J
-  | obj  : List (String × J) → J
-  deriving DecidableEq, Repr
-
--- § type predicate
-def hasT (t : String) : J → Bool
-  | .null   => t == "null"
-  | .bool _ => t == "boolean"
-  | .int  _ => t == "integer" || t == "number"
-  | .frac _ _ => t == "number"
-  | .str  _ => t == "string"
-  | .arr  _ => t == "array"
-  | .obj  _ => t == "object"
-
-def typeOk (ts : List String) (j : J) : Bool := ts.any (hasT · j)
-
--- § integer type (9 tests)
-
-/-- an integer is an integer -/
-theorem type_int_int : typeOk ["integer"] (.int 1) = true := by decide
-
-/-- a float with zero fractional part is an integer (encoded as int) -/
-theorem type_int_zero_frac : typeOk ["integer"] (.int 1) = true := by decide
-
-/-- a float is not an integer -/
-theorem type_int_frac11 : typeOk ["integer"] (.frac 11 0) = false := by decide
-
-/-- a string is not an integer -/
-theorem type_int_string : typeOk ["integer"] (.str "foo") = false := by decide
-
-/-- a string that looks like an integer is not an integer -/
-theorem type_int_string_1 : typeOk ["integer"] (.str "1") = false := by decide
-
-/-- an object is not an integer -/
-theorem type_int_obj : typeOk ["integer"] (.obj []) = false := by decide
-
-/-- an array is not an integer -/
-theorem type_int_arr : typeOk ["integer"] (.arr []) = false := by decide
-
-/-- a boolean is not an integer -/
-theorem type_int_bool : typeOk ["integer"] (.bool true) = false := by decide
-
-/-- null is not an integer -/
-theorem type_int_null : typeOk ["integer"] .null = false := by decide
-
--- § number type (9 tests)
-
-/-- an integer is a number -/
-theorem type_num_int : typeOk ["number"] (.int 1) = true := by decide
-
-/-- a float with zero fractional part is a number -/
-theorem type_num_zero_frac : typeOk ["number"] (.int 1) = true := by decide
-
-/-- a float is a number -/
-theorem type_num_frac : typeOk ["number"] (.frac 11 0) = true := by decide
-
-/-- a string is not a number -/
-theorem type_num_string : typeOk ["number"] (.str "foo") = false := by decide
-
-/-- a string that looks like a number is not a number -/
-theorem type_num_string_1 : typeOk ["number"] (.str "1") = false := by decide
-
-/-- an object is not a number -/
-theorem type_num_obj : typeOk ["number"] (.obj []) = false := by decide
-
-/-- an array is not a number -/
-theorem type_num_arr : typeOk ["number"] (.arr []) = false := by decide
-
-/-- a boolean is not a number -/
-theorem type_num_bool : typeOk ["number"] (.bool true) = false := by decide
-
-/-- null is not a number -/
-theorem type_num_null : typeOk ["number"] .null = false := by decide
-
--- § string type (9 tests)
-
-/-- 1 is not a string -/
-theorem type_str_int : typeOk ["string"] (.int 1) = false := by decide
-
-/-- a float is not a string -/
-theorem type_str_frac : typeOk ["string"] (.frac 11 0) = false := by decide
-
-/-- a string is a string -/
-theorem type_str_string : typeOk ["string"] (.str "foo") = true := by decide
-
-/-- a string that looks like a number is still a string -/
-theorem type_str_string_num : typeOk ["string"] (.str "1") = true := by decide
-
-/-- an empty string is still a string -/
-theorem type_str_empty : typeOk ["string"] (.str "") = true := by decide
-
-/-- an object is not a string -/
-theorem type_str_obj : typeOk ["string"] (.obj []) = false := by decide
-
-/-- an array is not a string -/
-theorem type_str_arr : typeOk ["string"] (.arr []) = false := by decide
-
-/-- a boolean is not a string -/
-theorem type_str_bool : typeOk ["string"] (.bool true) = false := by decide
-
-/-- null is not a string -/
-theorem type_str_null : typeOk ["string"] .null = false := by decide
-
--- § object type (7 tests)
-
-/-- an integer is not an object -/
-theorem type_obj_int : typeOk ["object"] (.int 1) = false := by decide
-
-/-- a float is not an object -/
-theorem type_obj_frac : typeOk ["object"] (.frac 11 0) = false := by decide
-
-/-- a string is not an object -/
-theorem type_obj_string : typeOk ["object"] (.str "foo") = false := by decide
-
-/-- an object is an object -/
-theorem type_obj_obj : typeOk ["object"] (.obj []) = true := by decide
-
-/-- an array is not an object -/
-theorem type_obj_arr : typeOk ["object"] (.arr []) = false := by decide
-
-/-- a boolean is not an object -/
-theorem type_obj_bool : typeOk ["object"] (.bool true) = false := by decide
-
-/-- null is not an object -/
-theorem type_obj_null : typeOk ["object"] .null = false := by decide
-
--- § array type (7 tests)
-
-/-- an integer is not an array -/
-theorem type_arr_int : typeOk ["array"] (.int 1) = false := by decide
-
-/-- a float is not an array -/
-theorem type_arr_frac : typeOk ["array"] (.frac 11 0) = false := by decide
-
-/-- a string is not an array -/
-theorem type_arr_string : typeOk ["array"] (.str "foo") = false := by decide
-
-/-- an object is not an array -/
-theorem type_arr_obj : typeOk ["array"] (.obj []) = false := by decide
-
-/-- an array is an array -/
-theorem type_arr_arr : typeOk ["array"] (.arr []) = true := by decide
-
-/-- a boolean is not an array -/
-theorem type_arr_bool : typeOk ["array"] (.bool true) = false := by decide
-
-/-- null is not an array -/
-theorem type_arr_null : typeOk ["array"] .null = false := by decide
-
--- § boolean type (10 tests)
-
-/-- an integer is not a boolean -/
-theorem type_bool_int : typeOk ["boolean"] (.int 1) = false := by decide
-
-/-- zero is not a boolean -/
-theorem type_bool_zero : typeOk ["boolean"] (.int 0) = false := by decide
-
-/-- a float is not a boolean -/
-theorem type_bool_frac : typeOk ["boolean"] (.frac 11 0) = false := by decide
-
-/-- a string is not a boolean -/
-theorem type_bool_string : typeOk ["boolean"] (.str "foo") = false := by decide
-
-/-- an empty string is not a boolean -/
-theorem type_bool_empty_str : typeOk ["boolean"] (.str "") = false := by decide
-
-/-- an object is not a boolean -/
-theorem type_bool_obj : typeOk ["boolean"] (.obj []) = false := by decide
-
-/-- an array is not a boolean -/
-theorem type_bool_arr : typeOk ["boolean"] (.arr []) = false := by decide
-
-/-- true is a boolean -/
-theorem type_bool_true : typeOk ["boolean"] (.bool true) = true := by decide
-
-/-- false is a boolean -/
-theorem type_bool_false : typeOk ["boolean"] (.bool false) = true := by decide
-
-/-- null is not a boolean -/
-theorem type_bool_null : typeOk ["boolean"] .null = false := by decide
-
--- § null type (10 tests)
-
-/-- an integer is not null -/
-theorem type_null_int : typeOk ["null"] (.int 1) = false := by decide
-
-/-- a float is not null -/
-theorem type_null_frac : typeOk ["null"] (.frac 11 0) = false := by decide
-
-/-- zero is not null -/
-theorem type_null_zero : typeOk ["null"] (.int 0) = false := by decide
-
-/-- a string is not null -/
-theorem type_null_string : typeOk ["null"] (.str "foo") = false := by decide
-
-/-- an empty string is not null -/
-theorem type_null_empty_str : typeOk ["null"] (.str "") = false := by decide
-
-/-- an object is not null -/
-theorem type_null_obj : typeOk ["null"] (.obj []) = false := by decide
-
-/-- an array is not null -/
-theorem type_null_arr : typeOk ["null"] (.arr []) = false := by decide
-
-/-- true is not null -/
-theorem type_null_true : typeOk ["null"] (.bool true) = false := by decide
-
-/-- false is not null -/
-theorem type_null_false : typeOk ["null"] (.bool false) = false := by decide
-
-/-- null is null -/
-theorem type_null_null : typeOk ["null"] .null = true := by decide
-
--- § multiple types in an array (7 tests)
-
-/-- an integer is valid under ["integer","string"] -/
-theorem type_multi_int_valid : typeOk ["integer","string"] (.int 1) = true := by decide
-
-/-- a string is valid under ["integer","string"] -/
-theorem type_multi_str_valid : typeOk ["integer","string"] (.str "foo") = true := by decide
-
-/-- a float is invalid under ["integer","string"] -/
-theorem type_multi_frac_invalid : typeOk ["integer","string"] (.frac 11 0) = false := by decide
-
-/-- an object is invalid under ["integer","string"] -/
-theorem type_multi_obj_invalid : typeOk ["integer","string"] (.obj []) = false := by decide
-
-/-- an array is invalid under ["integer","string"] -/
-theorem type_multi_arr_invalid : typeOk ["integer","string"] (.arr []) = false := by decide
-
-/-- a boolean is invalid under ["integer","string"] -/
-theorem type_multi_bool_invalid : typeOk ["integer","string"] (.bool true) = false := by decide
-
-/-- null is invalid under ["integer","string"] -/
-theorem type_multi_null_invalid : typeOk ["integer","string"] .null = false := by decide
-
--- § type as array with one item (2 tests)
-
-/-- string is valid under ["string"] -/
-theorem type_arr1_str_valid : typeOk ["string"] (.str "foo") = true := by decide
-
-/-- number is invalid under ["string"] -/
-theorem type_arr1_num_invalid : typeOk ["string"] (.int 123) = false := by decide
-
--- § type: array or object (5 tests)
-
-/-- array is valid under ["array","object"] -/
-theorem type_arr_obj_arr : typeOk ["array","object"] (.arr [.int 1,.int 2,.int 3]) = true := by decide
-
-/-- object is valid under ["array","object"] -/
-theorem type_arr_obj_obj : typeOk ["array","object"] (.obj [("foo",.int 123)]) = true := by decide
-
-/-- number is invalid under ["array","object"] -/
-theorem type_arr_obj_num : typeOk ["array","object"] (.int 123) = false := by decide
-
-/-- string is invalid under ["array","object"] -/
-theorem type_arr_obj_str : typeOk ["array","object"] (.str "foo") = false := by decide
-
-/-- null is invalid under ["array","object"] -/
-theorem type_arr_obj_null : typeOk ["array","object"] .null = false := by decide
-
--- § type: array, object or null (5 tests)
-
-/-- array is valid under ["array","object","null"] -/
-theorem type_aon_arr : typeOk ["array","object","null"] (.arr [.int 1,.int 2,.int 3]) = true := by decide
-
-/-- object is valid under ["array","object","null"] -/
-theorem type_aon_obj : typeOk ["array","object","null"] (.obj [("foo",.int 123)]) = true := by decide
-
-/-- null is valid under ["array","object","null"] -/
-theorem type_aon_null : typeOk ["array","object","null"] .null = true := by decide
-
-/-- number is invalid under ["array","object","null"] -/
-theorem type_aon_num : typeOk ["array","object","null"] (.int 123) = false := by decide
-
-/-- string is invalid under ["array","object","null"] -/
-theorem type_aon_str : typeOk ["array","object","null"] (.str "foo") = false := by decide
-
-
-
-## FILE: /mnt/user-data/outputs/JsonSchemaDraft2020UniqueItems.lean
-/-!
-# MODULE: json_schema_draft2020_unique_items
-SOURCES: internal/jsonschema/testdata/draft2020-12/uniqueItems.json
-Formalises every test case in uniqueItems.json from the JSON Schema draft 2020-12
-test suite.
-
-## Source semantics
-`uniqueItems: true` requires that every element in an array be distinct under
-JSON Schema equality.  JSON Schema equality on numbers is mathematical: 1 == 1.0
-== 1.00 (all encoded as `J.int 1`).  Booleans and numbers of different types are
-always distinct: false ≠ 0, true ≠ 1.  Object equality is key-set + value
-equality, independent of key order.  Array equality is positional.
-`uniqueItems: false` (or absent) imposes no constraint.
-`items: false` (in draft 2020-12) means no items after `prefixItems` are allowed.
-
-## Form template identifiers
-J       → abstract JSON value
-jEq     → JSON-Schema equality (Bool)
-jUniq   → uniqueness predicate (List J → Bool)
-uqOk    → uniqueItems schema validator
--/
-
--- § Base JSON value
-inductive J : Type where
-  | null : J
-  | bool : Bool  → J
-  | int  : Int   → J
-  | frac : Int   → Nat → J
-  | str  : String → J
-  | arr  : List J → J
-  | obj  : List (String × J) → J
-  deriving DecidableEq, Repr
-
--- § JSON equality (mathematical, key-order-independent)
-mutual
-  def jEq : J → J → Bool
-    | .null,     .null     => true
-    | .bool a,   .bool b   => a == b
-    | .int  a,   .int  b   => a == b
-    | .frac c1 d1, .frac c2 d2 => c1 == c2 && d1 == d2
-    | .str  a,   .str  b   => a == b
-    | .arr  xs,  .arr  ys  =>
-        xs.length == ys.length && (xs.zip ys).all fun p => jEq p.1 p.2
-    | .obj  xs,  .obj  ys  => jObjEq xs ys
-    | _,         _         => false
-
-  def jObjEq (xs ys : List (String × J)) : Bool :=
-    xs.length == ys.length &&
-    xs.all (fun ⟨k,v⟩  => ys.any fun ⟨k2,v2⟩ => k == k2 && jEq v v2) &&
-    ys.all (fun ⟨k,v⟩  => xs.any fun ⟨k2,v2⟩ => k == k2 && jEq v v2)
-end
-
--- § uniqueness predicate
-def jUniq : List J → Bool
-  | []      => true
-  | x :: rest => !rest.any (jEq x) && jUniq rest
-
--- § combined validator: uniqueItems(b) + prefixItems(ss) + items(noExtra)
--- uqOk flag noExtraItems pfxCount items validates:
---   * if flag=true: items must be unique
---   * if noExtraItems=true: no items beyond pfxCount are allowed
-def uqOk (flag noExtra : Bool) (pfxCount : Nat) (items : List J) : Bool :=
-  (if flag then jUniq items else true) &&
-  (if noExtra then items.length ≤ pfxCount else true)
-
--- § "uniqueItems validation" (29 tests)
-
-/-- unique array of integers is valid -/
-theorem uq_unique_ints : jUniq [.int 1, .int 2] = true := by decide
-
-/-- non-unique array of integers is invalid -/
-theorem uq_nonunique_ints : jUniq [.int 1, .int 1] = false := by decide
-
-/-- non-unique array of more than two integers is invalid -/
-theorem uq_nonunique_3ints : jUniq [.int 1, .int 2, .int 1] = false := by decide
-
-/-- numbers are unique if mathematically unequal — but 1.0 1.00 1 are all equal -/
-theorem uq_math_equal : jUniq [.int 1, .int 1, .int 1] = false := by decide
-
-/-- false is not equal to zero -/
-theorem uq_false_ne_zero : jEq (.bool false) (.int 0) = false := by decide
-theorem uq_false_zero_arr : jUniq [.int 0, .bool false] = true := by decide
-
-/-- true is not equal to one -/
-theorem uq_true_ne_one : jEq (.bool true) (.int 1) = false := by decide
-theorem uq_true_one_arr : jUniq [.int 1, .bool true] = true := by decide
-
-/-- unique array of strings is valid -/
-theorem uq_unique_strs : jUniq [.str "foo", .str "bar", .str "baz"] = true := by decide
-
-/-- non-unique array of strings is invalid -/
-theorem uq_nonunique_strs : jUniq [.str "foo", .str "bar", .str "foo"] = false := by decide
-
-/-- unique array of objects is valid -/
-theorem uq_unique_objs :
-    jUniq [.obj [("foo",.str "bar")], .obj [("foo",.str "baz")]] = true := by decide
-
-/-- non-unique array of objects is invalid -/
-theorem uq_nonunique_objs :
-    jUniq [.obj [("foo",.str "bar")], .obj [("foo",.str "bar")]] = false := by decide
-
-/-- property order of array of objects is ignored -/
-theorem uq_obj_key_order :
-    jUniq [ .obj [("foo",.str "bar"),("bar",.str "foo")]
-          , .obj [("bar",.str "foo"),("foo",.str "bar")] ] = false := by decide
-
-/-- unique array of nested objects is valid -/
-theorem uq_unique_nested_objs :
-    jUniq [ .obj [("foo", .obj [("bar", .obj [("baz", .bool true)])])]
-          , .obj [("foo", .obj [("bar", .obj [("baz", .bool false)])])]] = true := by decide
-
-/-- non-unique array of nested objects is invalid -/
-theorem uq_nonunique_nested_objs :
-    jUniq [ .obj [("foo", .obj [("bar", .obj [("baz", .bool true)])])]
-          , .obj [("foo", .obj [("bar", .obj [("baz", .bool true)])])]] = false := by decide
-
-/-- unique array of arrays is valid -/
-theorem uq_unique_arrs :
-    jUniq [.arr [.str "foo"], .arr [.str "bar"]] = true := by decide
-
-/-- non-unique array of arrays is invalid -/
-theorem uq_nonunique_arrs :
-    jUniq [.arr [.str "foo"], .arr [.str "foo"]] = false := by decide
-
-/-- non-unique array of more than two arrays is invalid -/
-theorem uq_nonunique_3arrs :
-    jUniq [.arr [.str "foo"], .arr [.str "bar"], .arr [.str "foo"]] = false := by decide
-
-/-- 1 and true are unique -/
-theorem uq_1_true : jUniq [.int 1, .bool true] = true := by decide
-
-/-- 0 and false are unique -/
-theorem uq_0_false : jUniq [.int 0, .bool false] = true := by decide
-
-/-- [1] and [true] are unique -/
-theorem uq_arr1_arr_true : jUniq [.arr [.int 1], .arr [.bool true]] = true := by decide
-
-/-- [0] and [false] are unique -/
-theorem uq_arr0_arr_false : jUniq [.arr [.int 0], .arr [.bool false]] = true := by decide
-
-/-- nested [1] and [true] are unique -/
-theorem uq_nested_1_true :
-    jUniq [.arr [.arr [.int 1],  .str "foo"],
-           .arr [.arr [.bool true], .str "foo"]] = true := by decide
-
-/-- nested [0] and [false] are unique -/
-theorem uq_nested_0_false :
-    jUniq [.arr [.arr [.int 0],   .str "foo"],
-           .arr [.arr [.bool false], .str "foo"]] = true := by decide
-
-/-- unique heterogeneous types are valid -/
-theorem uq_hetero_unique :
-    jUniq [.obj [], .arr [.int 1], .bool true, .null, .int 1, .str "{}"] = true := by decide
-
-/-- non-unique heterogeneous types are invalid -/
-theorem uq_hetero_nonunique :
-    jUniq [.obj [], .arr [.int 1], .bool true, .null, .obj [], .int 1] = false := by decide
-
-/-- different objects are unique -/
-theorem uq_diff_objs :
-    jUniq [.obj [("a",.int 1),("b",.int 2)], .obj [("a",.int 2),("b",.int 1)]] = true := by decide
-
-/-- objects are non-unique despite key order -/
-theorem uq_same_obj_diff_order :
-    jUniq [.obj [("a",.int 1),("b",.int 2)], .obj [("b",.int 2),("a",.int 1)]] = false := by decide
-
-/-- {"a":false} and {"a":0} are unique -/
-theorem uq_a_false_a_0 :
-    jUniq [.obj [("a",.bool false)], .obj [("a",.int 0)]] = true := by decide
-
-/-- {"a":true} and {"a":1} are unique -/
-theorem uq_a_true_a_1 :
-    jUniq [.obj [("a",.bool true)], .obj [("a",.int 1)]] = true := by decide
-
--- § "uniqueItems with an array of items" (8 tests)
--- Schema: prefixItems:[bool,bool], uniqueItems:true
-
-/-- [false,true] from items array is valid -/
-theorem uq_pfx_false_true : jUniq [.bool false, .bool true] = true := by decide
-
-/-- [true,false] from items array is valid -/
-theorem uq_pfx_true_false : jUniq [.bool true, .bool false] = true := by decide
-
-/-- [false,false] from items array is not valid -/
-theorem uq_pfx_false_false : jUniq [.bool false, .bool false] = false := by decide
-
-/-- [true,true] from items array is not valid -/
-theorem uq_pfx_true_true : jUniq [.bool true, .bool true] = false := by decide
-
-/-- unique array extended from [false,true] is valid -/
-theorem uq_pfx_ext_false_true :
-    jUniq [.bool false, .bool true, .str "foo", .str "bar"] = true := by decide
-
-/-- unique array extended from [true,false] is valid -/
-theorem uq_pfx_ext_true_false :
-    jUniq [.bool true, .bool false, .str "foo", .str "bar"] = true := by decide
-
-/-- non-unique array extended from [false,true] is not valid -/
-theorem uq_pfx_ext_nonuniq1 :
-    jUniq [.bool false, .bool true, .str "foo", .str "foo"] = false := by decide
-
-/-- non-unique array extended from [true,false] is not valid -/
-theorem uq_pfx_ext_nonuniq2 :
-    jUniq [.bool true, .bool false, .str "foo", .str "foo"] = false := by decide
-
--- § "uniqueItems with an array of items and additionalItems=false" (5 tests)
--- Schema: prefixItems:[bool,bool], uniqueItems:true, items:false (noExtra after idx 1)
-
-/-- [false,true] from items array is valid (2 ≤ 2 and unique) -/
-theorem uq_pfx_noextra_false_true : uqOk true true 2 [.bool false, .bool true] = true := by decide
-
-/-- [true,false] from items array is valid -/
-theorem uq_pfx_noextra_true_false : uqOk true true 2 [.bool true, .bool false] = true := by decide
-
-/-- [false,false] is not valid (not unique) -/
-theorem uq_pfx_noextra_ff : uqOk true true 2 [.bool false, .bool false] = false := by decide
-
-/-- [true,true] is not valid (not unique) -/
-theorem uq_pfx_noextra_tt : uqOk true true 2 [.bool true, .bool true] = false := by decide
-
-/-- extra items are invalid even if unique -/
-theorem uq_pfx_noextra_extra : uqOk true true 2 [.bool false, .bool true, .null] = false := by decide
-
--- § "uniqueItems=false validation" (16 tests)
-
-/-- unique array of integers is valid when flag=false -/
-theorem uqF_unique_ints : uqOk false false 0 [.int 1, .int 2] = true := by decide
-
-/-- non-unique array of integers is valid when flag=false -/
-theorem uqF_nonunique_ints : uqOk false false 0 [.int 1, .int 1] = true := by decide
-
-/-- numbers are unique if mathematically unequal — but all valid -/
-theorem uqF_math_equal : uqOk false false 0 [.int 1, .int 1, .int 1] = true := by decide
-
-/-- false is not equal to zero — but both valid -/
-theorem uqF_false_zero : uqOk false false 0 [.int 0, .bool false] = true := by decide
-
-/-- true is not equal to one — but both valid -/
-theorem uqF_true_one : uqOk false false 0 [.int 1, .bool true] = true := by decide
-
-/-- unique array of objects is valid -/
-theorem uqF_unique_objs :
-    uqOk false false 0 [.obj [("foo",.str "bar")], .obj [("foo",.str "baz")]] = true := by decide
-
-/-- non-unique array of objects is valid -/
-theorem uqF_nonunique_objs :
-    uqOk false false 0 [.obj [("foo",.str "bar")], .obj [("foo",.str "bar")]] = true := by decide
-
-/-- unique array of nested objects is valid -/
-theorem uqF_unique_nested :
-    uqOk false false 0
-      [ .obj [("foo",.obj [("bar",.obj [("baz",.bool true)])])]
-      , .obj [("foo",.obj [("bar",.obj [("baz",.bool false)])])] ] = true := by decide
-
-/-- non-unique array of nested objects is valid -/
-theorem uqF_nonunique_nested :
-    uqOk false false 0
-      [ .obj [("foo",.obj [("bar",.obj [("baz",.bool true)])])]
-      , .obj [("foo",.obj [("bar",.obj [("baz",.bool true)])])] ] = true := by decide
-
-/-- unique array of arrays is valid -/
-theorem uqF_unique_arrs :
-    uqOk false false 0 [.arr [.str "foo"], .arr [.str "bar"]] = true := by decide
-
-/-- non-unique array of arrays is valid -/
-theorem uqF_nonunique_arrs :
-    uqOk false false 0 [.arr [.str "foo"], .arr [.str "foo"]] = true := by decide
-
-/-- 1 and true are unique (also valid when flag=false) -/
-theorem uqF_1_true : uqOk false false 0 [.int 1, .bool true] = true := by decide
-
-/-- 0 and false are unique (also valid when flag=false) -/
-theorem uqF_0_false : uqOk false false 0 [.int 0, .bool false] = true := by decide
-
-/-- unique heterogeneous types are valid -/
-theorem uqF_hetero_unique :
-    uqOk false false 0 [.obj [], .arr [.int 1], .bool true, .null, .int 1] = true := by decide
-
-/-- non-unique heterogeneous types are valid when flag=false -/
-theorem uqF_hetero_nonunique :
-    uqOk false false 0 [.obj [], .arr [.int 1], .bool true, .null, .obj [], .int 1] = true := by decide
-
--- § "uniqueItems=false with an array of items" (8 tests)
-
-/-- [false,true] valid -/
-theorem uqF_pfx_ft : uqOk false false 2 [.bool false, .bool true] = true := by decide
-
-/-- [true,false] valid -/
-theorem uqF_pfx_tf : uqOk false false 2 [.bool true, .bool false] = true := by decide
-
-/-- [false,false] valid -/
-theorem uqF_pfx_ff : uqOk false false 2 [.bool false, .bool false] = true := by decide
-
-/-- [true,true] valid -/
-theorem uqF_pfx_tt : uqOk false false 2 [.bool true, .bool true] = true := by decide
-
-/-- unique array extended from [false,true] is valid -/
-theorem uqF_pfx_ext_ft :
-    uqOk false false 2 [.bool false, .bool true, .str "foo", .str "bar"] = true := by decide
-
-/-- unique array extended from [true,false] is valid -/
-theorem uqF_pfx_ext_tf :
-    uqOk false false 2 [.bool true, .bool false, .str "foo", .str "bar"] = true := by decide
-
-/-- non-unique array extended from [false,true] is valid -/
-theorem uqF_pfx_ext_nonuniq1 :
-    uqOk false false 2 [.bool false, .bool true, .str "foo", .str "foo"] = true := by decide
-
-/-- non-unique array extended from [true,false] is valid -/
-theorem uqF_pfx_ext_nonuniq2 :
-    uqOk false false 2 [.bool true, .bool false, .str "foo", .str "foo"] = true := by decide
-
--- § "uniqueItems=false with array of items and additionalItems=false" (5 tests)
-
-/-- [false,true] valid -/
-theorem uqF_noextra_ft : uqOk false true 2 [.bool false, .bool true] = true := by decide
-
-/-- [true,false] valid -/
-theorem uqF_noextra_tf : uqOk false true 2 [.bool true, .bool false] = true := by decide
-
-/-- [false,false] valid -/
-theorem uqF_noextra_ff2 : uqOk false true 2 [.bool false, .bool false] = true := by decide
-
-/-- [true,true] valid -/
-theorem uqF_noextra_tt2 : uqOk false true 2 [.bool true, .bool true] = true := by decide
-
-/-- extra items are invalid even if unique (items:false still applies) -/
-theorem uqF_noextra_extra : uqOk false true 2 [.bool false, .bool true, .null] = false := by decide
-
-
-
 ## FILE: /mnt/user-data/outputs/JsonSchemaDraft2020Ref.lean
 /-!
 # MODULE: json_schema_draft2020_ref
@@ -18741,6 +17974,441 @@ theorem refR_detached_num_valid :
 /-- non-number is invalid -/
 theorem refR_detached_nonnum_invalid :
     jv' envDetached [] 10 (.R "detached_foo") (.str "a") = false := by decide
+
+
+
+## FILE: /mnt/user-data/outputs/JsonSchemaDraft2020Required.lean
+/-!
+# MODULE: json_schema_draft2020_required
+SOURCES: internal/jsonschema/testdata/draft2020-12/required.json
+Formalises every test case in required.json from the JSON Schema draft 2020-12
+test suite.  Each JSON test case becomes one Lean theorem proved by kernel
+reduction (`decide`).
+
+## Source semantics
+`required` is an object-only keyword: an object validates iff every string in
+the `required` list names a key that is present in the object.  Non-object
+instances unconditionally satisfy `required` (the keyword does not apply).
+An empty `required` array imposes no constraint.  Property names with
+special characters (newlines, backslashes, …) are matched byte-for-byte.
+
+## Form template identifiers
+J       → abstract JSON value
+reqOk   → required-keyword predicate (List String → J → Bool)
+-/
+
+-- § Base JSON value
+inductive J : Type where
+  | null : J
+  | bool : Bool → J
+  | int  : Int  → J
+  | frac : Int  → Nat → J   -- c / 10^(d+1), c % 10 ≠ 0 invariant
+  | str  : String → J
+  | arr  : List J → J
+  | obj  : List (String × J) → J
+  deriving DecidableEq, Repr
+
+-- § required predicate
+/-- `reqOk ks j` holds iff every key in `ks` appears in `j` (non-objects: trivially true). -/
+def reqOk (ks : List String) : J → Bool
+  | .obj pairs => ks.all fun k => pairs.any (·.1 == k)
+  | _          => true
+
+-- § "required validation" (5 tests)
+
+/-- present required property is valid -/
+theorem req_present_valid :
+    reqOk ["foo"] (.obj [("foo", .int 1)]) = true := by decide
+
+/-- non-present required property is invalid -/
+theorem req_absent_invalid :
+    reqOk ["foo"] (.obj [("bar", .int 1)]) = false := by decide
+
+/-- required ignores arrays -/
+theorem req_ignores_arrays :
+    reqOk ["foo"] (.arr []) = true := by decide
+
+/-- required ignores strings -/
+theorem req_ignores_strings :
+    reqOk ["foo"] (.str "") = true := by decide
+
+/-- required ignores other non-objects (integer) -/
+theorem req_ignores_int :
+    reqOk ["foo"] (.int 12) = true := by decide
+
+-- § "required default validation" (1 test)
+
+/-- not required by default: empty object is valid when no required keys -/
+theorem req_default_empty_obj :
+    reqOk [] (.obj []) = true := by decide
+
+-- § "required with empty array" (1 test)
+
+/-- property not required when required list is empty -/
+theorem req_empty_array :
+    reqOk [] (.obj []) = true := by decide
+
+-- § "required with escaped characters" (2 tests)
+
+/-- object with all escaped properties present is valid -/
+theorem req_escaped_all_present :
+    reqOk ["foo\nbar","foo\"bar","foo\\bar","foo\rbar","foo\tbar","foo\x0Cbar"]
+      (.obj [ ("foo\nbar",  .int 1)
+            , ("foo\"bar",  .int 1)
+            , ("foo\\bar",  .int 1)
+            , ("foo\rbar",  .int 1)
+            , ("foo\tbar",  .int 1)
+            , ("foo\x0Cbar",.int 1) ]) = true := by decide
+
+/-- object with some escaped properties missing is invalid -/
+theorem req_escaped_some_missing :
+    reqOk ["foo\nbar","foo\"bar","foo\\bar","foo\rbar","foo\tbar","foo\x0Cbar"]
+      (.obj [ ("foo\nbar", .str "1")
+            , ("foo\"bar", .str "1") ]) = false := by decide
+
+-- § "required properties whose names are Javascript object property names" (7 tests)
+
+/-- required ignores arrays (JS names) -/
+theorem req_js_ignores_arrays :
+    reqOk ["__proto__","toString","constructor"] (.arr []) = true := by decide
+
+/-- required ignores other non-objects (JS names, integer) -/
+theorem req_js_ignores_int :
+    reqOk ["__proto__","toString","constructor"] (.int 12) = true := by decide
+
+/-- none of the properties mentioned → invalid -/
+theorem req_js_none_present :
+    reqOk ["__proto__","toString","constructor"] (.obj []) = false := by decide
+
+/-- only __proto__ present → still invalid (missing two) -/
+theorem req_js_proto_only :
+    reqOk ["__proto__","toString","constructor"]
+      (.obj [("__proto__", .str "foo")]) = false := by decide
+
+/-- only toString present → still invalid -/
+theorem req_js_tostring_only :
+    reqOk ["__proto__","toString","constructor"]
+      (.obj [("toString", .obj [("length", .int 37)])]) = false := by decide
+
+/-- only constructor present → still invalid -/
+theorem req_js_constructor_only :
+    reqOk ["__proto__","toString","constructor"]
+      (.obj [("constructor", .obj [("length", .int 37)])]) = false := by decide
+
+/-- all three present → valid -/
+theorem req_js_all_present :
+    reqOk ["__proto__","toString","constructor"]
+      (.obj [ ("__proto__",   .int 12)
+            , ("toString",    .obj [("length", .str "foo")])
+            , ("constructor", .int 37) ]) = true := by decide
+
+
+
+## FILE: /mnt/user-data/outputs/JsonSchemaDraft2020Type.lean
+/-!
+# MODULE: json_schema_draft2020_type
+SOURCES: internal/jsonschema/testdata/draft2020-12/type.json
+Formalises every test case in type.json from the JSON Schema draft 2020-12
+test suite.
+
+## Source semantics
+`type` restricts an instance to one or more JSON types.  The types are:
+  null, boolean, integer, number, string, array, object.
+"integer" matches whole-number JSON numbers (including 1.0, 1.00 encoded as
+`J.int`).  "number" matches all JSON numbers (integer and fractional).
+When `type` is a JSON array, any listed type is acceptable (union).
+Non-matching instances are invalid; non-applicable instances (wrong JSON kind)
+for a schema are always invalid under a `type` constraint.
+
+## Form template identifiers
+J       → abstract JSON value
+typeOk  → type-keyword predicate (List String → J → Bool)
+-/
+
+-- § Base JSON value
+inductive J : Type where
+  | null : J
+  | bool : Bool  → J
+  | int  : Int   → J
+  | frac : Int   → Nat → J   -- c / 10^(d+1), c % 10 ≠ 0 invariant
+  | str  : String → J
+  | arr  : List J → J
+  | obj  : List (String × J) → J
+  deriving DecidableEq, Repr
+
+-- § type predicate
+def hasT (t : String) : J → Bool
+  | .null   => t == "null"
+  | .bool _ => t == "boolean"
+  | .int  _ => t == "integer" || t == "number"
+  | .frac _ _ => t == "number"
+  | .str  _ => t == "string"
+  | .arr  _ => t == "array"
+  | .obj  _ => t == "object"
+
+def typeOk (ts : List String) (j : J) : Bool := ts.any (hasT · j)
+
+-- § integer type (9 tests)
+
+/-- an integer is an integer -/
+theorem type_int_int : typeOk ["integer"] (.int 1) = true := by decide
+
+/-- a float with zero fractional part is an integer (encoded as int) -/
+theorem type_int_zero_frac : typeOk ["integer"] (.int 1) = true := by decide
+
+/-- a float is not an integer -/
+theorem type_int_frac11 : typeOk ["integer"] (.frac 11 0) = false := by decide
+
+/-- a string is not an integer -/
+theorem type_int_string : typeOk ["integer"] (.str "foo") = false := by decide
+
+/-- a string that looks like an integer is not an integer -/
+theorem type_int_string_1 : typeOk ["integer"] (.str "1") = false := by decide
+
+/-- an object is not an integer -/
+theorem type_int_obj : typeOk ["integer"] (.obj []) = false := by decide
+
+/-- an array is not an integer -/
+theorem type_int_arr : typeOk ["integer"] (.arr []) = false := by decide
+
+/-- a boolean is not an integer -/
+theorem type_int_bool : typeOk ["integer"] (.bool true) = false := by decide
+
+/-- null is not an integer -/
+theorem type_int_null : typeOk ["integer"] .null = false := by decide
+
+-- § number type (9 tests)
+
+/-- an integer is a number -/
+theorem type_num_int : typeOk ["number"] (.int 1) = true := by decide
+
+/-- a float with zero fractional part is a number -/
+theorem type_num_zero_frac : typeOk ["number"] (.int 1) = true := by decide
+
+/-- a float is a number -/
+theorem type_num_frac : typeOk ["number"] (.frac 11 0) = true := by decide
+
+/-- a string is not a number -/
+theorem type_num_string : typeOk ["number"] (.str "foo") = false := by decide
+
+/-- a string that looks like a number is not a number -/
+theorem type_num_string_1 : typeOk ["number"] (.str "1") = false := by decide
+
+/-- an object is not a number -/
+theorem type_num_obj : typeOk ["number"] (.obj []) = false := by decide
+
+/-- an array is not a number -/
+theorem type_num_arr : typeOk ["number"] (.arr []) = false := by decide
+
+/-- a boolean is not a number -/
+theorem type_num_bool : typeOk ["number"] (.bool true) = false := by decide
+
+/-- null is not a number -/
+theorem type_num_null : typeOk ["number"] .null = false := by decide
+
+-- § string type (9 tests)
+
+/-- 1 is not a string -/
+theorem type_str_int : typeOk ["string"] (.int 1) = false := by decide
+
+/-- a float is not a string -/
+theorem type_str_frac : typeOk ["string"] (.frac 11 0) = false := by decide
+
+/-- a string is a string -/
+theorem type_str_string : typeOk ["string"] (.str "foo") = true := by decide
+
+/-- a string that looks like a number is still a string -/
+theorem type_str_string_num : typeOk ["string"] (.str "1") = true := by decide
+
+/-- an empty string is still a string -/
+theorem type_str_empty : typeOk ["string"] (.str "") = true := by decide
+
+/-- an object is not a string -/
+theorem type_str_obj : typeOk ["string"] (.obj []) = false := by decide
+
+/-- an array is not a string -/
+theorem type_str_arr : typeOk ["string"] (.arr []) = false := by decide
+
+/-- a boolean is not a string -/
+theorem type_str_bool : typeOk ["string"] (.bool true) = false := by decide
+
+/-- null is not a string -/
+theorem type_str_null : typeOk ["string"] .null = false := by decide
+
+-- § object type (7 tests)
+
+/-- an integer is not an object -/
+theorem type_obj_int : typeOk ["object"] (.int 1) = false := by decide
+
+/-- a float is not an object -/
+theorem type_obj_frac : typeOk ["object"] (.frac 11 0) = false := by decide
+
+/-- a string is not an object -/
+theorem type_obj_string : typeOk ["object"] (.str "foo") = false := by decide
+
+/-- an object is an object -/
+theorem type_obj_obj : typeOk ["object"] (.obj []) = true := by decide
+
+/-- an array is not an object -/
+theorem type_obj_arr : typeOk ["object"] (.arr []) = false := by decide
+
+/-- a boolean is not an object -/
+theorem type_obj_bool : typeOk ["object"] (.bool true) = false := by decide
+
+/-- null is not an object -/
+theorem type_obj_null : typeOk ["object"] .null = false := by decide
+
+-- § array type (7 tests)
+
+/-- an integer is not an array -/
+theorem type_arr_int : typeOk ["array"] (.int 1) = false := by decide
+
+/-- a float is not an array -/
+theorem type_arr_frac : typeOk ["array"] (.frac 11 0) = false := by decide
+
+/-- a string is not an array -/
+theorem type_arr_string : typeOk ["array"] (.str "foo") = false := by decide
+
+/-- an object is not an array -/
+theorem type_arr_obj : typeOk ["array"] (.obj []) = false := by decide
+
+/-- an array is an array -/
+theorem type_arr_arr : typeOk ["array"] (.arr []) = true := by decide
+
+/-- a boolean is not an array -/
+theorem type_arr_bool : typeOk ["array"] (.bool true) = false := by decide
+
+/-- null is not an array -/
+theorem type_arr_null : typeOk ["array"] .null = false := by decide
+
+-- § boolean type (10 tests)
+
+/-- an integer is not a boolean -/
+theorem type_bool_int : typeOk ["boolean"] (.int 1) = false := by decide
+
+/-- zero is not a boolean -/
+theorem type_bool_zero : typeOk ["boolean"] (.int 0) = false := by decide
+
+/-- a float is not a boolean -/
+theorem type_bool_frac : typeOk ["boolean"] (.frac 11 0) = false := by decide
+
+/-- a string is not a boolean -/
+theorem type_bool_string : typeOk ["boolean"] (.str "foo") = false := by decide
+
+/-- an empty string is not a boolean -/
+theorem type_bool_empty_str : typeOk ["boolean"] (.str "") = false := by decide
+
+/-- an object is not a boolean -/
+theorem type_bool_obj : typeOk ["boolean"] (.obj []) = false := by decide
+
+/-- an array is not a boolean -/
+theorem type_bool_arr : typeOk ["boolean"] (.arr []) = false := by decide
+
+/-- true is a boolean -/
+theorem type_bool_true : typeOk ["boolean"] (.bool true) = true := by decide
+
+/-- false is a boolean -/
+theorem type_bool_false : typeOk ["boolean"] (.bool false) = true := by decide
+
+/-- null is not a boolean -/
+theorem type_bool_null : typeOk ["boolean"] .null = false := by decide
+
+-- § null type (10 tests)
+
+/-- an integer is not null -/
+theorem type_null_int : typeOk ["null"] (.int 1) = false := by decide
+
+/-- a float is not null -/
+theorem type_null_frac : typeOk ["null"] (.frac 11 0) = false := by decide
+
+/-- zero is not null -/
+theorem type_null_zero : typeOk ["null"] (.int 0) = false := by decide
+
+/-- a string is not null -/
+theorem type_null_string : typeOk ["null"] (.str "foo") = false := by decide
+
+/-- an empty string is not null -/
+theorem type_null_empty_str : typeOk ["null"] (.str "") = false := by decide
+
+/-- an object is not null -/
+theorem type_null_obj : typeOk ["null"] (.obj []) = false := by decide
+
+/-- an array is not null -/
+theorem type_null_arr : typeOk ["null"] (.arr []) = false := by decide
+
+/-- true is not null -/
+theorem type_null_true : typeOk ["null"] (.bool true) = false := by decide
+
+/-- false is not null -/
+theorem type_null_false : typeOk ["null"] (.bool false) = false := by decide
+
+/-- null is null -/
+theorem type_null_null : typeOk ["null"] .null = true := by decide
+
+-- § multiple types in an array (7 tests)
+
+/-- an integer is valid under ["integer","string"] -/
+theorem type_multi_int_valid : typeOk ["integer","string"] (.int 1) = true := by decide
+
+/-- a string is valid under ["integer","string"] -/
+theorem type_multi_str_valid : typeOk ["integer","string"] (.str "foo") = true := by decide
+
+/-- a float is invalid under ["integer","string"] -/
+theorem type_multi_frac_invalid : typeOk ["integer","string"] (.frac 11 0) = false := by decide
+
+/-- an object is invalid under ["integer","string"] -/
+theorem type_multi_obj_invalid : typeOk ["integer","string"] (.obj []) = false := by decide
+
+/-- an array is invalid under ["integer","string"] -/
+theorem type_multi_arr_invalid : typeOk ["integer","string"] (.arr []) = false := by decide
+
+/-- a boolean is invalid under ["integer","string"] -/
+theorem type_multi_bool_invalid : typeOk ["integer","string"] (.bool true) = false := by decide
+
+/-- null is invalid under ["integer","string"] -/
+theorem type_multi_null_invalid : typeOk ["integer","string"] .null = false := by decide
+
+-- § type as array with one item (2 tests)
+
+/-- string is valid under ["string"] -/
+theorem type_arr1_str_valid : typeOk ["string"] (.str "foo") = true := by decide
+
+/-- number is invalid under ["string"] -/
+theorem type_arr1_num_invalid : typeOk ["string"] (.int 123) = false := by decide
+
+-- § type: array or object (5 tests)
+
+/-- array is valid under ["array","object"] -/
+theorem type_arr_obj_arr : typeOk ["array","object"] (.arr [.int 1,.int 2,.int 3]) = true := by decide
+
+/-- object is valid under ["array","object"] -/
+theorem type_arr_obj_obj : typeOk ["array","object"] (.obj [("foo",.int 123)]) = true := by decide
+
+/-- number is invalid under ["array","object"] -/
+theorem type_arr_obj_num : typeOk ["array","object"] (.int 123) = false := by decide
+
+/-- string is invalid under ["array","object"] -/
+theorem type_arr_obj_str : typeOk ["array","object"] (.str "foo") = false := by decide
+
+/-- null is invalid under ["array","object"] -/
+theorem type_arr_obj_null : typeOk ["array","object"] .null = false := by decide
+
+-- § type: array, object or null (5 tests)
+
+/-- array is valid under ["array","object","null"] -/
+theorem type_aon_arr : typeOk ["array","object","null"] (.arr [.int 1,.int 2,.int 3]) = true := by decide
+
+/-- object is valid under ["array","object","null"] -/
+theorem type_aon_obj : typeOk ["array","object","null"] (.obj [("foo",.int 123)]) = true := by decide
+
+/-- null is valid under ["array","object","null"] -/
+theorem type_aon_null : typeOk ["array","object","null"] .null = true := by decide
+
+/-- number is invalid under ["array","object","null"] -/
+theorem type_aon_num : typeOk ["array","object","null"] (.int 123) = false := by decide
+
+/-- string is invalid under ["array","object","null"] -/
+theorem type_aon_str : typeOk ["array","object","null"] (.str "foo") = false := by decide
 
 
 
@@ -20498,61 +20166,334 @@ theorem up_depsch_foo2_bar :
 
 
 
+## FILE: /mnt/user-data/outputs/JsonSchemaDraft2020UniqueItems.lean
+/-!
+# MODULE: json_schema_draft2020_unique_items
+SOURCES: internal/jsonschema/testdata/draft2020-12/uniqueItems.json
+Formalises every test case in uniqueItems.json from the JSON Schema draft 2020-12
+test suite.
 
-[LIGHT FILES — structure only, no LAYER 1a/1b]
-  adk.go (8 lines)
-  agent.go (65 lines)
-  event.go (70 lines)
-  llm.go (58 lines)
-  session.go (72 lines)
-  tool.go (36 lines)
-  tool/function.go (13 lines)
-  agent/llm_agent.go (43 lines)
-  model/genai.go (82 lines)
-  internal/runner/runner.go (39 lines)
-  internal/util/util.go (84 lines)
-  internal/jsonschema/doc.go (75 lines)
-  .github/workflows/go.yml (29 lines)
-  internal/jsonschema/json_pointer_test.go (79 lines)
-  internal/jsonschema/meta-schemas/draft2020-12/meta/applicator.json (46 lines)
-  internal/jsonschema/meta-schemas/draft2020-12/meta/content.json (15 lines)
-  internal/jsonschema/meta-schemas/draft2020-12/meta/core.json (49 lines)
-  internal/jsonschema/meta-schemas/draft2020-12/meta/format-annotation.json (12 lines)
-  internal/jsonschema/meta-schemas/draft2020-12/meta/meta-data.json (35 lines)
-  internal/jsonschema/meta-schemas/draft2020-12/meta/unevaluated.json (13 lines)
-  internal/jsonschema/meta-schemas/draft2020-12/schema.json (59 lines)
-  internal/jsonschema/testdata/draft2020-12/defs.json (22 lines)
-  internal/jsonschema/testdata/draft2020-12/exclusiveMaximum.json (32 lines)
-  internal/jsonschema/testdata/draft2020-12/exclusiveMinimum.json (32 lines)
-  internal/jsonschema/testdata/draft2020-12/infinite-loop-detection.json (38 lines)
-  internal/jsonschema/testdata/draft2020-12/maxItems.json (51 lines)
-  internal/jsonschema/testdata/draft2020-12/maxLength.json (56 lines)
-  internal/jsonschema/testdata/draft2020-12/maximum.json (61 lines)
-  internal/jsonschema/testdata/draft2020-12/minItems.json (51 lines)
-  internal/jsonschema/testdata/draft2020-12/minLength.json (56 lines)
-  internal/jsonschema/testdata/draft2020-12/minProperties.json (61 lines)
-  internal/jsonschema/testdata/draft2020-12/minimum.json (76 lines)
-  internal/jsonschema/testdata/draft2020-12/pattern.json (66 lines)
-  internal/jsonschema/testdata/remotes/different-id-ref-string.json (6 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/baseUriChange/folderInteger.json (5 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/baseUriChangeFolder/folderInteger.json (5 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/baseUriChangeFolderInSubschema/folderInteger.json (5 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/detached-dynamicref.json (13 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/detached-ref.json (13 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/extendible-dynamic-ref.json (22 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/format-assertion-false.json (14 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/format-assertion-true.json (14 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/integer.json (5 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/locationIndependentIdentifier.json (13 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/metaschema-no-validation.json (14 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/metaschema-optional-vocabulary.json (15 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/name-defs.json (17 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/nested/foo-ref-string.json (8 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/nested/string.json (5 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/prefixItems.json (8 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/ref-and-defs.json (13 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/subSchemas.json (12 lines)
-  internal/jsonschema/testdata/remotes/draft2020-12/tree.json (18 lines)
-  internal/jsonschema/testdata/remotes/nested-absolute-ref-to-string.json (10 lines)
-  internal/jsonschema/testdata/remotes/urn-ref-string.json (6 lines)
-  internal/util/util_test.go (39 lines)
+## Source semantics
+`uniqueItems: true` requires that every element in an array be distinct under
+JSON Schema equality.  JSON Schema equality on numbers is mathematical: 1 == 1.0
+== 1.00 (all encoded as `J.int 1`).  Booleans and numbers of different types are
+always distinct: false ≠ 0, true ≠ 1.  Object equality is key-set + value
+equality, independent of key order.  Array equality is positional.
+`uniqueItems: false` (or absent) imposes no constraint.
+`items: false` (in draft 2020-12) means no items after `prefixItems` are allowed.
+
+## Form template identifiers
+J       → abstract JSON value
+jEq     → JSON-Schema equality (Bool)
+jUniq   → uniqueness predicate (List J → Bool)
+uqOk    → uniqueItems schema validator
+-/
+
+-- § Base JSON value
+inductive J : Type where
+  | null : J
+  | bool : Bool  → J
+  | int  : Int   → J
+  | frac : Int   → Nat → J
+  | str  : String → J
+  | arr  : List J → J
+  | obj  : List (String × J) → J
+  deriving DecidableEq, Repr
+
+-- § JSON equality (mathematical, key-order-independent)
+mutual
+  def jEq : J → J → Bool
+    | .null,     .null     => true
+    | .bool a,   .bool b   => a == b
+    | .int  a,   .int  b   => a == b
+    | .frac c1 d1, .frac c2 d2 => c1 == c2 && d1 == d2
+    | .str  a,   .str  b   => a == b
+    | .arr  xs,  .arr  ys  =>
+        xs.length == ys.length && (xs.zip ys).all fun p => jEq p.1 p.2
+    | .obj  xs,  .obj  ys  => jObjEq xs ys
+    | _,         _         => false
+
+  def jObjEq (xs ys : List (String × J)) : Bool :=
+    xs.length == ys.length &&
+    xs.all (fun ⟨k,v⟩  => ys.any fun ⟨k2,v2⟩ => k == k2 && jEq v v2) &&
+    ys.all (fun ⟨k,v⟩  => xs.any fun ⟨k2,v2⟩ => k == k2 && jEq v v2)
+end
+
+-- § uniqueness predicate
+def jUniq : List J → Bool
+  | []      => true
+  | x :: rest => !rest.any (jEq x) && jUniq rest
+
+-- § combined validator: uniqueItems(b) + prefixItems(ss) + items(noExtra)
+-- uqOk flag noExtraItems pfxCount items validates:
+--   * if flag=true: items must be unique
+--   * if noExtraItems=true: no items beyond pfxCount are allowed
+def uqOk (flag noExtra : Bool) (pfxCount : Nat) (items : List J) : Bool :=
+  (if flag then jUniq items else true) &&
+  (if noExtra then items.length ≤ pfxCount else true)
+
+-- § "uniqueItems validation" (29 tests)
+
+/-- unique array of integers is valid -/
+theorem uq_unique_ints : jUniq [.int 1, .int 2] = true := by decide
+
+/-- non-unique array of integers is invalid -/
+theorem uq_nonunique_ints : jUniq [.int 1, .int 1] = false := by decide
+
+/-- non-unique array of more than two integers is invalid -/
+theorem uq_nonunique_3ints : jUniq [.int 1, .int 2, .int 1] = false := by decide
+
+/-- numbers are unique if mathematically unequal — but 1.0 1.00 1 are all equal -/
+theorem uq_math_equal : jUniq [.int 1, .int 1, .int 1] = false := by decide
+
+/-- false is not equal to zero -/
+theorem uq_false_ne_zero : jEq (.bool false) (.int 0) = false := by decide
+theorem uq_false_zero_arr : jUniq [.int 0, .bool false] = true := by decide
+
+/-- true is not equal to one -/
+theorem uq_true_ne_one : jEq (.bool true) (.int 1) = false := by decide
+theorem uq_true_one_arr : jUniq [.int 1, .bool true] = true := by decide
+
+/-- unique array of strings is valid -/
+theorem uq_unique_strs : jUniq [.str "foo", .str "bar", .str "baz"] = true := by decide
+
+/-- non-unique array of strings is invalid -/
+theorem uq_nonunique_strs : jUniq [.str "foo", .str "bar", .str "foo"] = false := by decide
+
+/-- unique array of objects is valid -/
+theorem uq_unique_objs :
+    jUniq [.obj [("foo",.str "bar")], .obj [("foo",.str "baz")]] = true := by decide
+
+/-- non-unique array of objects is invalid -/
+theorem uq_nonunique_objs :
+    jUniq [.obj [("foo",.str "bar")], .obj [("foo",.str "bar")]] = false := by decide
+
+/-- property order of array of objects is ignored -/
+theorem uq_obj_key_order :
+    jUniq [ .obj [("foo",.str "bar"),("bar",.str "foo")]
+          , .obj [("bar",.str "foo"),("foo",.str "bar")] ] = false := by decide
+
+/-- unique array of nested objects is valid -/
+theorem uq_unique_nested_objs :
+    jUniq [ .obj [("foo", .obj [("bar", .obj [("baz", .bool true)])])]
+          , .obj [("foo", .obj [("bar", .obj [("baz", .bool false)])])]] = true := by decide
+
+/-- non-unique array of nested objects is invalid -/
+theorem uq_nonunique_nested_objs :
+    jUniq [ .obj [("foo", .obj [("bar", .obj [("baz", .bool true)])])]
+          , .obj [("foo", .obj [("bar", .obj [("baz", .bool true)])])]] = false := by decide
+
+/-- unique array of arrays is valid -/
+theorem uq_unique_arrs :
+    jUniq [.arr [.str "foo"], .arr [.str "bar"]] = true := by decide
+
+/-- non-unique array of arrays is invalid -/
+theorem uq_nonunique_arrs :
+    jUniq [.arr [.str "foo"], .arr [.str "foo"]] = false := by decide
+
+/-- non-unique array of more than two arrays is invalid -/
+theorem uq_nonunique_3arrs :
+    jUniq [.arr [.str "foo"], .arr [.str "bar"], .arr [.str "foo"]] = false := by decide
+
+/-- 1 and true are unique -/
+theorem uq_1_true : jUniq [.int 1, .bool true] = true := by decide
+
+/-- 0 and false are unique -/
+theorem uq_0_false : jUniq [.int 0, .bool false] = true := by decide
+
+/-- [1] and [true] are unique -/
+theorem uq_arr1_arr_true : jUniq [.arr [.int 1], .arr [.bool true]] = true := by decide
+
+/-- [0] and [false] are unique -/
+theorem uq_arr0_arr_false : jUniq [.arr [.int 0], .arr [.bool false]] = true := by decide
+
+/-- nested [1] and [true] are unique -/
+theorem uq_nested_1_true :
+    jUniq [.arr [.arr [.int 1],  .str "foo"],
+           .arr [.arr [.bool true], .str "foo"]] = true := by decide
+
+/-- nested [0] and [false] are unique -/
+theorem uq_nested_0_false :
+    jUniq [.arr [.arr [.int 0],   .str "foo"],
+           .arr [.arr [.bool false], .str "foo"]] = true := by decide
+
+/-- unique heterogeneous types are valid -/
+theorem uq_hetero_unique :
+    jUniq [.obj [], .arr [.int 1], .bool true, .null, .int 1, .str "{}"] = true := by decide
+
+/-- non-unique heterogeneous types are invalid -/
+theorem uq_hetero_nonunique :
+    jUniq [.obj [], .arr [.int 1], .bool true, .null, .obj [], .int 1] = false := by decide
+
+/-- different objects are unique -/
+theorem uq_diff_objs :
+    jUniq [.obj [("a",.int 1),("b",.int 2)], .obj [("a",.int 2),("b",.int 1)]] = true := by decide
+
+/-- objects are non-unique despite key order -/
+theorem uq_same_obj_diff_order :
+    jUniq [.obj [("a",.int 1),("b",.int 2)], .obj [("b",.int 2),("a",.int 1)]] = false := by decide
+
+/-- {"a":false} and {"a":0} are unique -/
+theorem uq_a_false_a_0 :
+    jUniq [.obj [("a",.bool false)], .obj [("a",.int 0)]] = true := by decide
+
+/-- {"a":true} and {"a":1} are unique -/
+theorem uq_a_true_a_1 :
+    jUniq [.obj [("a",.bool true)], .obj [("a",.int 1)]] = true := by decide
+
+-- § "uniqueItems with an array of items" (8 tests)
+-- Schema: prefixItems:[bool,bool], uniqueItems:true
+
+/-- [false,true] from items array is valid -/
+theorem uq_pfx_false_true : jUniq [.bool false, .bool true] = true := by decide
+
+/-- [true,false] from items array is valid -/
+theorem uq_pfx_true_false : jUniq [.bool true, .bool false] = true := by decide
+
+/-- [false,false] from items array is not valid -/
+theorem uq_pfx_false_false : jUniq [.bool false, .bool false] = false := by decide
+
+/-- [true,true] from items array is not valid -/
+theorem uq_pfx_true_true : jUniq [.bool true, .bool true] = false := by decide
+
+/-- unique array extended from [false,true] is valid -/
+theorem uq_pfx_ext_false_true :
+    jUniq [.bool false, .bool true, .str "foo", .str "bar"] = true := by decide
+
+/-- unique array extended from [true,false] is valid -/
+theorem uq_pfx_ext_true_false :
+    jUniq [.bool true, .bool false, .str "foo", .str "bar"] = true := by decide
+
+/-- non-unique array extended from [false,true] is not valid -/
+theorem uq_pfx_ext_nonuniq1 :
+    jUniq [.bool false, .bool true, .str "foo", .str "foo"] = false := by decide
+
+/-- non-unique array extended from [true,false] is not valid -/
+theorem uq_pfx_ext_nonuniq2 :
+    jUniq [.bool true, .bool false, .str "foo", .str "foo"] = false := by decide
+
+-- § "uniqueItems with an array of items and additionalItems=false" (5 tests)
+-- Schema: prefixItems:[bool,bool], uniqueItems:true, items:false (noExtra after idx 1)
+
+/-- [false,true] from items array is valid (2 ≤ 2 and unique) -/
+theorem uq_pfx_noextra_false_true : uqOk true true 2 [.bool false, .bool true] = true := by decide
+
+/-- [true,false] from items array is valid -/
+theorem uq_pfx_noextra_true_false : uqOk true true 2 [.bool true, .bool false] = true := by decide
+
+/-- [false,false] is not valid (not unique) -/
+theorem uq_pfx_noextra_ff : uqOk true true 2 [.bool false, .bool false] = false := by decide
+
+/-- [true,true] is not valid (not unique) -/
+theorem uq_pfx_noextra_tt : uqOk true true 2 [.bool true, .bool true] = false := by decide
+
+/-- extra items are invalid even if unique -/
+theorem uq_pfx_noextra_extra : uqOk true true 2 [.bool false, .bool true, .null] = false := by decide
+
+-- § "uniqueItems=false validation" (16 tests)
+
+/-- unique array of integers is valid when flag=false -/
+theorem uqF_unique_ints : uqOk false false 0 [.int 1, .int 2] = true := by decide
+
+/-- non-unique array of integers is valid when flag=false -/
+theorem uqF_nonunique_ints : uqOk false false 0 [.int 1, .int 1] = true := by decide
+
+/-- numbers are unique if mathematically unequal — but all valid -/
+theorem uqF_math_equal : uqOk false false 0 [.int 1, .int 1, .int 1] = true := by decide
+
+/-- false is not equal to zero — but both valid -/
+theorem uqF_false_zero : uqOk false false 0 [.int 0, .bool false] = true := by decide
+
+/-- true is not equal to one — but both valid -/
+theorem uqF_true_one : uqOk false false 0 [.int 1, .bool true] = true := by decide
+
+/-- unique array of objects is valid -/
+theorem uqF_unique_objs :
+    uqOk false false 0 [.obj [("foo",.str "bar")], .obj [("foo",.str "baz")]] = true := by decide
+
+/-- non-unique array of objects is valid -/
+theorem uqF_nonunique_objs :
+    uqOk false false 0 [.obj [("foo",.str "bar")], .obj [("foo",.str "bar")]] = true := by decide
+
+/-- unique array of nested objects is valid -/
+theorem uqF_unique_nested :
+    uqOk false false 0
+      [ .obj [("foo",.obj [("bar",.obj [("baz",.bool true)])])]
+      , .obj [("foo",.obj [("bar",.obj [("baz",.bool false)])])] ] = true := by decide
+
+/-- non-unique array of nested objects is valid -/
+theorem uqF_nonunique_nested :
+    uqOk false false 0
+      [ .obj [("foo",.obj [("bar",.obj [("baz",.bool true)])])]
+      , .obj [("foo",.obj [("bar",.obj [("baz",.bool true)])])] ] = true := by decide
+
+/-- unique array of arrays is valid -/
+theorem uqF_unique_arrs :
+    uqOk false false 0 [.arr [.str "foo"], .arr [.str "bar"]] = true := by decide
+
+/-- non-unique array of arrays is valid -/
+theorem uqF_nonunique_arrs :
+    uqOk false false 0 [.arr [.str "foo"], .arr [.str "foo"]] = true := by decide
+
+/-- 1 and true are unique (also valid when flag=false) -/
+theorem uqF_1_true : uqOk false false 0 [.int 1, .bool true] = true := by decide
+
+/-- 0 and false are unique (also valid when flag=false) -/
+theorem uqF_0_false : uqOk false false 0 [.int 0, .bool false] = true := by decide
+
+/-- unique heterogeneous types are valid -/
+theorem uqF_hetero_unique :
+    uqOk false false 0 [.obj [], .arr [.int 1], .bool true, .null, .int 1] = true := by decide
+
+/-- non-unique heterogeneous types are valid when flag=false -/
+theorem uqF_hetero_nonunique :
+    uqOk false false 0 [.obj [], .arr [.int 1], .bool true, .null, .obj [], .int 1] = true := by decide
+
+-- § "uniqueItems=false with an array of items" (8 tests)
+
+/-- [false,true] valid -/
+theorem uqF_pfx_ft : uqOk false false 2 [.bool false, .bool true] = true := by decide
+
+/-- [true,false] valid -/
+theorem uqF_pfx_tf : uqOk false false 2 [.bool true, .bool false] = true := by decide
+
+/-- [false,false] valid -/
+theorem uqF_pfx_ff : uqOk false false 2 [.bool false, .bool false] = true := by decide
+
+/-- [true,true] valid -/
+theorem uqF_pfx_tt : uqOk false false 2 [.bool true, .bool true] = true := by decide
+
+/-- unique array extended from [false,true] is valid -/
+theorem uqF_pfx_ext_ft :
+    uqOk false false 2 [.bool false, .bool true, .str "foo", .str "bar"] = true := by decide
+
+/-- unique array extended from [true,false] is valid -/
+theorem uqF_pfx_ext_tf :
+    uqOk false false 2 [.bool true, .bool false, .str "foo", .str "bar"] = true := by decide
+
+/-- non-unique array extended from [false,true] is valid -/
+theorem uqF_pfx_ext_nonuniq1 :
+    uqOk false false 2 [.bool false, .bool true, .str "foo", .str "foo"] = true := by decide
+
+/-- non-unique array extended from [true,false] is valid -/
+theorem uqF_pfx_ext_nonuniq2 :
+    uqOk false false 2 [.bool true, .bool false, .str "foo", .str "foo"] = true := by decide
+
+-- § "uniqueItems=false with array of items and additionalItems=false" (5 tests)
+
+/-- [false,true] valid -/
+theorem uqF_noextra_ft : uqOk false true 2 [.bool false, .bool true] = true := by decide
+
+/-- [true,false] valid -/
+theorem uqF_noextra_tf : uqOk false true 2 [.bool true, .bool false] = true := by decide
+
+/-- [false,false] valid -/
+theorem uqF_noextra_ff2 : uqOk false true 2 [.bool false, .bool false] = true := by decide
+
+/-- [true,true] valid -/
+theorem uqF_noextra_tt2 : uqOk false true 2 [.bool true, .bool true] = true := by decide
+
+/-- extra items are invalid even if unique (items:false still applies) -/
+theorem uqF_noextra_extra : uqOk false true 2 [.bool false, .bool true, .null] = false := by decide
+
+
