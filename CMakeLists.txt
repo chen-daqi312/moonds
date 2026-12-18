@@ -1,4 +1,14 @@
 cmake_minimum_required(VERSION 3.10)
+
+# Refuse in-source builds: ctest always writes Testing/Temporary/{CTestCostData.txt,LastTest.log}
+# into the binary directory. If the binary dir is the source dir the kernel-verified tree is
+# modified during review, making the review PASS not of the tree the kernel verified.
+if("${CMAKE_SOURCE_DIR}" STREQUAL "${CMAKE_BINARY_DIR}")
+  message(FATAL_ERROR
+    "In-source builds are not allowed. "
+    "Run cmake from an out-of-tree directory: cmake -S . -B /path/to/build")
+endif()
+
 project(moonds CXX)
 
 set(CMAKE_CXX_STANDARD 17)
