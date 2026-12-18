@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 21367,
     "started": "2026-12-18T03:15:05.410144293Z",
-    "renewed": "2026-12-18T06:31:42.475352218Z"
+    "renewed": "2026-12-18T06:32:10.823577929Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -77,6 +77,14 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
+  "in_progress": {
+    "u45a5932aea": {
+      "kind": "port_incomplete",
+      "text": "port_incomplete: 2 of the 20 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  src/cpp/CDRMessageCreator.cpp func CDRMessageCreator::CDRMessageCreator → src/rtps/CDRMessageCreator.cpp:CDRMessageCreator::CDRMessageCreator: only declared there — a function's counterpart is its definition, with its body, in the file the row names\n  src/cpp/CDRMessageCreator.cpp func CDRMessageCreator::~CDRMessageCreator → src/rtps/CDRMessageCreator.cpp:CDRMessageCreator::~CDRMessageCreator: only declared there — a function's counterpart is its definition, with its body, in the file the row names",
+      "base_ref": "einsteinOS/dev-b2799478a2-wip-u45a5932aea",
+      "base_sha": "74456df3ea28bbdd5bdcd1952e5bca694e15fecf"
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
