@@ -5,7 +5,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(moonds_rtps
   src/rtps/MessageReceiver.cpp
-  src/rtps/CDRMessageCreator.cpp)
+  src/rtps/CDRMessageCreator.cpp
+  src/rtps/submessages/DataMsg.cpp
+  src/rtps/submessages/GapMsg.cpp
+  src/rtps/submessages/HeartbeatMsg.cpp)
 target_include_directories(moonds_rtps PUBLIC include)
 target_compile_options(moonds_rtps PRIVATE -Wall -Wextra)
 
@@ -17,3 +20,11 @@ add_test(NAME message_receiver_test COMMAND message_receiver_test)
 add_executable(cdr_message_creator_test tests/cdr_message_creator_test.cpp)
 target_link_libraries(cdr_message_creator_test PRIVATE moonds_rtps)
 add_test(NAME cdr_message_creator_test COMMAND cdr_message_creator_test)
+
+add_executable(data_submessage_test tests/data_submessage_test.cpp)
+target_link_libraries(data_submessage_test PRIVATE moonds_rtps)
+add_test(NAME data_submessage_test COMMAND data_submessage_test)
+
+add_executable(gap_heartbeat_submessage_test tests/gap_heartbeat_submessage_test.cpp)
+target_link_libraries(gap_heartbeat_submessage_test PRIVATE moonds_rtps)
+add_test(NAME gap_heartbeat_submessage_test COMMAND gap_heartbeat_submessage_test)

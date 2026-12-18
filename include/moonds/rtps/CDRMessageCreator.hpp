@@ -25,6 +25,14 @@ constexpr std::uint32_t RTPSMESSAGE_SUBMESSAGEHEADER_SIZE = 4;
 constexpr int ERR_CDRMESSAGE_BUFFER_FULL = 101;
 constexpr std::uint16_t PID_SENTINEL = 1;
 constexpr std::uint8_t ACKNACK = 0x06;
+constexpr std::uint8_t DATA = 0x15;
+constexpr std::uint8_t GAP = 0x08;
+constexpr std::uint8_t HEARTBEAT = 0x07;
+// RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG: octets from after this field to
+// the inline QoS (readerId 4 + writerId 4 + writerSN 8).
+constexpr std::uint16_t RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG = 16;
+// Fixed DATA body before the inline QoS: extraFlags 2 + octetsToInlineQos 2 + 16.
+constexpr std::uint32_t RTPSMESSAGE_DATA_EXTRA_INLINEQOS_SIZE = 20;
 
 // Thrown by the writers when an append would pass max_size.
 class CDRMessageError : public std::exception {
@@ -105,6 +113,48 @@ struct SubmsgAcknack_t {
     std::int32_t count = 0;
 };
 
+// SubmsgData_t: flags[0] selects the body endianness, flags[1] gates the
+// inline QoS and flags[2] || flags[3] gate the payload on input; the
+// bool fields set the outgoing flags octet.
+struct SubmsgData_t {
+    std::uint8_t submessageId = DATA;
+    SubmessageFlags flags{};
+    bool endiannessFlag = false;
+    bool inlineQosFlag = false;
+    bool dataFlag = false;
+    bool keyFlag = false;
+    EntityId_t readerId;
+    EntityId_t writerId;
+    SequenceNumber_t writerSN;
+    std::vector<Parameter_t> inlineQos;
+    std::vector<std::uint8_t> serializedPayload;
+};
+
+// SubmsgGap_t: flags[0] selects the body endianness on input.
+struct SubmsgGap_t {
+    std::uint8_t submessageId = GAP;
+    SubmessageFlags flags{};
+    bool endiannessFlag = false;
+    EntityId_t readerId;
+    EntityId_t writerId;
+    SequenceNumber_t gapStart;
+    SequenceNumberSet_t gapList;  // only gapList.base reaches the wire
+};
+
+// SubmsgHeartbeat_t: flags[0] selects the body endianness on input.
+struct SubmsgHeartbeat_t {
+    std::uint8_t submessageId = HEARTBEAT;
+    SubmessageFlags flags{};
+    bool endiannessFlag = false;
+    bool finalFlag = false;
+    bool livelinessFlag = false;
+    EntityId_t readerId;
+    EntityId_t writerId;
+    SequenceNumber_t firstSN;
+    SequenceNumber_t lastSN;
+    std::int32_t count = 0;
+};
+
 class CDRMessageCreator {
 public:
     CDRMessageCreator();
@@ -137,7 +187,28 @@ public:
     bool createMessageAcknack(CDRMessage_t* msg, const std::array<std::uint8_t, 12>& guidprefix,
                               SubmsgAcknack_t* submsg);
 
+    // DATA submessage and the complete one-submessage message.
+    bool createSubmessageData(CDRMessage_t* msg, SubmsgData_t* submsg);
+    bool createMessageData(CDRMessage_t* msg, const std::array<std::uint8_t, 12>& guidprefix,
+                           SubmsgData_t* submsg);
+
+    // GAP submessage and the complete one-submessage message.
+    bool createSubmessageGap(CDRMessage_t* msg, SubmsgGap_t* submsg);
+    bool createMessageGap(CDRMessage_t* msg, const std::array<std::uint8_t, 12>& guidprefix,
+                          SubmsgGap_t* submsg);
+
+    // HEARTBEAT submessage and the complete one-submessage message.
+    bool createSubmessageHeartbeat(CDRMessage_t* msg, SubmsgHeartbeat_t* submsg);
+    bool createMessageHeartbeat(CDRMessage_t* msg, const std::array<std::uint8_t, 12>& guidprefix,
+                                SubmsgHeartbeat_t* submsg);
+
 private:
+    // msg := 4-octet header (id, flags, body length in body->msg_endian) ++ body.
+    bool assembleSubmessage(CDRMessage_t* msg, std::uint8_t submessageId,
+                            const SubmessageFlags& flags, const CDRMessage_t* body);
+    // msg := 20-octet header (version 2.1, caller's prefix) ++ submessage.
+    bool assembleMessage(CDRMessage_t* msg, const std::array<std::uint8_t, 12>& guidprefix,
+                         const CDRMessage_t* submessage);
     bool addNative(CDRMessage_t* msg, const void* value, std::uint32_t length);
 };
 
