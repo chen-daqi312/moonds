@@ -215,6 +215,48 @@ bool CDRMessageCreator::createMessageAcknack(CDRMessage_t* msg,
     return true;
 }
 
+// Submessage = 4-octet header + body, in a buffer sized for both (the
+// reference wrote the header into a 4-octet buffer and then threw on the
+// body append; moonds produces the intended 4 + body octets). The header's
+// length field is written in the body's endianness.
+bool CDRMessageCreator::assembleSubmessage(CDRMessage_t* msg, std::uint8_t submessageId,
+                                           const SubmessageFlags& flags,
+                                           const CDRMessage_t* body) {
+    try {
+        SubmessageHeader_t sh;
+        sh.submessageId = submessageId;
+        sh.flags = flags;
+        CDRMessage_t head;
+        head.msg_endian = body->msg_endian;
+        if (!createSubmessageHeader(&head, &sh, static_cast<std::uint16_t>(body->w_pos))) return false;
+        msg->msg_endian = body->msg_endian;
+        initCDRMsg(msg, RTPSMESSAGE_SUBMESSAGEHEADER_SIZE + body->w_pos);
+        appendMsg(msg, &head);
+        appendMsg(msg, body);
+    } catch (const CDRMessageError&) {
+        return false;
+    }
+    return true;
+}
+
+// Message = 20-octet header (version 2.1, vendor id unknown, caller's
+// prefix) + one submessage, in a buffer sized for both.
+bool CDRMessageCreator::assembleMessage(CDRMessage_t* msg,
+                                        const std::array<std::uint8_t, 12>& guidprefix,
+                                        const CDRMessage_t* submessage) {
+    Header_t h;
+    h.guidPrefix = guidprefix;
+    CDRMessage_t head;
+    if (!createHeader(&head, &h)) return false;
+    try {
+        initCDRMsg(msg, RTPSMESSAGE_HEADER_SIZE + submessage->w_pos);
+        appendMsg(msg, &head);
+        appendMsg(msg, submessage);
+    } catch (const CDRMessageError&) {
+        return false;
+    }
+    return true;
+}
+
 }  // namespace rtps
 }  // namespace moonds
-
