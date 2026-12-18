@@ -17,6 +17,9 @@ namespace jsonschema {
 
 struct Schema;
 using SchemaPtr = std::shared_ptr<Schema>;
+struct ResolveOptions;
+class Resolved;
+struct resolvedInfo;
 
 // ---- port: Schema ----
 // Schema is a JSON schema object (draft 2020-12). Unset optional keywords are
@@ -119,6 +122,23 @@ struct Schema {
 
   bool IsRequired(const std::string& prop) const;
 
+  // ---- port: Schema::Resolve ---- (defined in resolve.cc)
+  // Resolve prepares this schema for validation: structural and local checks,
+  // base URIs and anchors, then $ref/$dynamicRef targets. opts may be null.
+  // The schema must outlive the result; a schema is resolved at most once.
+  Error Resolve(const ResolveOptions* opts, std::unique_ptr<Resolved>* out) const;
+  // ---- port: Schema::check ----
+  Error check(std::map<const Schema*, resolvedInfo>* infos) const;
+  // ---- port: Schema::checkStructure ----
+  Error checkStructure(std::map<const Schema*, resolvedInfo>* infos) const;
+  // ---- port: Schema::checkLocal ----
+  void checkLocal(const std::function<void(const Error&)>& report,
+                  std::map<const Schema*, resolvedInfo>* infos) const;
+
+  // Set by checkStructure: "root" or the JSON pointer from the root. A
+  // non-empty path means the schema was already resolved.
+  mutable std::string path_;
+
   // Set by Resolve (see resolve.h); not part of the JSON encoding.
   const Schema* resolved_ref_ = nullptr;
 };
@@ -181,6 +201,10 @@ struct structFieldInfo {
   std::function<Error(Schema&, const Value&)> set;
   // For subschema fields: call f on each child; stop and return false if f does.
   std::function<bool(const Schema&, const std::function<bool(Schema*)>&)> visit;
+  // Like visit, but nil children are passed too (as nullptr), each with its
+  // path segment below the keyword: "" for a single schema, the index for a
+  // slice, the (unescaped) key for a map. Used by checkStructure.
+  std::function<bool(const Schema&, const std::function<bool(const std::string&, Schema*)>&)> visitPaths;
 };
 
 // ---- port: schemaFieldInfos ----

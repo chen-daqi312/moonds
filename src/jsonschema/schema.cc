@@ -158,6 +158,19 @@ bool visitChildren(const std::map<std::string, SchemaPtr>& m, const std::functio
   return true;
 }
 
+template <typename T> bool visitPathChildren(const T&, const std::function<bool(const std::string&, Schema*)>&) { return true; }
+bool visitPathChildren(const SchemaPtr& s, const std::function<bool(const std::string&, Schema*)>& f) {
+  return !s || f("", s.get());
+}
+bool visitPathChildren(const std::vector<SchemaPtr>& v, const std::function<bool(const std::string&, Schema*)>& f) {
+  for (size_t i = 0; i < v.size(); ++i) if (!f(std::to_string(i), v[i].get())) return false;
+  return true;
+}
+bool visitPathChildren(const std::map<std::string, SchemaPtr>& m, const std::function<bool(const std::string&, Schema*)>& f) {
+  for (auto& kv : m) if (!f(kv.first, kv.second.get())) return false;
+  return true;
+}
+
 template <typename T>
 structFieldInfo field(const char* name, const char* jsonName, T Schema::*mp) {
   structFieldInfo fi;
@@ -169,6 +182,9 @@ structFieldInfo field(const char* name, const char* jsonName, T Schema::*mp) {
   fi.set = [mp](Schema& s, const Value& v) { return fromValue(v, &(s.*mp)); };
   fi.visit = [mp](const Schema& s, const std::function<bool(Schema*)>& f) {
     return visitChildren(s.*mp, f);
+  };
+  fi.visitPaths = [mp](const Schema& s, const std::function<bool(const std::string&, Schema*)>& f) {
+    return visitPathChildren(s.*mp, f);
   };
   return fi;
 }

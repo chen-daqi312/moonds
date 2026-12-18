@@ -9,7 +9,6 @@
 
 #include <unordered_map>
 
-
 #include <algorithm>
 #include <cmath>
 
@@ -42,7 +41,6 @@ bool isMultiple(double n, double m) {
 
 }  // namespace
 
-
 // ---- port: draft202012 ----
 const char draft202012[] = "https://json-schema.org/draft/2020-12/schema";
 
@@ -62,7 +60,7 @@ Error Resolved::validateDefaults() const {
   if (!root_->Schema_.empty() && root_->Schema_ != draft202012)
     return Error("cannot validate version " + root_->Schema_ + ", only " + draft202012);
   state st{this, {}, 0};
-  for (const Schema* s : root_->all()) {
+  for (const jsonschema::Schema* s : root_->all()) {
     if (!s->DynamicRef.empty())
       return Error("jsonschema: " + s->String() + ": validateDefaults does not support dynamic refs");
     if (s->Default) {
@@ -364,9 +362,11 @@ Error Resolved::ApplyDefaults(Value* instance) const {
 Error state::applyDefaults(Value* instancep, const Schema* schema) {
   if (!instancep) return Error("applyDefaults: schema " + schema->String() + ": nil instance");
   if (!instancep->is_object()) return Error();
+  const resolvedInfo* info = rs->info(schema);
   for (auto& kv : schema->Properties) {
-    // A required property should not have a default; ignore it.
-    if (schema->IsRequired(kv.first)) continue;
+    // A required property should not have a default; ignore it. checkLocal
+    // turned Required into a membership set.
+    if (info ? info->isRequired.count(kv.first) > 0 : schema->IsRequired(kv.first)) continue;
     if (kv.second->Default && !property(*instancep, kv.first)) instancep->set(kv.first, *kv.second->Default);
   }
   return Error();
