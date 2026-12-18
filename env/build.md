@@ -3,19 +3,19 @@
 ## Toolchain (measured 12-08, both pods)
 - Ubuntu 20.04; `cmake`, `g++`, `libtinyxml2-dev`, `libssl-dev`, `python3`, `git` from apt.
 - **Asio must be 1.21** (`chriskohlhoff/asio`, tag `asio-1-21-0`, passed as `-DAsio_INCLUDE_DIR`): Ubuntu
-  20.04's `libasio-dev` is 1.12.2 and Fast-DDS 2.14 needs ≥ 1.13.
+  20.04's `libasio-dev` is 1.12.2 and Ref 2.14 needs ≥ 1.13.
 - clang: the GPU toolchain's clang is at `/usr/local/corex/bin/clang` (Iluvatar CoreX); `cc`/`gcc` are used first.
 - `git clone` through the proxy hangs or fails with "curl 16 Error in the HTTP2 framing layer":
   clone with `-c http.version=HTTP/1.1 --depth 1`, through the proxy first, directly second.
 
-## The reference: Fast-DDS 2.14.x and what it is built against
+## The reference: Ref 2.14.x and what it is built against
 Installed in `/root/fastdds-trial/install` by [scripts/setup_fastdds.sh](scripts/setup_fastdds.sh):
 
 | repository | version | from |
 |---|---|---|
 | eProsima/foonathan_memory_vendor | default branch (its CI: v1.3.1) | `fastrtps.repos` |
 | eProsima/Fast-CDR | 2.2.x | `fastrtps.repos` |
-| eProsima/Fast-DDS | 2.14.x (ebca8835) | — |
+| reference | 2.14.x (ebca8835) | — |
 | chriskohlhoff/asio | asio-1-21-0 | (Ubuntu's is too old) |
 | google/googletest | release-1.11.0 | `.github/workflows/config/fastdds_test.repos` (tests only) |
 

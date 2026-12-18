@@ -1,7 +1,7 @@
 # Commands, in order
 
 ```bash
-# 1. install Fast-DDS 2.14.x (each pod; idempotent) — build.md
+# 1. install Ref 2.14.x (each pod; idempotent) — build.md
 bash env/scripts/setup_fastdds.sh && . /etc/profile.d/fastdds.sh
 
 # 2. the Discovery Server (cc-a2c4a1f8) — network.md

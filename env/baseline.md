@@ -1,4 +1,4 @@
-# Baseline — the reference (Fast-DDS 2.14.x, ebca8835) on this machine
+# Baseline — the reference (Ref 2.14.x, ebca8835) on this machine
 
 ## Tests (cc-58e31738, 12-09, built with the recipe of build.md **without** `-DSECURITY=ON`)
 `BlackboxTests_DDS_PIM`: 1541 cases (with `-DSECURITY=ON` its CI builds 2492: **to be measured again**,
