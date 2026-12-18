@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 21367,
     "started": "2026-12-18T03:15:05.410144293Z",
-    "renewed": "2026-12-18T06:10:06.745131955Z"
+    "renewed": "2026-12-18T06:10:27.342784929Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -76,5 +76,47 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
-  "infra_fails": 0
+  "infra_fails": 0,
+  "port_units": [
+    {
+      "id": "pe90c07092e",
+      "modules": null,
+      "reason": "port: reference files of include/eprosimartps no theory unit covers",
+      "sources": [
+        "include/eprosimartps/MessageReceiver.h",
+        "include/eprosimartps/eprosimartps_version.h",
+        "include/eprosimartps/rtps_all.h",
+        "include/eprosimartps/rtps_error_codes.h",
+        "include/eprosimartps/rtps_messages.h"
+      ]
+    },
+    {
+      "id": "p89a9f75ec5",
+      "modules": null,
+      "reason": "port: reference files of src/cpp no theory unit covers",
+      "sources": [
+        "src/cpp/MessageReceiver.cpp"
+      ]
+    },
+    {
+      "id": "p6a6f4db745",
+      "modules": null,
+      "reason": "port: reference files of src/cpp/submessages no theory unit covers",
+      "sources": [
+        "src/cpp/submessages/AckNackMsg.hpp",
+        "src/cpp/submessages/DataSubMessage.hpp",
+        "src/cpp/submessages/GapMsg.hpp",
+        "src/cpp/submessages/HeartbeatMsg.hpp"
+      ]
+    },
+    {
+      "id": "p6b58080591",
+      "modules": null,
+      "reason": "port: reference files of utils/pcTests/MessageCreatorTest no theory unit covers",
+      "sources": [
+        "utils/pcTests/MessageCreatorTest/MessageCreatorTest.cpp"
+      ]
+    }
+  ],
+  "gates": "build+test+gpu+isa+port+integration"
 }
