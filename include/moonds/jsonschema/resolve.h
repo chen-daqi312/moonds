@@ -1,9 +1,13 @@
-// Schema resolution (internal/jsonschema/resolve.go): base URIs, $id, anchors,
-// and $ref/$dynamicRef targets, computed once before validation.
+// Schema resolution (internal/jsonschema/resolve.go): structural and local
+// checks, base URIs and anchors from $id/$anchor/$dynamicAnchor, and the
+// targets of $ref/$dynamicRef (local, cached, or loaded), computed once
+// before validation.
 #pragma once
+#include <functional>
 #include <map>
 #include <memory>
 #include <regex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,18 +17,27 @@
 namespace moonds {
 namespace jsonschema {
 
-// Loader fetches the schema for an absolute URI that is not in the root tree.
+// ---- port: Loader ----
+// Loader fetches the schema named by an absolute, fragment-free URI that is
+// not part of the tree being resolved. It is called at most once per URI.
 using Loader = std::function<Error(const std::string& uri, SchemaPtr* out)>;
 
+// ---- port: ResolveOptions ----
 struct ResolveOptions {
-  std::string BaseURI;     // base for a root without an absolute $id
-  Loader loader;           // optional; remote refs fail without it
+  // BaseURI is the URI the root was loaded from. It must not have a fragment;
+  // empty means none.
+  std::string BaseURI;
+  // Loader loads remote schemas; without one every remote reference fails
+  // with "cannot resolve remote schemas: no loader passed to Schema.Resolve".
+  Loader loader;
+  // ValidateDefaults validates every "default" value against its schema.
   bool ValidateDefaults = false;
 };
 
 // resolvedInfo is what resolution learned about one schema.
 struct resolvedInfo {
   const Schema* s = nullptr;
+  std::string path;                   // "root" or JSON pointer from the root
   const Schema* parent = nullptr;
   const Schema* base = nullptr;       // the enclosing schema resource
   std::string uri;                    // set on resources (bases) only
@@ -32,15 +45,23 @@ struct resolvedInfo {
   const Schema* resolvedRef = nullptr;
   const Schema* resolvedDynamicRef = nullptr;  // lexical $dynamicRef target
   std::string dynamicRefAnchor;                // set when it acts dynamically
+  std::set<std::string> isRequired;            // Required as a set
   bool hasPattern = false;
   std::regex pattern;
   std::vector<std::pair<std::regex, const Schema*>> patternProperties;
 };
 
+// ---- port: Resolved ----
+// Resolved is a schema prepared for validation.
 class Resolved {
  public:
-  const Schema* root() const { return root_.get(); }
-  const resolvedInfo* info(const Schema* s) const {
+  explicit Resolved(SchemaPtr root = nullptr) : root_(std::move(root)) {}
+
+  // ---- port: Resolved::Schema ----
+  // Schema returns the root schema that was resolved.
+  const jsonschema::Schema* Schema() const { return root_.get(); }
+  const jsonschema::Schema* root() const { return root_.get(); }
+  const resolvedInfo* info(const jsonschema::Schema* s) const {
     auto it = resolvedInfos.find(s);
     return it == resolvedInfos.end() ? nullptr : &it->second;
   }
@@ -50,17 +71,37 @@ class Resolved {
   Error ApplyDefaults(Value* instance) const;
   Error validateDefaults() const;
 
-  SchemaPtr root_;
+  SchemaPtr root_;                 // owning, or non-owning when from Schema::Resolve
   std::vector<SchemaPtr> loaded_;  // remote schemas fetched by the loader
-  std::map<const Schema*, resolvedInfo> resolvedInfos;
-  std::map<std::string, const Schema*> resolvedURIs;  // resource URI -> schema
+  std::map<const jsonschema::Schema*, resolvedInfo> resolvedInfos;
+  std::map<std::string, const jsonschema::Schema*> resolvedURIs;  // resource URI -> schema
 };
 
-// Resolve prepares root for validation. root must outlive the result, which
-// shares ownership of it.
+// ---- port: resolver ----
+// resolver holds the state of one Schema::Resolve call: the options and the
+// cache of loaded schemas by URI, which is filled before references are
+// resolved so that each URI is loaded once and reference cycles terminate.
+struct resolver {
+  ResolveOptions opts;
+  std::map<std::string, Resolved*> loaded;
+  std::vector<std::unique_ptr<Resolved>> owned;  // Resolveds of loaded schemas
+  std::vector<SchemaPtr> loadedSchemas;          // keeps loaded schemas alive
+
+  Error resolve(const jsonschema::Schema* s, const std::string& baseURI, Resolved** out);
+  Error resolveRefs(Resolved* rs);
+  Error resolveRef(Resolved* rs, const jsonschema::Schema* s, const std::string& ref,
+                   const jsonschema::Schema** out, std::string* dynamicFragment);
+};
+
+// ---- port: resolveURIs ----
+// resolveURIs sets the base of every schema in rs and the URI of every schema
+// resource, and records anchors in their base. The loading URI names the root.
+Error resolveURIs(Resolved* rs, const std::string& baseURI);
+
+// Resolve prepares root for validation; the result shares ownership of root.
 Error Resolve(SchemaPtr root, const ResolveOptions& opts, std::unique_ptr<Resolved>* out);
 
-// resolveURI resolves ref against base (RFC 3986, simplified).
+// resolveURI resolves ref against base (RFC 3986 §5.2 with dot removal).
 std::string resolveURI(const std::string& base, const std::string& ref);
 
 }  // namespace jsonschema

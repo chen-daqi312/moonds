@@ -49,7 +49,9 @@ endif()
 add_library(moonds_jsonschema src/jsonschema/json.cc src/jsonschema/schema.cc
             src/jsonschema/resolve.cc src/jsonschema/validate.cc
             src/jsonschema/annotations.cc src/jsonschema/util.cc
-            src/jsonschema/json_pointer.cc)
+            src/jsonschema/json_pointer.cc
+            src/jsonschema/infer.cc
+            )
 target_include_directories(moonds_jsonschema PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(moonds_jsonschema PRIVATE -Wall -Wextra -Werror)
 
@@ -65,6 +67,17 @@ endif()
 # unit u43009f0cab: annotations.go, util.go, json_pointer.go
 if(BUILD_TESTING)
   foreach(t annotations util json_pointer)
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
+endif()
+
+# unit u1044db70e8: resolve.go (SchemaResolution), infer.go (SchemaInference,
+# InferenceTestCases)
+if(BUILD_TESTING)
+  foreach(t resolve infer)
     add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
     target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
     target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)

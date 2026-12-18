@@ -1,9 +1,10 @@
-// Port of internal/jsonschema/resolve.go (the parts validation needs).
+// Port of internal/jsonschema/resolve.go.
 #include "moonds/jsonschema/resolve.h"
 
 #include "moonds/jsonschema/json_pointer.h"
 
 #include <cctype>
+#include <regex>
 
 namespace moonds {
 namespace jsonschema {
@@ -130,129 +131,290 @@ Error dereferenceJSONPointer(const Schema* s, const std::string& ptr, const Sche
 
 namespace {
 
-struct Resolver {
-  Resolved* r;
-  const ResolveOptions& opts;
-  std::vector<const Schema*> pending;  // schemas whose refs are unresolved
+// fragmentOf returns the fragment of u (after '#'), or "".
+std::string fragmentOf(const std::string& u) {
+  size_t h = u.find('#');
+  return h == std::string::npos ? "" : u.substr(h + 1);
+}
 
-  Error addTree(const Schema* root, const std::string& baseURI) {
-    return visit(root, nullptr, baseURI);
+// isAbs reports whether u has a scheme (Go: url.URL.IsAbs).
+bool isAbs(const std::string& u) { return hasScheme(u); }
+
+// setAnchor records anchor name in the base info. A duplicate is reported but
+// the existing binding is kept; resolveURIs drops the error, so the first
+// binding wins.
+Error setAnchor(resolvedInfo* base, const std::string& name, const Schema* s, bool dynamic) {
+  if (base->anchors.count(name)) return Error("duplicate anchor " + name + " in " + base->uri);
+  base->anchors[name] = anchorInfo{s, dynamic};
+  return Error();
+}
+
+Error joinErrors(const std::vector<Error>& errs) {
+  std::string m;
+  for (auto& e : errs) {
+    if (!e) continue;
+    if (!m.empty()) m += "\n";
+    m += e.message;
   }
+  return Error(m);
+}
 
-  Error visit(const Schema* s, const Schema* parent, const std::string& parentURI) {
-    if (r->resolvedInfos.count(s)) return Error("jsonschema: schema " + s->String() + " appears twice");
-    if (Error e = s->basicChecks()) return Error("jsonschema: " + s->String() + ": " + e.message);
-    resolvedInfo& info = r->resolvedInfos[s];
+}  // namespace
+
+// ---- port: Schema::checkStructure ----
+// checkStructure fails fast when the schema graph is not a tree (a schema
+// reachable twice, by sharing or by a cycle) or contains a nil subschema. It
+// creates an info for every schema with its path: "root" for the root, the
+// JSON pointer from the root otherwise (map keys escaped).
+Error Schema::checkStructure(std::map<const Schema*, resolvedInfo>* infos) const {
+  assert(infos->empty(), "non-empty infos");
+  std::function<Error(const Schema*, const Schema*, const std::string&)> check =
+      [&](const Schema* s, const Schema* parent, const std::string& path) -> Error {
+    const std::string p = path.empty() ? "root" : path;
+    if (s == nullptr) return Error("jsonschema: schema at " + p + " is nil");
+    auto seen = infos->find(s);
+    if (seen != infos->end())
+      return Error("jsonschema: schemas at " + String() + " do not form a tree; " + seen->second.path +
+                   " appears more than once (also at " + p + ")");
+    resolvedInfo& info = (*infos)[s];
     info.s = s;
     info.parent = parent;
-    std::string uri = parentURI;
-    if (!s->ID.empty() || parent == nullptr) {
-      uri = stripFragment(removeDots(resolveURI(parentURI, s->ID)));
-      info.base = s;
-      info.uri = uri;
-      if (r->resolvedURIs.count(uri) && !uri.empty())
-        return Error("jsonschema: duplicate schema URI " + uri);
-      r->resolvedURIs[uri] = s;
-    } else {
-      info.base = r->resolvedInfos[parent].base;
+    info.path = p;
+    for (const structFieldInfo& fi : schemaFieldInfos) {
+      if (fi.type != &schemaType && fi.type != &schemaSliceType && fi.type != &schemaMapType) continue;
+      Error err;
+      fi.visitPaths(*s, [&](const std::string& seg, Schema* c) {
+        std::string cp = path + "/" + fi.jsonName;
+        if (fi.type != &schemaType) cp += "/" + escapeJSONPointerSegment(seg);
+        err = check(c, s, cp);
+        return !err;
+      });
+      if (err) return err;
     }
-    resolvedInfo& base = r->resolvedInfos[info.base];
-    auto addAnchor = [&](const std::string& name, bool dynamic) -> Error {
-      if (name.empty()) return Error();
-      auto it = base.anchors.find(name);
-      if (it != base.anchors.end() && it->second.schema != s)
-        return Error("jsonschema: duplicate anchor " + name + " in " + base.uri);
-      base.anchors[name] = anchorInfo{s, dynamic || (it != base.anchors.end() && it->second.dynamic)};
-      return Error();
-    };
-    if (Error e = addAnchor(s->Anchor, false)) return e;
-    if (Error e = addAnchor(s->DynamicAnchor, true)) return e;
-    try {
-      if (!s->Pattern.empty()) {
-        info.pattern = std::regex(s->Pattern, std::regex::ECMAScript);
-        info.hasPattern = true;
-      }
-      for (auto& kv : s->PatternProperties)
-        info.patternProperties.emplace_back(std::regex(kv.first, std::regex::ECMAScript), kv.second.get());
-    } catch (const std::regex_error& e) {
-      return Error("jsonschema: " + s->String() + ": bad regexp: " + e.what());
-    }
-    if (!s->Ref.empty() || !s->DynamicRef.empty()) pending.push_back(s);
-    Error err;
-    s->everyChild([&](Schema* c) {
-      err = visit(c, s, uri);
-      return !err;
-    });
-    return err;
-  }
+    return Error();
+  };
+  if (Error e = check(this, nullptr, "")) return e;
+  for (auto& kv : *infos) kv.first->path_ = kv.second.path;
+  return Error();
+}
 
-  // lookup finds the schema ref names, relative to the resource of s.
-  Error lookup(const Schema* s, const std::string& ref, const Schema** out, std::string* frag,
-               const resolvedInfo** resource) {
-    const resolvedInfo& base = r->resolvedInfos[r->resolvedInfos[s].base];
-    std::string full = removeDots(resolveURI(base.uri, ref));
-    size_t h = full.find('#');
-    std::string u = h == std::string::npos ? full : full.substr(0, h);
-    *frag = h == std::string::npos ? "" : full.substr(h + 1);
-    auto it = r->resolvedURIs.find(u);
-    if (it == r->resolvedURIs.end()) {
-      if (!opts.loader) return Error("jsonschema: cannot resolve " + full + ": no loader");
-      SchemaPtr loaded;
-      if (Error e = opts.loader(u, &loaded)) return Error("jsonschema: loading " + u + ": " + e.message);
-      r->loaded_.push_back(loaded);
-      if (Error e = addTree(loaded.get(), u)) return e;
-      it = r->resolvedURIs.find(u);
-      if (it == r->resolvedURIs.end()) return Error("jsonschema: loaded " + u + " but it has another $id");
+// ---- port: Schema::checkLocal ----
+// checkLocal checks s in isolation and reports every problem: keyword
+// combinations basicChecks forbids, $vocabulary outside the 2020-12
+// meta-schema, and uncompilable pattern/patternProperties regexps. It compiles
+// the regexps and turns Required into a membership set.
+void Schema::checkLocal(const std::function<void(const Error&)>& report,
+                        std::map<const Schema*, resolvedInfo>* infos) const {
+  resolvedInfo& info = (*infos)[this];
+  const std::string where = "jsonschema: " + info.path;
+  if (Error e = basicChecks()) { report(Error(where + ": " + e.message)); return; }
+  // We can't validate against an arbitrary vocabulary; we only know the
+  // 2020-12 meta-schema, which declares one.
+  if (!Vocabulary.empty() && Schema_ != "https://json-schema.org/draft/2020-12/schema")
+    report(Error(where + ": cannot validate a schema with $vocabulary"));
+  if (!Pattern.empty()) {
+    try {
+      info.pattern = std::regex(Pattern, std::regex::ECMAScript);
+      info.hasPattern = true;
+    } catch (const std::regex_error& e) {
+      report(Error(where + ": pattern: " + e.what()));
     }
-    const Schema* res = it->second;
-    *resource = &r->resolvedInfos[res];
-    if (frag->empty()) { *out = res; return Error(); }
-    // The fragment is percent-decoded as a whole (Go: url.URL.Fragment).
-    if ((*frag)[0] == '/') return dereferenceJSONPointer(res, percentDecode(*frag), out);
-    auto a = (*resource)->anchors.find(*frag);
-    if (a == (*resource)->anchors.end()) return Error("jsonschema: no anchor " + *frag + " in " + u);
+  }
+  for (auto& kv : PatternProperties) {
+    try {
+      info.patternProperties.emplace_back(std::regex(kv.first, std::regex::ECMAScript), kv.second.get());
+    } catch (const std::regex_error& e) {
+      report(Error(where + ": patternProperties[" + kv.first + "]: " + e.what()));
+    }
+  }
+  // Build a set of required properties, to avoid quadratic behavior when
+  // validating a struct.
+  info.isRequired.insert(Required.begin(), Required.end());
+}
+
+// ---- port: Schema::check ----
+// check validates the structure first (failing fast, since a bad structure
+// would break the rest), then runs checkLocal on every schema and joins all
+// the problems it reports.
+Error Schema::check(std::map<const Schema*, resolvedInfo>* infos) const {
+  if (Error e = checkStructure(infos)) return e;
+  std::vector<Error> errs;
+  auto report = [&](const Error& e) { errs.push_back(e); };
+  for (const Schema* ss : all()) ss->checkLocal(report, infos);
+  return joinErrors(errs);
+}
+
+// ---- port: resolveURIs ----
+// resolveURIs: a schema with $id has as base URI its $id resolved against the
+// parent's base, which must not have a fragment and must be absolute; a schema
+// without $id inherits its parent's base. The loading URI names the root.
+// Anchors are recorded in the info of their base.
+Error resolveURIs(Resolved* rs, const std::string& baseURI) {
+  auto& infos = rs->resolvedInfos;
+  std::function<Error(const Schema*, const Schema*)> resolve = [&](const Schema* s,
+                                                                   const Schema* base) -> Error {
+    resolvedInfo& info = infos[s];
+    if (!s->ID.empty()) {
+      if (!fragmentOf(s->ID).empty())
+        return Error("jsonschema: $id " + s->ID + " must not have a fragment");
+      std::string u = resolveURI(infos[base].uri, s->ID);
+      if (!isAbs(u))
+        return Error("jsonschema: $id " + s->ID + " does not resolve to an absolute URI (base is \"" +
+                     infos[base].uri + "\")");
+      info.uri = u;
+      rs->resolvedURIs[u] = s;
+      base = s;  // needed for anchors
+    }
+    info.base = base;
+    resolvedInfo& binfo = infos[base];
+    if (!s->Anchor.empty()) (void)setAnchor(&binfo, s->Anchor, s, false);
+    if (!s->DynamicAnchor.empty()) (void)setAnchor(&binfo, s->DynamicAnchor, s, true);
+    for (Schema* c : s->children())
+      if (Error e = resolve(c, base)) return e;
+    return Error();
+  };
+  const Schema* root = rs->Schema();
+  // Set the root URI to the base for now; an $id on the root changes it. The
+  // original base, even if changed, is still a valid way to refer to the root.
+  infos[root].uri = baseURI;
+  rs->resolvedURIs[baseURI] = root;
+  return resolve(root, root);
+}
+
+// ---- port: resolver::resolve ----
+// resolve checks s, resolves its URIs, records it in the cache under both
+// its loading URI and its canonical one (before resolving references, so
+// cycles terminate), then resolves its references.
+Error resolver::resolve(const Schema* s, const std::string& baseURI, Resolved** out) {
+  if (!fragmentOf(baseURI).empty())
+    return Error("jsonschema: base URI " + baseURI + " must not have a fragment");
+  auto rs = std::make_unique<Resolved>(SchemaPtr(SchemaPtr(), const_cast<Schema*>(s)));
+  if (Error e = s->check(&rs->resolvedInfos)) return e;
+  if (Error e = resolveURIs(rs.get(), baseURI)) return e;
+  Resolved* raw = rs.get();
+  owned.push_back(std::move(rs));
+  loaded[baseURI] = raw;
+  loaded[raw->resolvedInfos[s].uri] = raw;
+  if (Error e = resolveRefs(raw)) return e;
+  *out = raw;
+  return Error();
+}
+
+// ---- port: resolver::resolveRefs ----
+// resolveRefs resolves every $ref (always lexically) and $dynamicRef in rs. A
+// $dynamicRef ends with exactly one of: a lexical target, or the name of a
+// dynamic anchor to look up at validation time.
+Error resolver::resolveRefs(Resolved* rs) {
+  for (const Schema* s : rs->Schema()->all()) {
+    if (!s->Ref.empty()) {
+      const Schema* refSchema = nullptr;
+      std::string frag;
+      if (Error e = resolveRef(rs, s, s->Ref, &refSchema, &frag)) return e;
+      // Whether or not the anchor is dynamic, $ref treats it lexically.
+      rs->resolvedInfos[s].resolvedRef = refSchema;
+      const_cast<Schema*>(s)->resolved_ref_ = refSchema;
+    }
+    if (!s->DynamicRef.empty()) {
+      const Schema* refSchema = nullptr;
+      std::string frag;
+      if (Error e = resolveRef(rs, s, s->DynamicRef, &refSchema, &frag)) return e;
+      resolvedInfo& info = rs->resolvedInfos[s];
+      if (!frag.empty()) info.dynamicRefAnchor = frag;  // resolved at validation time
+      else info.resolvedDynamicRef = refSchema;         // behaves like a lexical ref
+    }
+  }
+  return Error();
+}
+
+// ---- port: resolver::resolveRef ----
+// resolveRef resolves ref, which appears in s, against the base of s. Its
+// fragment-free part names a schema resource: looked up in rs, then in the
+// cache of loaded schemas, then through the loader. A non-empty fragment not
+// starting with '/' is an anchor (*dynamicFragment is set when it is a dynamic
+// one); otherwise the fragment is a JSON pointer.
+Error resolver::resolveRef(Resolved* rs, const Schema* s, const std::string& ref, const Schema** out,
+                           std::string* dynamicFragment) {
+  dynamicFragment->clear();
+  const Schema* base = rs->resolvedInfos[s].base;
+  std::string refURI = removeDots(resolveURI(rs->resolvedInfos[base].uri, ref));
+  std::string frag = fragmentOf(ref.find('#') == std::string::npos ? "" : refURI);
+  std::string fragless = stripFragment(refURI);
+  const Schema* referenced = nullptr;
+  auto it = rs->resolvedURIs.find(fragless);
+  if (it != rs->resolvedURIs.end()) referenced = it->second;
+  if (!referenced) {
+    Resolved* lrs = nullptr;
+    auto lit = loaded.find(fragless);
+    if (lit != loaded.end()) {
+      lrs = lit->second;
+    } else {
+      SchemaPtr ls;
+      if (Error e = opts.loader(fragless, &ls)) return Error("loading " + fragless + ": " + e.message);
+      if (!ls) return Error("loading " + fragless + ": loader returned no schema");
+      loadedSchemas.push_back(ls);
+      if (Error e = resolve(ls.get(), fragless, &lrs)) return e;
+    }
+    referenced = lrs->Schema();
+    assert(referenced != nullptr, "nil referenced schema");
+    // Copy the infos of the loaded schema into rs, without overwriting.
+    for (auto& kv : lrs->resolvedInfos)
+      if (!rs->resolvedInfos.count(kv.first)) rs->resolvedInfos[kv.first] = kv.second;
+  }
+  frag = percentDecode(frag);
+  // A JSON pointer is empty or starts with '/'; anchors are non-empty and
+  // contain no slash.
+  if (!frag.empty() && frag[0] != '/') {
+    const resolvedInfo& resInfo = rs->resolvedInfos[referenced];
+    auto a = resInfo.anchors.find(frag);
+    if (a == resInfo.anchors.end()) return Error("jsonschema: no anchor \"" + frag + "\" in " + s->String());
+    if (a->second.dynamic) *dynamicFragment = frag;
     *out = a->second.schema;
     return Error();
   }
+  return dereferenceJSONPointer(referenced, frag, out);
+}
 
-  Error resolveRefs() {
-    while (!pending.empty()) {
-      const Schema* s = pending.back();
-      pending.pop_back();
-      std::string frag;
-      const resolvedInfo* res = nullptr;
-      if (!s->Ref.empty()) {
-        const Schema* t = nullptr;
-        if (Error e = lookup(s, s->Ref, &t, &frag, &res)) return e;
-        r->resolvedInfos[s].resolvedRef = t;
-        const_cast<Schema*>(s)->resolved_ref_ = t;
-      }
-      if (!s->DynamicRef.empty()) {
-        const Schema* t = nullptr;
-        if (Error e = lookup(s, s->DynamicRef, &t, &frag, &res)) return e;
-        auto a = res->anchors.find(frag);
-        bool plainName = !frag.empty() && frag[0] != '/';
-        if (plainName && a != res->anchors.end() && a->second.dynamic)
-          r->resolvedInfos[s].dynamicRefAnchor = frag;
-        else
-          r->resolvedInfos[s].resolvedDynamicRef = t;
-      }
-    }
-    return Error();
+// ---- port: Schema::Resolve ----
+// Resolve: (1) the schema is not already resolved, (2) check, (3) resolve
+// URIs, (4) resolve references, loading remote schemas through opts->loader,
+// (5) optionally validate defaults.
+Error Schema::Resolve(const ResolveOptions* opts, std::unique_ptr<Resolved>* out) const {
+  if (!path_.empty()) return Error("jsonschema: " + String() + " already resolved");
+  resolver r;
+  if (opts) r.opts = *opts;
+  if (!r.opts.loader) {
+    r.opts.loader = [](const std::string&, SchemaPtr*) {
+      return Error("cannot resolve remote schemas: no loader passed to Schema.Resolve");
+    };
   }
-};
-
-}  // namespace
+  Resolved* rs = nullptr;
+  if (Error e = r.resolve(this, r.opts.BaseURI, &rs)) return e;
+  if (r.opts.ValidateDefaults)
+    if (Error e = rs->validateDefaults()) return e;
+  // Hand over the top-level Resolved and keep the loaded schemas alive.
+  std::unique_ptr<Resolved> top;
+  for (auto& o : r.owned)
+    if (o.get() == rs) top = std::move(o);
+  top->loaded_ = std::move(r.loadedSchemas);
+  *out = std::move(top);
+  return Error();
+}
 
 std::string resolveURI(const std::string& base, const std::string& ref) {
   if (ref.empty()) return stripFragment(base);
   if (hasScheme(ref)) return removeDots(ref);
   std::string b = stripFragment(base);
   if (ref[0] == '#') return b + ref;
+  if (ref[0] == '?') {
+    size_t q = b.find('?');
+    return (q == std::string::npos ? b : b.substr(0, q)) + ref;
+  }
   if (ref.size() > 1 && ref[0] == '/' && ref[1] == '/') {
     size_t c = b.find(':');
     return removeDots((c == std::string::npos ? "" : b.substr(0, c + 1)) + ref);
   }
+  size_t q = b.find('?');
+  if (q != std::string::npos) b = b.substr(0, q);
   size_t a = authorityEnd(b);
   if (ref[0] == '/') return removeDots(b.substr(0, a) + ref);
   std::string dir;
@@ -263,15 +425,12 @@ std::string resolveURI(const std::string& base, const std::string& ref) {
   return removeDots(dir + ref);
 }
 
+// Resolve resolves root, sharing ownership of it with the result.
 Error Resolve(SchemaPtr root, const ResolveOptions& opts, std::unique_ptr<Resolved>* out) {
   if (!root) return Error("jsonschema: Resolve: nil schema");
-  auto r = std::make_unique<Resolved>();
+  std::unique_ptr<Resolved> r;
+  if (Error e = root->Resolve(&opts, &r)) return e;
   r->root_ = root;
-  Resolver rv{r.get(), opts, {}};
-  if (Error e = rv.addTree(root.get(), opts.BaseURI)) return e;
-  if (Error e = rv.resolveRefs()) return e;
-  if (opts.ValidateDefaults)
-    if (Error e = r->validateDefaults()) return e;
   *out = std::move(r);
   return Error();
 }
