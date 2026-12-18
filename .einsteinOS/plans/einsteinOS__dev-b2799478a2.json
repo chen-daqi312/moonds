@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 21367,
     "started": "2026-12-18T03:15:05.410144293Z",
-    "renewed": "2026-12-18T06:40:42.214171402Z"
+    "renewed": "2026-12-18T06:41:08.985988669Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -93,6 +93,14 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "in_progress": {
+    "ua1b496fa21": {
+      "kind": "port_ref_file_unknown",
+      "text": "port_ref_file_unknown: 2 reference file(s) in .einsteinOS/port/ua1b496fa21.tsv are not files of the reference the kernel measured — that column is the reference's, and a header written in this repository is not one of its files, whatever it is called:\n  src/cpp/submessages/GapMsg.hpp CDRMessageCreator::createMessageGap → src/rtps/submessages/GapMsg.cpp:CDRMessageCreator::createMessageGap: src/cpp/submessages/GapMsg.hpp is not one of the unit's reference files\n  src/cpp/submessages/HeartbeatMsg.hpp CDRMessageCreator::createMessageHeartbeat → src/rtps/submessages/HeartbeatMsg.cpp:CDRMessageCreator::createMessageHeartbeat: src/cpp/submessages/HeartbeatMsg.hpp is not one of the unit's reference files\nthe unit's reference files: src/cpp/submessages/DataMsg.hpp",
+      "base_ref": "einsteinOS/dev-b2799478a2-wip-ua1b496fa21",
+      "base_sha": "9d72b52cb7ca599342431e1ed582882b8f6df980"
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
