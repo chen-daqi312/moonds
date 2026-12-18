@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 21367,
     "started": "2026-12-18T03:15:05.410144293Z",
-    "renewed": "2026-12-18T06:15:11.856580114Z"
+    "renewed": "2026-12-18T06:16:36.462612067Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -76,38 +76,7 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "p89a9f75ec5": {
-      "pushed": "einsteinOS/dev-b2799478a2",
-      "sha": "437e762ced69940a3b5e763291d23827558bd82b",
-      "kernel": "executable 5f84f72965cf",
-      "at": "2026-12-18T06:14:34.133570898Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "94894ca9-111c-4446-9974-0bd811ce33b4",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/p89a9f75ec5.tsv",
-        ".einsteinOS/verify/p89a9f75ec5/build.sh",
-        ".einsteinOS/verify/p89a9f75ec5/test.sh",
-        ".gitignore",
-        "CMakeLists.txt",
-        "include/moonds/rtps/MessageReceiver.hpp",
-        "src/rtps/MessageReceiver.cpp",
-        "tests/message_receiver_test.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "p89a9f75ec5": {
-      "compile": "pass",
-      "dev_conv": "94894ca9-111c-4446-9974-0bd811ce33b4",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "pe90c07092e",
@@ -149,6 +118,9 @@
       ]
     }
   ],
+  "port_pass": {
+    "p89a9f75ec5": true
+  },
   "verify_seen": {
     "p89a9f75ec5": true
   },
