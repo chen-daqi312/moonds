@@ -1,14 +1,14 @@
 {
   "holder": {
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
-    "pid": 33313,
-    "started": "2026-12-17T05:40:24.721601976Z",
-    "renewed": "2026-12-17T17:48:34.940693331Z"
+    "pid": 21367,
+    "started": "2026-12-18T03:15:05.410144293Z",
+    "renewed": "2026-12-18T03:18:24.332111456Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
   "ref_sha": "7ce10f9b63d601296ab697982cecefe604b0d09b",
-  "theory_hash": "f9af305e0bdc",
+  "theory_hash": "ceefc3e8bde7",
   "modules": {
     "AdditionalPropertiesValidation.lean": {
       "name": "AdditionalPropertiesValidation.lean",
@@ -122,8 +122,8 @@
     },
     "JsonSchemaDraft2020UnevaluatedProperties.lean": {
       "name": "JsonSchemaDraft2020UnevaluatedProperties.lean",
-      "hash": "29820a22ce2b",
-      "bytes": 60062
+      "hash": "78342af51472",
+      "bytes": 56231
     },
     "JsonSchemaDraft2020UniqueItems.lean": {
       "name": "JsonSchemaDraft2020UniqueItems.lean",
@@ -413,7 +413,7 @@
   "state": {
     "JsonSchemaDraft2020UnevaluatedProperties.lean": {
       "hash": "29820a22ce2b",
-      "pass": true,
+      "pass": false,
       "unit_id": "u5548920889"
     },
     "SchemaRepresentation.lean": {
