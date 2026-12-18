@@ -1,0 +1,80 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 21367,
+    "started": "2026-12-18T03:15:05.410144293Z",
+    "renewed": "2026-12-18T06:10:06.745131955Z"
+  },
+  "version": 1,
+  "ref": "eProsima/Fast-DDS",
+  "ref_sha": "9c151b1ee5b5b483c375d88dbb7c5fd710032ec2",
+  "theory_hash": "82d7f3062579",
+  "modules": {
+    "AckNackSubmessageEncoder.lean": {
+      "name": "AckNackSubmessageEncoder.lean",
+      "hash": "3568276b6eae",
+      "bytes": 20105
+    },
+    "CdrMessageBuffer.lean": {
+      "name": "CdrMessageBuffer.lean",
+      "hash": "afd06c878538",
+      "bytes": 18326
+    },
+    "CdrPrimitiveSerializer.lean": {
+      "name": "CdrPrimitiveSerializer.lean",
+      "hash": "cfbc83be4609",
+      "bytes": 26807
+    },
+    "DataSubmessageEncoder.lean": {
+      "name": "DataSubmessageEncoder.lean",
+      "hash": "0594605d59bf",
+      "bytes": 24421
+    },
+    "GapSubmessageEncoder.lean": {
+      "name": "GapSubmessageEncoder.lean",
+      "hash": "19225fa23c39",
+      "bytes": 19759
+    },
+    "HeartbeatSubmessageEncoder.lean": {
+      "name": "HeartbeatSubmessageEncoder.lean",
+      "hash": "d9ed022b94b1",
+      "bytes": 19880
+    },
+    "RtpsSubmessageCatalog.lean": {
+      "name": "RtpsSubmessageCatalog.lean",
+      "hash": "3341154e40d8",
+      "bytes": 22009
+    }
+  },
+  "nodes": [
+    {
+      "id": "u45a5932aea",
+      "modules": [
+        "AckNackSubmessageEncoder.lean",
+        "CdrMessageBuffer.lean",
+        "CdrPrimitiveSerializer.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ua1b496fa21",
+      "modules": [
+        "DataSubmessageEncoder.lean",
+        "GapSubmessageEncoder.lean",
+        "HeartbeatSubmessageEncoder.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u0fd7d670bd",
+      "modules": [
+        "RtpsSubmessageCatalog.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
