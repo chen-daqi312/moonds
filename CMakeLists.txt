@@ -28,3 +28,8 @@ add_test(NAME data_submessage_test COMMAND data_submessage_test)
 add_executable(gap_heartbeat_submessage_test tests/gap_heartbeat_submessage_test.cpp)
 target_link_libraries(gap_heartbeat_submessage_test PRIVATE moonds_rtps)
 add_test(NAME gap_heartbeat_submessage_test COMMAND gap_heartbeat_submessage_test)
+
+add_executable(pc_message_creator_test
+  utils/pcTests/MessageCreatorTest/MessageCreatorTest.cpp)
+target_link_libraries(pc_message_creator_test PRIVATE moonds_rtps)
+add_test(NAME pc_message_creator_test COMMAND pc_message_creator_test)
