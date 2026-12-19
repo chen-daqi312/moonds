@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 46426,
     "started": "2026-12-18T19:32:03.346958211Z",
-    "renewed": "2026-12-19T03:19:17.226571485Z"
+    "renewed": "2026-12-19T03:19:44.129282132Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -246,7 +246,8 @@
         "SchemaTypeInference.lean",
         "SchemaObjectModel.lean"
       ],
-      "reason": "added after theory changed"
+      "reason": "added after theory changed",
+      "conv": "78e0091e-7eff-4fd2-ac2a-92dc89b7ef61"
     },
     {
       "id": "u59cd9fe6fa",
@@ -394,5 +395,15 @@
     }
   },
   "infra_fails": 0,
+  "review_pending": {
+    "uea98d2ee32": {
+      "compile": "pass",
+      "dev_conv": "78e0091e-7eff-4fd2-ac2a-92dc89b7ef61",
+      "smoke": "pass"
+    }
+  },
+  "verify_seen": {
+    "uea98d2ee32": true
+  },
   "gates": "build+test+gpu+isa+port+integration"
 }
