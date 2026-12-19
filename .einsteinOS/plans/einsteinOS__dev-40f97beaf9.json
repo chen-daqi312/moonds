@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 46426,
     "started": "2026-12-18T19:32:03.346958211Z",
-    "renewed": "2026-12-19T03:31:06.679276336Z"
+    "renewed": "2026-12-19T03:33:24.882765071Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -368,47 +368,41 @@
       "reason": "added after theory changed"
     }
   ],
-  "state": {},
-  "fix_attempts": {
-    "uea98d2ee32": 1
+  "state": {
+    "EvaluationAnnotations.lean": {
+      "hash": "19c19c8e020b",
+      "pass": true,
+      "unit_id": "uea98d2ee32"
+    },
+    "JsonPointerNavigation.lean": {
+      "hash": "aa97223c9c0e",
+      "pass": true,
+      "unit_id": "uea98d2ee32"
+    },
+    "JsonValueEquality.lean": {
+      "hash": "5ba1a27e9d84",
+      "pass": true,
+      "unit_id": "uea98d2ee32"
+    },
+    "SchemaObjectModel.lean": {
+      "hash": "93a602534cc3",
+      "pass": true,
+      "unit_id": "uea98d2ee32"
+    },
+    "SchemaTypeInference.lean": {
+      "hash": "e02cdbbf52a8",
+      "pass": true,
+      "unit_id": "uea98d2ee32"
+    }
   },
+  "fix_attempts": {},
   "fail_history": {
     "uea98d2ee32": [
       "review_fail"
     ]
   },
-  "last_failure": {
-    "uea98d2ee32": {
-      "kind": "review_fail",
-      "text": "the review changed the unit's files (include/moonds/jsonschema/json_pointer.h, src/jsonschema/json_pointer.cc, src/jsonschema/resolve.cc, tests/jsonschema/json_pointer_test.cc, .einsteinOS/port/uea98d2ee32.tsv (removed), .einsteinOS/verify/uea98d2ee32/build.sh (removed), .einsteinOS/verify/uea98d2ee32/test.sh (removed)), so its PASS was not of the tree the kernel verified; what it changed:\n--- include/moonds/jsonschema/json_pointer.h\n-#include \u003cutility\u003e\n-// ---- port: jsonPointerEscaper / jsonPointerUnescaper ----\n-// Go's strings.Replacer: an ordered list of (old, new) pairs. Replace scans s\n-// left to right; at each position the first pair whose old string matches is\n-// applied and scanning resumes after it (matches never overlap); a position\n-// where no pair matches copies one byte.\n-class pointerReplacer {\n- public:\n-  explicit pointerReplacer(std::vector\u003cstd::pair\u003cstd::string, std::string\u003e\u003e pairs)\n-      : pairs_(std::move(pairs)) {}\n-  std::string Replace(const std::string\u0026 s) const;\n- private:\n-  std::vector\u003cstd::pair\u003cstd::string, std::string\u003e\u003e pairs_;\n-};\n-// \"~\" -\u003e \"~0\", \"/\" -\u003e \"~1\".\n-extern const pointerReplacer jsonPointerEscaper;\n-// \"~0\" -\u003e \"~\", \"~1\" -\u003e \"/\".\n-extern const pointerReplacer jsonPointerUnescaper;\n-struct structFieldInfo;\n-\n-// ---- port: lookupSchemaField ----\n-// What a Schema field named by its JSON keyword holds, as a walk sees it.\n-enum class schemaFieldKind {\n-  none,    // no field with that JSON name\n-  scalar,  // a field that holds no subschemas (\"type\" names Type or Types)\n-  schema,  // a single *Schema\n-  slice,   // []*Schema\n-  map,     // map[string]*Schema\n-};\n-struct schemaFieldRef {\n-  schemaFieldKind kind = schemaFieldKind::none;\n-  const structFieldInfo* info = nullptr;  // null for none and for \"type\"\n-};\n-// lookupSchemaField returns the field of a Schema with JSON name name.\n-// \"type\" is always found and never holds a schema.\n-schemaFieldRef lookupSchemaField(const std::string\u0026 name);\n-\n-\n-\n--- src/jsonschema/json_pointer.cc\n-#include \"moonds/jsonschema/schema.h\"\n-// ---- port: jsonPointerEscaper / jsonPointerUnescaper ----\n-std::string pointerReplacer::Replace(const std::string\u0026 s) const {\n-  size_t i = 0;\n-  while (i \u003c s.size()) {\n-    bool hit = false;\n-    for (const auto\u0026 p : pairs_) {\n-      if (!p.first.empty() \u0026\u0026 s.compare(i, p.first.size(), p.first) == 0) {\n-        out += p.second;\n-        i += p.first.size();\n-        hit = true;\n-        break;\n-      }\n-    if (!hit) out.push_back(s[i++]);\n-const pointerReplacer jsonPointerEscaper({{\"~\", \"~0\"}, {\"/\", \"~1\"}});\n-const pointerReplacer jsonPointerUnescaper({{\"~0\", \"~\"}, {\"~1\", \"/\"}});\n-std::string escapeJSONPointerSegment(const std::string\u0026 s) { return jsonPointerEscaper.Replace(s); }\n-std::string unescapeJSONPointerSegment(const std::string\u0026 s) { return jsonPointerUnescaper.Replace(s); }\n-\n-\n-// ---- port: lookupSchemaField ----\n-schemaFieldRef lookupSchemaField(const std::string\u0026 name) {\n-  schemaFieldRef r;\n-  // \"type\" is encoded from Type or Types and is not in schemaFieldMap.\n-  if (name == \"type\") {\n-    r.kind = schemaFieldKind::scalar;\n-    return r;\n-  auto it = schemaFieldMap.find(name);\n-  if (it == schemaFieldMap.end()) return r;\n-  r.info = it-\u003esecond;\n-  if (r.info-\u003etype == \u0026schemaType) r.kind = schemaFieldKind::schema;\n-  else if (r.info-\u003etype == \u0026schemaSliceType) r.kind = schemaFieldKind::slice;\n-  else if (r.info-\u003etype == \u0026schemaMapType) r.kind = schemaFieldKind::map;\n-  else r.kind = schemaFieldKind::scalar;\n-  return r;\n-\n-\n+std::string escapeJSONPointerSegment(const std::string\u0026 s) {\n+  for (char c : s) {\n+    if (c == '~') out += \"~0\";\n+    else if (c == '/') out += \"~1\";\n+    else out.push_back(c);\n+std::string unescapeJSONPointerSegment(const std::string\u0026 s) {\n+  std::string out;\n+  out.reserve(s.size());\n+  for (size_t i = 0; i \u003c s.size(); ++i) {\n+    if (s[i] == '~' \u0026\u0026 i + 1 \u003c s.size() \u0026\u0026 (s[i + 1] == '0' || s[i + 1] == '1')) {\n+      out.push_back(s[i + 1] == '0' ? '~' : '/');\n+      ++i;\n+    } else {\n+      out.push_back(s[i]);\n+  return out;\n--- src/jsonschema/resolve.cc\n-#include \u003calgorithm\u003e\n-// dereferenceJSONPointer walks ptr's segments from s. The walk's cursor is a\n-// schema, a nil schema reference, a slice of schemas, a map of schemas, or\n-// some other value. A schema steps through the field the segment names\n-// (lookupSchemaField); a slice steps by decimal inde",
-      "base_ref": "einsteinOS/dev-40f97beaf9"
-    }
-  },
-  "passed_pushed": {
-    "uea98d2ee32": {
-      "pushed": "einsteinOS/dev-40f97beaf9",
-      "sha": "8255922a134b69d90c176a636f6550e739390c65",
-      "kernel": "executable 82fabf79f86e",
-      "at": "2026-12-19T03:29:55.066117407Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "8b5f1e17-2dae-4b21-b259-1a7196190a7a",
-        "smoke": "pass"
-      },
-      "changed": [
-        "tests/jsonschema/util_test.cc"
-      ]
-    }
-  },
+  "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "uea98d2ee32": {
-      "compile": "pass",
-      "dev_conv": "8b5f1e17-2dae-4b21-b259-1a7196190a7a",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "uea98d2ee32": true
   },
