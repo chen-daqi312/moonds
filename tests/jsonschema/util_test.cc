@@ -13,6 +13,11 @@ static Value J(const char* s) { return MustParse(s); }
 static void testEqualValue() {
   CHECK(equalValue(Value(1), Value(1.0)));
   CHECK(equalValue(J("[1,2]"), J("[1.0,2.0]")));
+  // theory: numbers compare as exact rationals, json.Number("5.00") = 5;
+  // the textual form of the number never matters, only its value.
+  CHECK(equalValue(J("5.00"), Value(5)));
+  CHECK(equalValue(J("5.00"), J("5")) && equalValue(J("5e0"), J("0.5e1")));
+  CHECK(!equalValue(J("5.00"), J("\"5.00\"")));
   CHECK(!equalValue(Value(nullptr), Value(0)));
   CHECK(!equalValue(Value("0"), Value(0)));
   CHECK(!equalValue(Value(false), Value(0)));
@@ -80,6 +85,7 @@ static void testHashValue() {
     }
   CHECK(H(Value(1)) == H(Value(1.0)));
   CHECK(H(Value(-0.0)) == H(Value(0)));
+  CHECK(H(J("5.00")) == H(Value(5)));  // theory: Equal values hash equally, json.Number("5.00") = 5
 }
 
 // assert panics exactly when its condition is false.
