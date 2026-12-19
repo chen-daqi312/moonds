@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 46426,
     "started": "2026-12-18T19:32:03.346958211Z",
-    "renewed": "2026-12-19T04:06:21.194312402Z"
+    "renewed": "2026-12-19T04:06:58.510202444Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -450,6 +450,11 @@
       "pass": true,
       "unit_id": "uea98d2ee32"
     },
+    "JsonSchemaTypeSemantics.lean": {
+      "hash": "3e7464b7678c",
+      "pass": true,
+      "unit_id": "ub39b1e990a"
+    },
     "JsonSchemaVendorUpdater.lean": {
       "hash": "dc3dc236ffbe",
       "pass": true,
@@ -504,6 +509,16 @@
       "hash": "b38f09606b30",
       "pass": true,
       "unit_id": "u1a365ad1e4"
+    },
+    "PropertiesNamedValidation.lean": {
+      "hash": "ad004ceeb922",
+      "pass": true,
+      "unit_id": "ub39b1e990a"
+    },
+    "PropertyNamesKeyValidation.lean": {
+      "hash": "6598c0bc220e",
+      "pass": true,
+      "unit_id": "ub39b1e990a"
     },
     "SchemaInstanceValidation.lean": {
       "hash": "2a1bf30e1e3c",
