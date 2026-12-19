@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 46426,
     "started": "2026-12-18T19:32:03.346958211Z",
-    "renewed": "2026-12-19T04:07:30.065987122Z"
+    "renewed": "2026-12-19T04:07:52.89985383Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -469,6 +469,16 @@
       "hash": "3e7464b7678c",
       "pass": true,
       "unit_id": "ub39b1e990a"
+    },
+    "JsonSchemaUnevaluatedItemsSemantics.lean": {
+      "hash": "adbe7a92ca5c",
+      "pass": true,
+      "unit_id": "u5475f1fa48"
+    },
+    "JsonSchemaUnevaluatedPropertiesSemantics.lean": {
+      "hash": "065f88708027",
+      "pass": true,
+      "unit_id": "u5475f1fa48"
     },
     "JsonSchemaUniqueItemsSemantics.lean": {
       "hash": "344a8f28ba04",
