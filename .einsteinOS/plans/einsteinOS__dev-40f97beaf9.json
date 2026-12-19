@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 46426,
     "started": "2026-12-18T19:32:03.346958211Z",
-    "renewed": "2026-12-19T03:53:49.936233909Z"
+    "renewed": "2026-12-19T03:57:35.236778877Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -385,10 +385,25 @@
       "pass": true,
       "unit_id": "uea98d2ee32"
     },
+    "SchemaInstanceValidation.lean": {
+      "hash": "2a1bf30e1e3c",
+      "pass": true,
+      "unit_id": "u59cd9fe6fa"
+    },
     "SchemaObjectModel.lean": {
       "hash": "93a602534cc3",
       "pass": true,
       "unit_id": "uea98d2ee32"
+    },
+    "SchemaObjectModelConformance.lean": {
+      "hash": "d8a8749cdc65",
+      "pass": true,
+      "unit_id": "u59cd9fe6fa"
+    },
+    "SchemaReferenceResolution.lean": {
+      "hash": "3eb6fbd3712d",
+      "pass": true,
+      "unit_id": "u59cd9fe6fa"
     },
     "SchemaTypeInference.lean": {
       "hash": "e02cdbbf52a8",
@@ -403,42 +418,7 @@
     ]
   },
   "last_failure": {},
-  "passed_pushed": {
-    "u59cd9fe6fa": {
-      "pushed": "einsteinOS/dev-40f97beaf9",
-      "sha": "f524bc76d8179ea20913ae73aac76de7d0614307",
-      "kernel": "executable 82fabf79f86e",
-      "at": "2026-12-19T03:52:44.934456723Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "06b8ca3d-e6dd-41d6-a434-855c30443f4f",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u59cd9fe6fa.tsv",
-        ".einsteinOS/verify/u59cd9fe6fa/build.sh",
-        ".einsteinOS/verify/u59cd9fe6fa/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/jsonschema/schema.h",
-        "include/moonds/jsonschema/validate.h",
-        "src/jsonschema/schema.cc",
-        "src/jsonschema/validate.cc",
-        "tests/jsonschema/instance_validation_test.cc",
-        "tests/jsonschema/jsonschema_test.cc",
-        "tests/jsonschema/object_model_conformance_test.cc",
-        "tests/jsonschema/reference_resolution_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u59cd9fe6fa": {
-      "compile": "pass",
-      "dev_conv": "06b8ca3d-e6dd-41d6-a434-855c30443f4f",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u59cd9fe6fa": true,
     "uea98d2ee32": true
