@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 46426,
     "started": "2026-12-18T19:32:03.346958211Z",
-    "renewed": "2026-12-19T03:10:13.60776059Z"
+    "renewed": "2026-12-19T03:19:17.226571485Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -370,5 +370,29 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
-  "infra_fails": 0
+  "passed_pushed": {
+    "uea98d2ee32": {
+      "pushed": "einsteinOS/dev-40f97beaf9",
+      "sha": "4792e77e746566003b20b5e476b8f47dc8da89fe",
+      "kernel": "executable 82fabf79f86e",
+      "at": "2026-12-19T03:18:45.259293718Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "78e0091e-7eff-4fd2-ac2a-92dc89b7ef61",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/uea98d2ee32.tsv",
+        ".einsteinOS/verify/uea98d2ee32/build.sh",
+        ".einsteinOS/verify/uea98d2ee32/test.sh",
+        "include/moonds/jsonschema/json_pointer.h",
+        "src/jsonschema/json_pointer.cc",
+        "src/jsonschema/resolve.cc",
+        "tests/jsonschema/json_pointer_test.cc"
+      ]
+    }
+  },
+  "infra_fails": 0,
+  "gates": "build+test+gpu+isa+port+integration"
 }
