@@ -1,5 +1,6 @@
 // Tests for the json_pointer.go port (JsonPointerNavigation).
 #include "moonds/jsonschema/json_pointer.h"
+#include "moonds/jsonschema/resolve.h"
 #include "check.h"
 #include "moonds/jsonschema/schema.h"
 
@@ -90,10 +91,90 @@ static void testDeref() {
   CHECK(!D(root, "properties"));         // no leading '/'
 }
 
+// Error text of a failed deref ("" on success).
+static std::string DE(const Schema& root, const std::string& ptr) {
+  const Schema* out = nullptr;
+  Error e = dereferenceJSONPointer(&root, ptr, &out);
+  return e ? e.message : std::string();
+}
+static bool has(const std::string& s, const std::string& sub) { return s.find(sub) != std::string::npos; }
+
+// jsonPointerEscaper / jsonPointerUnescaper: ordered, non-overlapping,
+// left-to-right replacement.
+static void testReplacers() {
+  CHECK(jsonPointerEscaper.Replace("~/") == "~0~1");
+  CHECK(jsonPointerEscaper.Replace("plain") == "plain");
+  CHECK(jsonPointerUnescaper.Replace("~01") == "~1");    // not "/": ~0 is consumed first
+  CHECK(jsonPointerUnescaper.Replace("~~0") == "~~");
+  CHECK(jsonPointerUnescaper.Replace("x~2") == "x~2");   // other ~ kept
+  CHECK(jsonPointerUnescaper.Replace("~") == "~");
+}
+
+// lookupSchemaField: by JSON name; "type" names Type/Types and holds no schema.
+static void testLookupSchemaField() {
+  CHECK(lookupSchemaField("type").kind == schemaFieldKind::scalar);
+  CHECK(lookupSchemaField("type").info == nullptr);
+  CHECK(lookupSchemaField("items").kind == schemaFieldKind::schema);
+  CHECK(lookupSchemaField("prefixItems").kind == schemaFieldKind::slice);
+  CHECK(lookupSchemaField("properties").kind == schemaFieldKind::map);
+  CHECK(lookupSchemaField("$defs").kind == schemaFieldKind::map);
+  CHECK(lookupSchemaField("title").kind == schemaFieldKind::scalar);
+  CHECK(lookupSchemaField("nope").kind == schemaFieldKind::none);
+  CHECK(lookupSchemaField("Items").kind == schemaFieldKind::none);  // C++/Go field name is not the JSON name
+}
+
+// The theory's example arena: root has properties={a}, items, prefixItems=[3,4].
+static void testDerefTheoryExamples() {
+  Schema root;
+  CHECK(!root.UnmarshalJSON(MustParse(R"({
+    "properties": {"a": {"title": "1"}},
+    "items": {"title": "2"},
+    "prefixItems": [{"title": "3"}, {"title": "4"}]
+  })")));
+  CHECK(D(root, "/properties/a") && D(root, "/properties/a")->Title == "1");      // ex_props
+  CHECK(D(root, "/prefixItems/1") && D(root, "/prefixItems/1")->Title == "4");    // ex_prefix
+  CHECK(has(DE(root, "/prefixItems/2"), "out of bounds"));                        // ex_oob
+  CHECK(has(DE(root, "/prefixItems/01"), "leading zeroes"));                      // ex_zero
+  CHECK(has(DE(root, "/type"), "does not refer to a schema"));                    // ex_type
+  CHECK(has(DE(root, "/nope"), "no schema field"));                               // ex_nofield
+  CHECK(has(DE(root, "items"), "does not begin with '/'"));                       // ex_noslash
+  CHECK(DE(root, "") == "" && D(root, "") == &root);                              // deref_empty
+  CHECK(has(DE(root, "/prefixItems/-"), "\"-\""));                                // step_dash
+  CHECK(has(DE(root, "/properties/zz"), "no key"));                               // step_missing_key
+  CHECK(has(DE(root, "/type/x"), "not a schema, slice or map"));                  // past a scalar
+  CHECK(has(DE(root, "/prefixItems"), "does not refer to a schema"));             // ends on a slice
+  CHECK(has(DE(root, "/properties"), "does not refer to a schema"));              // ends on a map
+  // A nil single-schema field: ending there is a nil result, going past fails.
+  const Schema* out = &root;
+  CHECK(!dereferenceJSONPointer(&root, "/not", &out) && out == nullptr);
+  CHECK(has(DE(root, "/not/title"), "navigated to nil reference"));
+  // Types (a list) is reached through "type" too.
+  Schema t;
+  CHECK(!t.UnmarshalJSON(MustParse(R"({"type": ["string", "null"]})")));
+  CHECK(has(DE(t, "/type"), "does not refer to a schema"));
+}
+
+// A $ref whose pointer ends on a nil subschema is rejected by Resolve.
+static void testRefToNil() {
+  Schema s;
+  CHECK(!s.UnmarshalJSON(MustParse(R"({"properties": {"x": {"$ref": "#/not"}}})")));
+  std::unique_ptr<Resolved> r;
+  Error e = s.Resolve(nullptr, &r);
+  CHECK(e && has(e.message, "nil schema"));
+  Schema ok;
+  CHECK(!ok.UnmarshalJSON(MustParse(R"({"$defs": {"d": {"type": "string"}}, "$ref": "#/$defs/d"})")));
+  std::unique_ptr<Resolved> r2;
+  CHECK(!ok.Resolve(nullptr, &r2));
+}
+
 int main() {
   testEscape();
   testParse();
   testArrayIndex();
   testDeref();
+  testReplacers();
+  testLookupSchemaField();
+  testDerefTheoryExamples();
+  testRefToNil();
   return finish("jsonschema_json_pointer_test");
 }

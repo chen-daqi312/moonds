@@ -1,38 +1,42 @@
 // Port of internal/jsonschema/json_pointer.go.
 #include "moonds/jsonschema/json_pointer.h"
 
+#include "moonds/jsonschema/schema.h"
+
 #include <cstdint>
 #include <utility>
 
 namespace moonds {
 namespace jsonschema {
 
-// ---- port: escapeJSONPointerSegment ----
-std::string escapeJSONPointerSegment(const std::string& s) {
+// ---- port: jsonPointerEscaper / jsonPointerUnescaper ----
+std::string pointerReplacer::Replace(const std::string& s) const {
   std::string out;
   out.reserve(s.size());
-  for (char c : s) {
-    if (c == '~') out += "~0";
-    else if (c == '/') out += "~1";
-    else out.push_back(c);
+  size_t i = 0;
+  while (i < s.size()) {
+    bool hit = false;
+    for (const auto& p : pairs_) {
+      if (!p.first.empty() && s.compare(i, p.first.size(), p.first) == 0) {
+        out += p.second;
+        i += p.first.size();
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) out.push_back(s[i++]);
   }
   return out;
 }
 
+const pointerReplacer jsonPointerEscaper({{"~", "~0"}, {"/", "~1"}});
+const pointerReplacer jsonPointerUnescaper({{"~0", "~"}, {"~1", "/"}});
+
+// ---- port: escapeJSONPointerSegment ----
+std::string escapeJSONPointerSegment(const std::string& s) { return jsonPointerEscaper.Replace(s); }
+
 // ---- port: unescapeJSONPointerSegment ----
-std::string unescapeJSONPointerSegment(const std::string& s) {
-  std::string out;
-  out.reserve(s.size());
-  for (size_t i = 0; i < s.size(); ++i) {
-    if (s[i] == '~' && i + 1 < s.size() && (s[i + 1] == '0' || s[i + 1] == '1')) {
-      out.push_back(s[i + 1] == '0' ? '~' : '/');
-      ++i;
-    } else {
-      out.push_back(s[i]);
-    }
-  }
-  return out;
-}
+std::string unescapeJSONPointerSegment(const std::string& s) { return jsonPointerUnescaper.Replace(s); }
 
 // ---- port: parseJSONPointer ----
 Error parseJSONPointer(const std::string& ptr, std::vector<std::string>* segs) {
@@ -65,6 +69,24 @@ Error arrayIndex(const std::string& seg, size_t n, size_t* out) {
   if (v >= n) return Error("JSON pointer segment \"" + seg + "\" is out of bounds (length " + std::to_string(n) + ")");
   *out = static_cast<size_t>(v);
   return Error();
+}
+
+// ---- port: lookupSchemaField ----
+schemaFieldRef lookupSchemaField(const std::string& name) {
+  schemaFieldRef r;
+  // "type" is encoded from Type or Types and is not in schemaFieldMap.
+  if (name == "type") {
+    r.kind = schemaFieldKind::scalar;
+    return r;
+  }
+  auto it = schemaFieldMap.find(name);
+  if (it == schemaFieldMap.end()) return r;
+  r.info = it->second;
+  if (r.info->type == &schemaType) r.kind = schemaFieldKind::schema;
+  else if (r.info->type == &schemaSliceType) r.kind = schemaFieldKind::slice;
+  else if (r.info->type == &schemaMapType) r.kind = schemaFieldKind::map;
+  else r.kind = schemaFieldKind::scalar;
+  return r;
 }
 
 }  // namespace jsonschema

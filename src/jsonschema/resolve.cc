@@ -1,4 +1,5 @@
 // Port of internal/jsonschema/resolve.go.
+#include <algorithm>
 #include "moonds/jsonschema/resolve.h"
 
 #include "moonds/jsonschema/json_pointer.h"
@@ -83,51 +84,74 @@ std::string percentDecode(const std::string& seg) {
 }  // namespace
 
 // ---- port: dereferenceJSONPointer ----
-// dereferenceJSONPointer follows ptr from s through schema fields, slice
-// items and map keys. It fails on unknown fields, missing keys, nil
-// references, and when the final value is not a schema.
+// dereferenceJSONPointer walks ptr's segments from s. The walk's cursor is a
+// schema, a nil schema reference, a slice of schemas, a map of schemas, or
+// some other value. A schema steps through the field the segment names
+// (lookupSchemaField); a slice steps by decimal index (arrayIndex: no "-", no
+// leading zeroes, bounds checked); a map steps by key; stepping from a nil
+// reference or another value fails. The walk succeeds only if it ends on a
+// schema; ending on a nil reference yields *out == nullptr and no error.
 Error dereferenceJSONPointer(const Schema* s, const std::string& ptr, const Schema** out) {
   std::vector<std::string> segs;
   if (Error e = parseJSONPointer(ptr, &segs)) return e;
-  for (size_t k = 0; k < segs.size(); ++k) {
-    auto it = schemaFieldMap.find(segs[k]);
-    if (it == schemaFieldMap.end()) return Error("JSON pointer " + ptr + ": no schema keyword " + segs[k]);
-    const structFieldInfo* fi = it->second;
-    if (fi->type == &schemaType) {
-      Schema* c = nullptr;
-      fi->visit(*s, [&](Schema* x) { c = x; return true; });
-      if (!c) return Error("JSON pointer " + ptr + ": missing " + segs[k]);
-      s = c;
-      continue;
-    }
-    if (fi->type != &schemaSliceType && fi->type != &schemaMapType)
-      return Error("JSON pointer " + ptr + ": " + segs[k] + " does not hold schemas");
-    if (++k >= segs.size()) return Error("JSON pointer " + ptr + ": ends at " + segs[k - 1]);
-    const Schema* found = nullptr;
-    if (fi->type == &schemaSliceType) {
-      std::vector<Schema*> elems;
-      fi->visit(*s, [&](Schema* x) { elems.push_back(x); return true; });
-      size_t want = 0;
-      if (Error e = arrayIndex(segs[k], elems.size(), &want)) return Error("JSON pointer " + ptr + ": " + e.message);
-      found = elems[want];
-    } else {
-      // Maps are visited in key order; find the key by name.
-      const std::map<std::string, SchemaPtr>* m = nullptr;
-      if (segs[k - 1] == "$defs") m = &s->Defs;
-      else if (segs[k - 1] == "definitions") m = &s->Definitions;
-      else if (segs[k - 1] == "properties") m = &s->Properties;
-      else if (segs[k - 1] == "patternProperties") m = &s->PatternProperties;
-      else if (segs[k - 1] == "dependentSchemas") m = &s->DependentSchemas;
-      if (m) {
-        auto mit = m->find(segs[k]);
-        if (mit != m->end()) found = mit->second.get();
+  enum class cur { schema, nilPtr, list, map, other };
+  cur kind = cur::schema;
+  std::vector<std::pair<std::string, Schema*>> elems;  // list or map items
+  auto fail = [&](const std::string& m) { return Error("JSON pointer " + ptr + ": " + m); };
+  for (const std::string& seg : segs) {
+    switch (kind) {
+      case cur::nilPtr:
+        return fail("navigated to nil reference");
+      case cur::other:
+        return fail("value is not a schema, slice or map");
+      case cur::schema: {
+        schemaFieldRef f = lookupSchemaField(seg);
+        elems.clear();
+        switch (f.kind) {
+          case schemaFieldKind::none:
+            return fail("no schema field \"" + seg + "\"");
+          case schemaFieldKind::scalar:
+            kind = cur::other;
+            break;
+          case schemaFieldKind::schema: {
+            Schema* c = nullptr;
+            f.info->visitPaths(*s, [&](const std::string&, Schema* x) { c = x; return false; });
+            if (c) s = c;
+            kind = c ? cur::schema : cur::nilPtr;
+            break;
+          }
+          case schemaFieldKind::slice:
+          case schemaFieldKind::map:
+            f.info->visitPaths(*s, [&](const std::string& k, Schema* x) {
+              elems.emplace_back(k, x);
+              return true;
+            });
+            kind = f.kind == schemaFieldKind::slice ? cur::list : cur::map;
+            break;
+        }
+        break;
+      }
+      case cur::list: {
+        size_t i = 0;
+        if (Error e = arrayIndex(seg, elems.size(), &i)) return fail(e.message);
+        Schema* x = elems[i].second;
+        if (x) s = x;
+        kind = x ? cur::schema : cur::nilPtr;
+        break;
+      }
+      case cur::map: {
+        auto it = std::find_if(elems.begin(), elems.end(),
+                               [&](const std::pair<std::string, Schema*>& p) { return p.first == seg; });
+        if (it == elems.end()) return fail("no key \"" + seg + "\" in map");
+        if (it->second) s = it->second;
+        kind = it->second ? cur::schema : cur::nilPtr;
+        break;
       }
     }
-    if (!found) return Error("JSON pointer " + ptr + ": no " + segs[k - 1] + " entry " + segs[k]);
-    s = found;
   }
-  *out = s;
-  return Error();
+  if (kind == cur::schema) { *out = s; return Error(); }
+  if (kind == cur::nilPtr) { *out = nullptr; return Error(); }
+  return fail("does not refer to a schema");
 }
 
 namespace {
@@ -372,7 +396,10 @@ Error resolver::resolveRef(Resolved* rs, const Schema* s, const std::string& ref
     *out = a->second.schema;
     return Error();
   }
-  return dereferenceJSONPointer(referenced, frag, out);
+  if (Error e = dereferenceJSONPointer(referenced, frag, out)) return e;
+  // A pointer may end on a nil subschema; a $ref must name a real one.
+  if (!*out) return Error("jsonschema: $ref " + ref + " refers to a nil schema");
+  return Error();
 }
 
 // ---- port: Schema::Resolve ----
