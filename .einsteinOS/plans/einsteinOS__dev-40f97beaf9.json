@@ -1,16 +1,372 @@
 {
   "holder": {
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
-    "pid": 21367,
-    "started": "2026-12-18T03:15:05.410144293Z",
-    "renewed": "2026-12-18T10:10:20.572849547Z"
+    "pid": 46426,
+    "started": "2026-12-18T19:32:03.346958211Z",
+    "renewed": "2026-12-19T03:10:13.60776059Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
   "ref_sha": "304a4290b38e2e5d38b466b18b7f7bb189cc0bce",
-  "theory_hash": "e3b0c44298fc",
-  "modules": {},
-  "nodes": null,
+  "theory_hash": "70c88d75e953",
+  "modules": {
+    "AdditionalProperties.lean": {
+      "name": "AdditionalProperties.lean",
+      "hash": "2769a138c8eb",
+      "bytes": 12451
+    },
+    "AllOf.lean": {
+      "name": "AllOf.lean",
+      "hash": "60f05b311d76",
+      "bytes": 9679
+    },
+    "Anchor.lean": {
+      "name": "Anchor.lean",
+      "hash": "75f39eaa8025",
+      "bytes": 4790
+    },
+    "AnyOf.lean": {
+      "name": "AnyOf.lean",
+      "hash": "1b8635fa247d",
+      "bytes": 7800
+    },
+    "BooleanSchema.lean": {
+      "name": "BooleanSchema.lean",
+      "hash": "4581688077b1",
+      "bytes": 4071
+    },
+    "Const.lean": {
+      "name": "Const.lean",
+      "hash": "617d41f614ef",
+      "bytes": 10701
+    },
+    "Contains.lean": {
+      "name": "Contains.lean",
+      "hash": "6b729b856918",
+      "bytes": 7843
+    },
+    "Default.lean": {
+      "name": "Default.lean",
+      "hash": "7d797d3fb385",
+      "bytes": 4311
+    },
+    "DependentRequired.lean": {
+      "name": "DependentRequired.lean",
+      "hash": "763fe4ecc944",
+      "bytes": 5463
+    },
+    "DependentSchemas.lean": {
+      "name": "DependentSchemas.lean",
+      "hash": "4eb3eb9ee03a",
+      "bytes": 6837
+    },
+    "DynamicRef.lean": {
+      "name": "DynamicRef.lean",
+      "hash": "ecdd04ec98fb",
+      "bytes": 20171
+    },
+    "Enum.lean": {
+      "name": "Enum.lean",
+      "hash": "7179d2e9b5b5",
+      "bytes": 10126
+    },
+    "EvaluationAnnotations.lean": {
+      "name": "EvaluationAnnotations.lean",
+      "hash": "19c19c8e020b",
+      "bytes": 8723
+    },
+    "IfThenElseConditional.lean": {
+      "name": "IfThenElseConditional.lean",
+      "hash": "4e989abdf4d9",
+      "bytes": 26541
+    },
+    "ItemsArrayValidation.lean": {
+      "name": "ItemsArrayValidation.lean",
+      "hash": "5d01711bc225",
+      "bytes": 30229
+    },
+    "JsonPointerNavigation.lean": {
+      "name": "JsonPointerNavigation.lean",
+      "hash": "aa97223c9c0e",
+      "bytes": 12973
+    },
+    "JsonSchemaRefRemoteSemantics.lean": {
+      "name": "JsonSchemaRefRemoteSemantics.lean",
+      "hash": "1c64d54d4274",
+      "bytes": 14535
+    },
+    "JsonSchemaRefSemantics.lean": {
+      "name": "JsonSchemaRefSemantics.lean",
+      "hash": "0393cbf84c19",
+      "bytes": 18578
+    },
+    "JsonSchemaRequiredSemantics.lean": {
+      "name": "JsonSchemaRequiredSemantics.lean",
+      "hash": "ad61c22ca054",
+      "bytes": 7807
+    },
+    "JsonSchemaTypeSemantics.lean": {
+      "name": "JsonSchemaTypeSemantics.lean",
+      "hash": "3e7464b7678c",
+      "bytes": 13212
+    },
+    "JsonSchemaUnevaluatedItemsSemantics.lean": {
+      "name": "JsonSchemaUnevaluatedItemsSemantics.lean",
+      "hash": "adbe7a92ca5c",
+      "bytes": 22035
+    },
+    "JsonSchemaUnevaluatedPropertiesSemantics.lean": {
+      "name": "JsonSchemaUnevaluatedPropertiesSemantics.lean",
+      "hash": "065f88708027",
+      "bytes": 25552
+    },
+    "JsonSchemaUniqueItemsSemantics.lean": {
+      "name": "JsonSchemaUniqueItemsSemantics.lean",
+      "hash": "344a8f28ba04",
+      "bytes": 13205
+    },
+    "JsonSchemaVendorUpdater.lean": {
+      "name": "JsonSchemaVendorUpdater.lean",
+      "hash": "dc3dc236ffbe",
+      "bytes": 38230
+    },
+    "JsonValueEquality.lean": {
+      "name": "JsonValueEquality.lean",
+      "hash": "5ba1a27e9d84",
+      "bytes": 8599
+    },
+    "JsonValueEqualityConformance.lean": {
+      "name": "JsonValueEqualityConformance.lean",
+      "hash": "328db91af261",
+      "bytes": 7245
+    },
+    "MaxContainsBound.lean": {
+      "name": "MaxContainsBound.lean",
+      "hash": "5488f31b9f5d",
+      "bytes": 19015
+    },
+    "MaxPropertiesBound.lean": {
+      "name": "MaxPropertiesBound.lean",
+      "hash": "61eae35a63e8",
+      "bytes": 17284
+    },
+    "MinContainsBound.lean": {
+      "name": "MinContainsBound.lean",
+      "hash": "2ef8f862838c",
+      "bytes": 26439
+    },
+    "MultipleOfExactDivision.lean": {
+      "name": "MultipleOfExactDivision.lean",
+      "hash": "6c8309cc5e77",
+      "bytes": 17519
+    },
+    "NotNegation.lean": {
+      "name": "NotNegation.lean",
+      "hash": "a6d5e76bcee0",
+      "bytes": 28700
+    },
+    "OneOfExclusiveChoice.lean": {
+      "name": "OneOfExclusiveChoice.lean",
+      "hash": "6974f564db78",
+      "bytes": 25955
+    },
+    "PatternPropertiesRegexMatch.lean": {
+      "name": "PatternPropertiesRegexMatch.lean",
+      "hash": "08ddb3875d4f",
+      "bytes": 25347
+    },
+    "PrefixItemsPositional.lean": {
+      "name": "PrefixItemsPositional.lean",
+      "hash": "b38f09606b30",
+      "bytes": 18045
+    },
+    "PropertiesNamedValidation.lean": {
+      "name": "PropertiesNamedValidation.lean",
+      "hash": "ad004ceeb922",
+      "bytes": 28150
+    },
+    "PropertyNamesKeyValidation.lean": {
+      "name": "PropertyNamesKeyValidation.lean",
+      "hash": "6598c0bc220e",
+      "bytes": 22331
+    },
+    "SchemaInstanceValidation.lean": {
+      "name": "SchemaInstanceValidation.lean",
+      "hash": "2a1bf30e1e3c",
+      "bytes": 29726
+    },
+    "SchemaInstanceValidationConformance.lean": {
+      "name": "SchemaInstanceValidationConformance.lean",
+      "hash": "5882bfb679e0",
+      "bytes": 16176
+    },
+    "SchemaObjectModel.lean": {
+      "name": "SchemaObjectModel.lean",
+      "hash": "93a602534cc3",
+      "bytes": 12598
+    },
+    "SchemaObjectModelConformance.lean": {
+      "name": "SchemaObjectModelConformance.lean",
+      "hash": "d8a8749cdc65",
+      "bytes": 6567
+    },
+    "SchemaReferenceResolution.lean": {
+      "name": "SchemaReferenceResolution.lean",
+      "hash": "3eb6fbd3712d",
+      "bytes": 23325
+    },
+    "SchemaReferenceResolutionConformance.lean": {
+      "name": "SchemaReferenceResolutionConformance.lean",
+      "hash": "ddf0e226c5f9",
+      "bytes": 8528
+    },
+    "SchemaTypeInference.lean": {
+      "name": "SchemaTypeInference.lean",
+      "hash": "e02cdbbf52a8",
+      "bytes": 11052
+    },
+    "SchemaTypeInferenceConformance.lean": {
+      "name": "SchemaTypeInferenceConformance.lean",
+      "hash": "c79d42e6f13d",
+      "bytes": 6742
+    },
+    "ValidationVocabularyMetaSchema.lean": {
+      "name": "ValidationVocabularyMetaSchema.lean",
+      "hash": "9d5108e0a77a",
+      "bytes": 51202
+    }
+  },
+  "nodes": [
+    {
+      "id": "uea98d2ee32",
+      "modules": [
+        "JsonValueEquality.lean",
+        "EvaluationAnnotations.lean",
+        "JsonPointerNavigation.lean",
+        "SchemaTypeInference.lean",
+        "SchemaObjectModel.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "u59cd9fe6fa",
+      "modules": [
+        "SchemaReferenceResolution.lean",
+        "SchemaInstanceValidation.lean",
+        "SchemaObjectModelConformance.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "ubc8b369e04",
+      "modules": [
+        "SchemaInstanceValidationConformance.lean",
+        "SchemaReferenceResolutionConformance.lean",
+        "SchemaTypeInferenceConformance.lean",
+        "JsonValueEqualityConformance.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "ud6afa28188",
+      "modules": [
+        "ValidationVocabularyMetaSchema.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "u000c19e6e4",
+      "modules": [
+        "JsonSchemaVendorUpdater.lean",
+        "BooleanSchema.lean",
+        "Default.lean",
+        "Const.lean",
+        "DependentRequired.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "ua174bfff13",
+      "modules": [
+        "DependentSchemas.lean",
+        "Contains.lean",
+        "Enum.lean",
+        "AllOf.lean",
+        "AnyOf.lean",
+        "AdditionalProperties.lean",
+        "Anchor.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "u851f5a7eff",
+      "modules": [
+        "DynamicRef.lean",
+        "IfThenElseConditional.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "u2437b13de6",
+      "modules": [
+        "ItemsArrayValidation.lean",
+        "MaxContainsBound.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "u7e73ee150a",
+      "modules": [
+        "MaxPropertiesBound.lean",
+        "MinContainsBound.lean",
+        "MultipleOfExactDivision.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "uf8febb933a",
+      "modules": [
+        "NotNegation.lean",
+        "OneOfExclusiveChoice.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "u1a365ad1e4",
+      "modules": [
+        "PatternPropertiesRegexMatch.lean",
+        "PrefixItemsPositional.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "ub39b1e990a",
+      "modules": [
+        "PropertiesNamedValidation.lean",
+        "PropertyNamesKeyValidation.lean",
+        "JsonSchemaTypeSemantics.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "ua52b990dd6",
+      "modules": [
+        "JsonSchemaRequiredSemantics.lean",
+        "JsonSchemaUniqueItemsSemantics.lean",
+        "JsonSchemaRefSemantics.lean",
+        "JsonSchemaRefRemoteSemantics.lean"
+      ],
+      "reason": "added after theory changed"
+    },
+    {
+      "id": "u5475f1fa48",
+      "modules": [
+        "JsonSchemaUnevaluatedItemsSemantics.lean",
+        "JsonSchemaUnevaluatedPropertiesSemantics.lean"
+      ],
+      "reason": "added after theory changed"
+    }
+  ],
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
