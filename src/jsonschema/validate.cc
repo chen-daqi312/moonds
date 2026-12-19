@@ -104,9 +104,11 @@ Error state::validate(const Value& instance, const Schema* schema, annotations* 
     if (!ok) return fail("type: " + instance.dump() + " has type \"" + got + "\", want " +
                          (schema->Type.empty() ? "one of the listed types" : "\"" + schema->Type + "\""));
   }
-  if (!schema->Enum.empty()) {
+  // enum: nil means absent; otherwise some element must equal the instance,
+  // so an empty enum rejects everything.
+  if (schema->Enum) {
     bool found = false;
-    for (auto& e : schema->Enum) if (Equal(e, instance)) { found = true; break; }
+    for (auto& e : *schema->Enum) if (Equal(e, instance)) { found = true; break; }
     if (!found) return fail("enum: " + instance.dump() + " does not equal any of the values");
   }
   if (schema->Const && !Equal(*schema->Const, instance))
@@ -279,15 +281,7 @@ Error state::validate(const Value& instance, const Schema* schema, annotations* 
         if (Error e = validate(Value(pv.first), schema->PropertyNames.get(), nullptr))
           return wrapf(e, where + ": propertyNames");
     }
-    if (schema->MinProperties || schema->MaxProperties) {
-      auto [mn, mx] = numPropertiesBounds(instance);
-      if (schema->MinProperties && mx < *schema->MinProperties)
-        return fail("minProperties: object has " + std::to_string(mx) + " properties, less than " +
-                    std::to_string(*schema->MinProperties));
-      if (schema->MaxProperties && mn > *schema->MaxProperties)
-        return fail("maxProperties: object has " + std::to_string(mn) + " properties, greater than " +
-                    std::to_string(*schema->MaxProperties));
-    }
+    if (Error e = checkNumProperties(*schema, numPropertiesBounds(instance))) return fail(e.message);
     auto missing = [&](const std::vector<std::string>& props) {
       std::vector<std::string> m;
       for (auto& p : props) if (!property(instance, p)) m.push_back(p);
@@ -353,6 +347,21 @@ Error state::resolveDynamicRef(const Schema* schema, const Schema** out) {
 // ---- port: Resolved::ApplyDefaults ----
 // ApplyDefaults sets each absent, non-required property of the object instance
 // to the default its property schema gives.
+// checkNumProperties checks minProperties against the upper bound and
+// maxProperties against the lower bound of an instance's property count. A map
+// has one count; a struct's optional (omitempty) fields may be zero and so
+// count as absent, which makes its count a range.
+Error checkNumProperties(const Schema& schema, std::pair<int, int> bounds) {
+  const int mn = bounds.first, mx = bounds.second;
+  if (schema.MinProperties && mx < *schema.MinProperties)
+    return Error("minProperties: object has " + std::to_string(mx) + " properties, less than " +
+                 std::to_string(*schema.MinProperties));
+  if (schema.MaxProperties && mn > *schema.MaxProperties)
+    return Error("maxProperties: object has " + std::to_string(mn) + " properties, greater than " +
+                 std::to_string(*schema.MaxProperties));
+  return Error();
+}
+
 Error Resolved::ApplyDefaults(Value* instance) const {
   state st{this, {}, 0};
   return st.applyDefaults(instance, root_.get());

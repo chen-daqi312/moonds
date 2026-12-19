@@ -90,6 +90,9 @@ propertyMap structPropertiesOf(const StructType& t);
 // instance can have. For a JSON object both are its size; for a struct type,
 // fields without omitempty (or required ones) always appear.
 std::pair<int, int> numPropertiesBounds(const Value& v);
+// checkNumProperties checks schema's minProperties against the upper and its
+// maxProperties against the lower of bounds (from numPropertiesBounds).
+Error checkNumProperties(const Schema& schema, std::pair<int, int> bounds);
 std::pair<int, int> numPropertiesBounds(const StructType& t,
                                         const std::function<bool(const std::string&)>& isRequired);
 

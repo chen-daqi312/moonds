@@ -72,8 +72,8 @@ static void testSuite() {
 static void testSchema() {
   // Schema, falseSchema, MarshalJSON/UnmarshalJSON round trips.
   Value v;
-  CHECK(!Schema{}.MarshalJSON(&v) && v.dump() == "true");
-  CHECK(!falseSchema()->MarshalJSON(&v) && v.dump() == "false");
+  CHECK(!Schema{}.MarshalJSON(&v) && v.dump() == "{}");
+  CHECK(!falseSchema()->MarshalJSON(&v) && v.dump() == R"({"not":{}})");
   auto s = parseSchema(R"({"type":["string","null"],"minLength":2.0,"const":null,"x-extra":1,
                            "properties":{"a":{"type":"integer"}},"allOf":[true,false]})");
   CHECK(s->Types.size() == 2 && s->Type.empty());
@@ -87,7 +87,7 @@ static void testSchema() {
   Value v2;
   CHECK(!s2->MarshalJSON(&v2) && Equal(v, v2));
   CHECK(v.find("type")->is_array());
-  CHECK(v.find("allOf")->as_array()[1].dump() == "false");
+  CHECK(v.find("allOf")->as_array()[1].dump() == R"({"not":{}})");
   Schema bad;
   bad.UnmarshalJSON(MustParse("{}"));
   CHECK(bad.UnmarshalJSON(MustParse(R"({"minLength":1.5})")));  // not an integer

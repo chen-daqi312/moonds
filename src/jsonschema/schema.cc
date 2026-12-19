@@ -16,6 +16,7 @@ Value toValue(const std::optional<double>& d, Error*) { return Value(*d); }
 Value toValue(const std::optional<int64_t>& d, Error*) { return Value(*d); }
 Value toValue(const std::optional<Value>& v, Error*) { return *v; }
 Value toValue(const std::vector<Value>& v, Error*) { return Value(Value::Array(v)); }
+Value toValue(const std::optional<std::vector<Value>>& v, Error*) { return Value(Value::Array(*v)); }
 Value toValue(const std::vector<std::string>& v, Error*) {
   Value::Array a;
   for (auto& s : v) a.emplace_back(s);
@@ -53,6 +54,8 @@ template <typename T> bool isEmpty(const std::optional<T>& o) { return !o.has_va
 template <typename T> bool isEmpty(const std::vector<T>& v) { return v.empty(); }
 template <typename K, typename V> bool isEmpty(const std::map<K, V>& m) { return m.empty(); }
 bool isEmpty(const SchemaPtr& s) { return s == nullptr; }
+// Go's omitempty omits a nil and an empty slice alike.
+bool isEmpty(const std::optional<std::vector<Value>>& o) { return !o || o->empty(); }
 
 Error typeErr(const std::string& want, const Value& got) {
   return Error("jsonschema: want " + want + ", got " + TypeName(got));
@@ -68,12 +71,17 @@ Error fromValue(const Value& v, bool* out) {
   *out = v.as_bool();
   return Error();
 }
+// Go decodes a JSON null into a pointer field as a nil pointer: the keyword
+// is absent. "const" is the exception (unmarshalAnyPtr): its null is a
+// pointer to nil, so it is present and holds null.
 Error fromValue(const Value& v, std::optional<double>* out) {
+  if (v.is_null()) { out->reset(); return Error(); }
   if (!v.is_number()) return typeErr("number", v);
   *out = v.as_number();
   return Error();
 }
 Error fromValue(const Value& v, std::optional<int64_t>* out) {
+  if (v.is_null()) { out->reset(); return Error(); }
   integer i;
   if (Error e = i.UnmarshalJSON(v)) return e;
   *out = i.v;
@@ -84,6 +92,13 @@ Error fromValue(const Value& v, std::optional<Value>* out) {
   return Error();
 }
 Error fromValue(const Value& v, std::vector<Value>* out) {
+  if (!v.is_array()) return typeErr("array", v);
+  *out = v.as_array();
+  return Error();
+}
+// An "enum" that is present, even empty, is a non-nil slice.
+Error fromValue(const Value& v, std::optional<std::vector<Value>>* out) {
+  if (v.is_null()) { out->reset(); return Error(); }  // "enum": null is a nil slice
   if (!v.is_array()) return typeErr("array", v);
   *out = v.as_array();
   return Error();
@@ -226,12 +241,25 @@ bool Schema::IsRequired(const std::string& prop) const {
 }
 
 // ---- port: integer::UnmarshalJSON ----
+// integer.UnmarshalJSON reads an integer-valued keyword: a number with an
+// integral value (so 1.0 reads as 1) within int32. A non-integral number is
+// "not an integer value"; an integral one outside int32 is "out of range";
+// one too large for int64 (9e99) "cannot be unmarshaled into an int". A string
+// that looks like a decimal ("1.5") is "not a number"; any other non-number
+// cannot be unmarshaled into an int. null leaves the keyword absent.
 Error integer::UnmarshalJSON(const Value& data) {
-  if (!data.is_number()) return Error("jsonschema: want integer, got " + TypeName(data));
-  double f = data.as_number();
-  if (!data.is_integer()) return Error("jsonschema: " + data.dump() + " is not an integer");
-  if (f > 2147483647.0 || f < -2147483648.0)
-    return Error("jsonschema: " + data.dump() + " is out of range for int32");
+  if (data.is_null()) return Error();
+  if (data.is_string()) {
+    if (data.as_string().find('.') != std::string::npos) return Error("jsonschema: not a number");
+    return Error("jsonschema: cannot be unmarshaled into an int");
+  }
+  if (!data.is_number()) return Error("jsonschema: cannot be unmarshaled into an int");
+  const double f = data.as_number();
+  if (!std::isfinite(f)) return Error("jsonschema: not a number");
+  if (std::floor(f) != f) return Error("jsonschema: not an integer value");
+  if (f >= 9223372036854775808.0 || f < -9223372036854775808.0)
+    return Error("jsonschema: cannot be unmarshaled into an int");
+  if (f > 2147483647.0 || f < -2147483648.0) return Error("jsonschema: integer is out of range");
   v = static_cast<int64_t>(f);
   return Error();
 }
@@ -367,27 +395,11 @@ Error schemaWithoutMethods::unmarshal(const Value& obj) const {
 }
 
 // ---- port: Schema::MarshalJSON ----
-// MarshalJSON encodes s. The empty schema encodes as true and falseSchema() as
-// false; "type" is Type when set, else Types; Extra keywords are merged in.
+// MarshalJSON encodes s as a JSON object: a schema read from a boolean is
+// written back as an object (true as {}, false as {"not":{}}); "type" is Type
+// when set, else Types; Extra keywords are merged in.
 Error Schema::MarshalJSON(Value* out) const {
   if (Error e = basicChecks()) return e;
-  bool hasField = false;
-  for (auto& fi : schemaFieldInfos)
-    if (!fi.empty(*this)) { hasField = true; break; }
-  if (!hasField && Type.empty() && Types.empty() && Extra.empty()) {
-    *out = Value(true);
-    return Error();
-  }
-  // Exactly {"not": {}} is the false schema.
-  int nset = 0;
-  for (auto& fi : schemaFieldInfos) if (!fi.empty(*this)) ++nset;
-  if (nset == 1 && Not && Type.empty() && Types.empty() && Extra.empty()) {
-    Value notv;
-    if (!Not->MarshalJSON(&notv) && notv.is_bool() && notv.as_bool()) {
-      *out = Value(false);
-      return Error();
-    }
-  }
   Value obj = Value::object();
   if (!Type.empty()) {
     obj.set("type", Value(Type));
@@ -430,7 +442,7 @@ Error Schema::UnmarshalJSON(const Value& data) {
         Types.push_back(e.as_string());
       }
     } else {
-      return Error("jsonschema: \"type\" must be a string or an array of strings");
+      return Error("jsonschema: invalid value for \"type\"");
     }
   }
   if (Error e = schemaWithoutMethods{this}.unmarshal(data)) return e;

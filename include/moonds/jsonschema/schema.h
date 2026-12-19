@@ -50,7 +50,9 @@ struct Schema {
   // validation: exactly one of Type and Types is used for "type"
   std::string Type;
   std::vector<std::string> Types;
-  std::vector<Value> Enum;
+  // Enum: nullopt is Go's nil slice (keyword absent, accepts everything); an
+  // engaged empty vector is "enum": [] and rejects every instance.
+  std::optional<std::vector<Value>> Enum;
   std::optional<Value> Const;  // a present JSON null is Value(nullptr)
 
   // numbers

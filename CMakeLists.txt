@@ -94,3 +94,15 @@ if(BUILD_TESTING)
     add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
   endforeach()
 endif()
+
+# unit u59cd9fe6fa: resolve.go (SchemaReferenceResolution), validate.go
+# (SchemaInstanceValidation), schema_test.go (SchemaObjectModelConformance);
+# one test group per sentence of each module's semantics.
+if(BUILD_TESTING)
+  foreach(t reference_resolution instance_validation object_model_conformance)
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
+endif()
