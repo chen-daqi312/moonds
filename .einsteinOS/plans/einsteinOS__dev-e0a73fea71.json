@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T05:58:07.542670669Z"
+    "renewed": "2026-12-21T06:05:22.024103849Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -153,6 +153,25 @@
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] its account answers every read of it with a page, not JSON: account 234960c9-7aad-4d68-87fd-00ce7aa98a99, 1h28m18s",
       "base_ref": "einsteinOS/dev-e0a73fea71"
+    }
+  },
+  "passed_pushed": {
+    "pb580dfdca5": {
+      "pushed": "einsteinOS/dev-e0a73fea71",
+      "sha": "5082012bc83669ae5d2ddebd38f56e0d0f8a269f",
+      "kernel": "executable 2d124fb0c200",
+      "at": "2026-12-21T06:05:04.212929295Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "a365b784-bab0-4c74-b4dc-04a5d02fb155",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/pb580dfdca5.tsv",
+        ".einsteinOS/verify/pb580dfdca5/build.sh",
+        ".einsteinOS/verify/pb580dfdca5/test.sh"
+      ]
     }
   },
   "infra_fails": 0,
