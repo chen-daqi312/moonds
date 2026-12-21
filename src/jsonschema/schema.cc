@@ -215,10 +215,16 @@ SchemaPtr falseSchema() {
 
 // ---- port: Schema::String ----
 // String returns a short description of the schema for error messages.
+// String is a short description of the schema: its URI when it has one; else,
+// for a schema with an $anchor (preferred) or $dynamicAnchor, the anchor
+// relative to the base URI; else its JSON Pointer path from the root; else
+// "<anonymous schema>". The URI, base URI and path are known once the schema
+// has been resolved.
 std::string Schema::String() const {
-  if (!ID.empty()) return ID;
+  if (!uri_.empty()) return uri_;
   const std::string& a = !Anchor.empty() ? Anchor : DynamicAnchor;
-  if (!a.empty()) return "anchor " + a;
+  if (!a.empty()) return base_uri_ + ", anchor " + a;
+  if (!path_.empty()) return path_;
   return "<anonymous schema>";
 }
 
@@ -271,8 +277,9 @@ const std::type_info& schemaSliceType = typeid(std::vector<SchemaPtr>);
 // ---- port: schemaMapType ----
 const std::type_info& schemaMapType = typeid(std::map<std::string, SchemaPtr>);
 
-// ---- port: schemaFieldInfos ----
-const std::vector<structFieldInfo> schemaFieldInfos = {
+// The JSON-visible Schema fields in declaration order: the order in which
+// MarshalJSON writes them (Go's encoding/json follows the struct).
+static const std::vector<structFieldInfo> declaredFieldInfos = {
     field("ID", "$id", &Schema::ID),
     field("Schema", "$schema", &Schema::Schema_),
     field("Ref", "$ref", &Schema::Ref),
@@ -333,6 +340,16 @@ const std::vector<structFieldInfo> schemaFieldInfos = {
     field("Format", "format", &Schema::Format),
 };
 
+// ---- port: schemaFieldInfos ----
+// schemaFieldInfos is the declared fields sorted by JSON name, so that
+// everyChild visits subschema fields in a fixed, sorted order.
+const std::vector<structFieldInfo> schemaFieldInfos = [] {
+  std::vector<structFieldInfo> v = declaredFieldInfos;
+  std::sort(v.begin(), v.end(),
+            [](const structFieldInfo& a, const structFieldInfo& b) { return a.jsonName < b.jsonName; });
+  return v;
+}();
+
 // ---- port: schemaFieldMap ----
 const std::map<std::string, const structFieldInfo*> schemaFieldMap = [] {
   std::map<std::string, const structFieldInfo*> m;
@@ -341,7 +358,8 @@ const std::map<std::string, const structFieldInfo*> schemaFieldMap = [] {
 }();
 
 // ---- port: Schema::everyChild ----
-// everyChild calls f on each immediate subschema, in field order, stopping
+// everyChild calls f on each immediate subschema, in sorted field order (map
+// entries in key order), stopping
 // and returning false as soon as f does.
 bool Schema::everyChild(const std::function<bool(Schema*)>& f) const {
   for (auto& fi : schemaFieldInfos) {
@@ -378,7 +396,7 @@ std::vector<const Schema*> Schema::all() const {
 // ---- port: schemaWithoutMethods ----
 void schemaWithoutMethods::marshal(Value* obj) const {
   Error ignored;
-  for (auto& fi : schemaFieldInfos) {
+  for (auto& fi : declaredFieldInfos) {
     if (fi.empty(*s)) continue;
     obj->set(fi.jsonName, fi.get(*s, &ignored));
   }
@@ -409,7 +427,7 @@ Error Schema::MarshalJSON(Value* out) const {
     obj.set("type", Value(std::move(a)));
   }
   Error childErr;
-  for (auto& fi : schemaFieldInfos) {
+  for (auto& fi : declaredFieldInfos) {
     if (fi.empty(*this)) continue;
     obj.set(fi.jsonName, fi.get(*this, &childErr));
     if (childErr) return childErr;

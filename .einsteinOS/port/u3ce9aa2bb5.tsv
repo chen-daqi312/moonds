@@ -1,0 +1,3 @@
+internal/jsonschema/infer.go	For	include/moonds/jsonschema/infer.h	For
+internal/jsonschema/infer.go	ForType	src/jsonschema/infer.cc	ForType
+internal/jsonschema/infer.go	typeSchema	src/jsonschema/infer.cc	typeSchema

@@ -6,6 +6,7 @@
 #include <sstream>
 #include <string>
 
+#include "moonds/jsonschema/resolve.h"
 #include "moonds/jsonschema/validate.h"
 
 static int g_failures = 0;
@@ -94,12 +95,17 @@ static void testSchema() {
   CHECK(bad.UnmarshalJSON(MustParse("3")));                         // not a schema
 
   // String
+  // The URI, base URI and path are known after resolution.
   Schema named;
   named.ID = "https://x/y";
+  {
+    std::unique_ptr<Resolved> r;
+    CHECK(!named.Resolve(nullptr, &r));
+  }
   CHECK(named.String() == "https://x/y");
   Schema anchored;
   anchored.Anchor = "a";
-  CHECK(anchored.String() == "anchor a");
+  CHECK(anchored.String() == ", anchor a");
   CHECK(Schema{}.String() == "<anonymous schema>");
 
   // basicChecks

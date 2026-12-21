@@ -242,7 +242,7 @@ void Schema::checkLocal(const std::function<void(const Error&)>& report,
       info.pattern = std::regex(Pattern, std::regex::ECMAScript);
       info.hasPattern = true;
     } catch (const std::regex_error& e) {
-      report(Error(where + ": pattern: " + e.what()));
+      report(Error(where + ": pattern: " + Pattern + ": " + e.what()));
     }
   }
   for (auto& kv : PatternProperties) {
@@ -292,6 +292,9 @@ Error resolveURIs(Resolved* rs, const std::string& baseURI) {
     }
     info.base = base;
     resolvedInfo& binfo = infos[base];
+    // The inputs of String: the resource URI (only on resources) and the base.
+    if (base == s) s->uri_ = info.uri;
+    s->base_uri_ = binfo.uri;
     if (!s->Anchor.empty()) (void)setAnchor(&binfo, s->Anchor, s, false);
     if (!s->DynamicAnchor.empty()) (void)setAnchor(&binfo, s->DynamicAnchor, s, true);
     for (Schema* c : s->children())

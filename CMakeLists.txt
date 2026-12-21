@@ -174,3 +174,16 @@ if(BUILD_TESTING)
   target_compile_options(jsonschema_remote_ref_resolution_test PRIVATE -Wall -Wextra -Werror)
   add_test(NAME jsonschema_remote_ref_resolution_test COMMAND jsonschema_remote_ref_resolution_test)
 endif()
+
+# unit u3ce9aa2bb5: JsonSchemaCore (schema.go), TypeSchemaInference (infer.go),
+# SchemaReferenceResolution (resolve.go); one test group per sentence of each
+# module.
+set(U3CE_TESTS type_schema_inference json_schema_core schema_reference_resolution)
+if(BUILD_TESTING)
+  foreach(t ${U3CE_TESTS})
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
+endif()

@@ -140,6 +140,11 @@ struct Schema {
   // Set by checkStructure: "root" or the JSON pointer from the root. A
   // non-empty path means the schema was already resolved.
   mutable std::string path_;
+  // Set by resolveURIs: the URI of this schema when it is a schema resource
+  // (the root or a schema with $id), and the URI of its enclosing resource.
+  // They are the `uri` and `baseUri` inputs of String.
+  mutable std::string uri_;
+  mutable std::string base_uri_;
 
   // Set by Resolve (see resolve.h); not part of the JSON encoding.
   const Schema* resolved_ref_ = nullptr;
