@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T04:59:24.984797525Z"
+    "renewed": "2026-12-21T05:08:08.317612749Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -515,6 +515,11 @@
       "pass": true,
       "unit_id": "u0fc05e2bc1"
     },
+    "JsonSchemaCore.lean": {
+      "hash": "a6319165731d",
+      "pass": true,
+      "unit_id": "u3ce9aa2bb5"
+    },
     "JsonValueEquality.lean": {
       "hash": "86765a6203c9",
       "pass": true,
@@ -534,6 +539,11 @@
       "hash": "b07a7bed90ec",
       "pass": true,
       "unit_id": "ub41b73b92d"
+    },
+    "SchemaReferenceResolution.lean": {
+      "hash": "8adb4fe6e17c",
+      "pass": true,
+      "unit_id": "u3ce9aa2bb5"
     },
     "SchemaValidation.lean#items: JVal, jsonType, prop, property, fieldZero, properties, isObject, isStruct, numPropertiesBounds, Sch, emptyS, falseS, ofBool, Ann, Ann.merge, Ann.noteEnd, Ann.noteIdx, Ann.noteProps, typeOk, enumOk, constOk, numOk, strOk, localOk, allFold, refStep, allStep, anyStep, oneStep, notStep, ifStep, logicA, containsStep, arrA, depFold, propChecks, patChecks, objA, validateA, validate, draft202012, Validate, validate_succ, validate_zero, plainArr, plainObj, arrA_plain, objA_plain, validate_plain, validate_local_false, allFold_isSome, filterMap_ne_nil_iff, length_filterMap, localOk_empty, validate_empty, validate_false, validate_ofBool, Validate_other_draft, Validate_draft, Validate_undeclared, plainLocal, localOk_plain, type_number_integer, type_integer_fraction, type_mismatch, types_null, types_number_integer, types_mismatch, jsonType_strct, enum_nil, enum_empty, enum_mem, const_ne, const_eq, const_null, minimum_violated, maximum_violated, exclusiveMinimum_bound, exclusiveMaximum_bound, multipleOf_ok, multipleOf_violated, multipleOf_zero, numOk_non_number, minLength_violated, maxLength_violated, maxLength_code_points, pattern_mismatch, pattern_match, strOk_non_string, allOfS, anyOfS, oneOfS, ref_iff, allOf_iff, anyOf_iff, anyOf_empty, oneOf_iff, oneOf_two, not_iff, if_then, if_else, if_no_branch, validateA_empty, validateA_false": {
       "hash": "3ee9f8e84fae",
@@ -559,6 +569,11 @@
       "hash": "875febd61556",
       "pass": true,
       "unit_id": "ub30ffd1448"
+    },
+    "TypeSchemaInference.lean": {
+      "hash": "43f62fad9857",
+      "pass": true,
+      "unit_id": "u3ce9aa2bb5"
     },
     "UnevaluatedItemsValidation.lean": {
       "hash": "7167758f1832",
@@ -588,41 +603,7 @@
     ]
   },
   "last_failure": {},
-  "passed_pushed": {
-    "u3ce9aa2bb5": {
-      "pushed": "einsteinOS/dev-942a148ca7",
-      "sha": "57ca4cbdc8e9b77344d2dd471272cc0ea5921ede",
-      "kernel": "executable 2d124fb0c200",
-      "at": "2026-12-21T04:58:10.395221881Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "05f60246-79d0-4896-b985-bf50b1136d3d",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u3ce9aa2bb5.tsv",
-        ".einsteinOS/verify/u3ce9aa2bb5/build.sh",
-        ".einsteinOS/verify/u3ce9aa2bb5/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/jsonschema/schema.h",
-        "src/jsonschema/resolve.cc",
-        "src/jsonschema/schema.cc",
-        "tests/jsonschema/json_schema_core_test.cc",
-        "tests/jsonschema/jsonschema_test.cc",
-        "tests/jsonschema/schema_reference_resolution_test.cc",
-        "tests/jsonschema/type_schema_inference_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u3ce9aa2bb5": {
-      "compile": "pass",
-      "dev_conv": "05f60246-79d0-4896-b985-bf50b1136d3d",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u47cf55cfbe": true,
     "u94d13af949": true,
