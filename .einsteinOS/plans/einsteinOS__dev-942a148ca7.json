@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T01:39:55.554509296Z"
+    "renewed": "2026-12-21T03:46:01.42687351Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -478,37 +478,22 @@
       "unit_id": "ub30ffd1448"
     }
   },
-  "fix_attempts": {},
-  "last_failure": {},
-  "passed_pushed": {
+  "fix_attempts": {
+    "u47cf55cfbe": 1
+  },
+  "fail_history": {
+    "u47cf55cfbe": [
+      "review_fail"
+    ]
+  },
+  "last_failure": {
     "u47cf55cfbe": {
-      "pushed": "einsteinOS/dev-942a148ca7",
-      "sha": "e905764b8e4caa4e0ff3f9237ddd9efbff976b81",
-      "kernel": "executable 2d124fb0c200",
-      "at": "2026-12-21T01:38:59.101897058Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "fde3a997-068a-4b81-aa30-79fce4311265",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u47cf55cfbe.tsv",
-        ".einsteinOS/verify/u47cf55cfbe/build.sh",
-        ".einsteinOS/verify/u47cf55cfbe/test.sh",
-        "CMakeLists.txt",
-        "tests/jsonschema/schema_validation_props_test.cc"
-      ]
+      "kind": "review_fail",
+      "text": "the review changed the unit's files (.einsteinOS/theory.md), so its PASS was not of the tree the kernel verified; what it changed:\n--- .einsteinOS/theory.md\n-  · simp [propChecks, patChecks, depFold, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10]\n+  · simp (config := { maxSteps := 400000 }) [propChecks, patChecks, depFold, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10]",
+      "base_ref": "einsteinOS/dev-942a148ca7"
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "u47cf55cfbe": {
-      "compile": "pass",
-      "dev_conv": "fde3a997-068a-4b81-aa30-79fce4311265",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u47cf55cfbe": true,
     "u94d13af949": true,
