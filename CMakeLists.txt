@@ -129,3 +129,18 @@ if(BUILD_TESTING)
   target_compile_options(jsonschema_schema_validation_test PRIVATE -Wall -Wextra -Werror)
   add_test(NAME jsonschema_schema_validation_test COMMAND jsonschema_schema_validation_test)
 endif()
+
+# unit u47cf55cfbe: validate.go (SchemaValidation behavior theorems); one named
+# group per SCOPE item (Lean theorem) covering prefixItems/items/contains/
+# unevaluatedItems, properties/patternProperties/additionalProperties/
+# unevaluatedProperties, struct properties, dynamic scope (Frame/findDynamic/push),
+# ApplyDefaults/validateDefaults, numPropertiesBounds, mapKeyGuard, defaultsGuard,
+# DynRef/dynRefStep, DefaultSite, and resolveDefaults.
+if(BUILD_TESTING)
+  add_executable(jsonschema_schema_validation_props_test
+                 tests/jsonschema/schema_validation_props_test.cc)
+  target_link_libraries(jsonschema_schema_validation_props_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_schema_validation_props_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME jsonschema_schema_validation_props_test
+           COMMAND jsonschema_schema_validation_props_test)
+endif()
