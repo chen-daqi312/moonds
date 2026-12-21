@@ -84,11 +84,20 @@ class Resolved {
 struct resolver {
   ResolveOptions opts;
   std::map<std::string, Resolved*> loaded;
+  // Every schema resource of a loaded document, under its absolute URI: the
+  // document's root and each subschema with an $id (the theory's `registry`,
+  // built by `collect`). A reference to a resource nested in a document that
+  // was already loaded is found here and never sent to the loader.
+  std::map<std::string, std::pair<Resolved*, const jsonschema::Schema*>> resources;
+  // Loader failures by URI, so a deferred reference retried after the other
+  // references were resolved never calls the loader twice for one URI.
+  std::map<std::string, Error> failedLoads;
   std::vector<std::unique_ptr<Resolved>> owned;  // Resolveds of loaded schemas
   std::vector<SchemaPtr> loadedSchemas;          // keeps loaded schemas alive
 
   Error resolve(const jsonschema::Schema* s, const std::string& baseURI, Resolved** out);
   Error resolveRefs(Resolved* rs);
+  Error resolveOneRef(Resolved* rs, const jsonschema::Schema* s, bool dynamic);
   Error resolveRef(Resolved* rs, const jsonschema::Schema* s, const std::string& ref,
                    const jsonschema::Schema** out, std::string* dynamicFragment);
 };
