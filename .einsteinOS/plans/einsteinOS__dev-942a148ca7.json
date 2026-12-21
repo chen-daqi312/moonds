@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T00:47:45.342496541Z"
+    "renewed": "2026-12-21T00:49:46.962717337Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -416,54 +416,40 @@
       "reason": "initial plan"
     }
   ],
-  "state": {},
+  "state": {
+    "AgentInvocationContext.lean": {
+      "hash": "8fceaaf51409",
+      "pass": true,
+      "unit_id": "ub30ffd1448"
+    },
+    "AgentRunner.lean": {
+      "hash": "4a00bdcd7b75",
+      "pass": true,
+      "unit_id": "ub30ffd1448"
+    },
+    "ConversationEvent.lean": {
+      "hash": "ad6664023e4a",
+      "pass": true,
+      "unit_id": "ub30ffd1448"
+    },
+    "LlmModelInterface.lean": {
+      "hash": "78e8cc75d064",
+      "pass": true,
+      "unit_id": "ub30ffd1448"
+    },
+    "SessionStore.lean": {
+      "hash": "e1cd37514b36",
+      "pass": true,
+      "unit_id": "ub30ffd1448"
+    },
+    "ToolInvocation.lean": {
+      "hash": "875febd61556",
+      "pass": true,
+      "unit_id": "ub30ffd1448"
+    }
+  },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "ub30ffd1448": {
-      "pushed": "einsteinOS/dev-942a148ca7",
-      "sha": "d46e682145c8909ae5cb5ff66c14d09ee2eb5017",
-      "kernel": "executable 2d124fb0c200",
-      "at": "2026-12-21T00:46:46.918029167Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "e28d753f-2c98-4548-9f59-b0e05327c9cf",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/ub30ffd1448.tsv",
-        ".einsteinOS/verify/ub30ffd1448/build.sh",
-        ".einsteinOS/verify/ub30ffd1448/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/adk/agent.h",
-        "include/moonds/adk/event.h",
-        "include/moonds/adk/event_action.h",
-        "include/moonds/adk/inmemory_session.h",
-        "include/moonds/adk/llm.h",
-        "include/moonds/adk/runner/runner.h",
-        "include/moonds/adk/session.h",
-        "include/moonds/adk/tool.h",
-        "include/moonds/adk/tool_request.h",
-        "include/moonds/genai/types.h",
-        "src/adk/inmemory_session.cc",
-        "tests/adk/agent_runner_test.cc",
-        "tests/adk/conversation_event_test.cc",
-        "tests/adk/invocation_context_test.cc",
-        "tests/adk/llm_model_test.cc",
-        "tests/adk/session_store_test.cc",
-        "tests/adk/session_test.cc",
-        "tests/adk/tool_invocation_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "ub30ffd1448": {
-      "compile": "pass",
-      "dev_conv": "e28d753f-2c98-4548-9f59-b0e05327c9cf",
-      "smoke": "pass"
-    }
-  },
   "gates": "build+test+gpu+isa+port+integration"
 }
