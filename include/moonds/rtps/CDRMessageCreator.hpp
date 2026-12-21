@@ -4,6 +4,8 @@
 // and the 4-octet submessage header.
 #pragma once
 
+#include "moonds/rtps/rtps_messages.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -24,10 +26,7 @@ constexpr std::uint32_t RTPSMESSAGE_HEADER_SIZE = 20;
 constexpr std::uint32_t RTPSMESSAGE_SUBMESSAGEHEADER_SIZE = 4;
 constexpr int ERR_CDRMESSAGE_BUFFER_FULL = 101;
 constexpr std::uint16_t PID_SENTINEL = 1;
-constexpr std::uint8_t ACKNACK = 0x06;
-constexpr std::uint8_t DATA = 0x15;
-constexpr std::uint8_t GAP = 0x08;
-constexpr std::uint8_t HEARTBEAT = 0x07;
+// ACKNACK / DATA / GAP / HEARTBEAT values come from SubmessageKind in rtps_messages.hpp.
 // RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG: octets from after this field to
 // the inline QoS (readerId 4 + writerId 4 + writerSN 8).
 constexpr std::uint16_t RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG = 16;
@@ -60,100 +59,10 @@ struct CDRMessage_t {
     Endianness_t msg_endian = BIGEND;
 };
 
-struct EntityId_t {
-    std::array<std::uint8_t, 3> entityKey{};
-    std::uint8_t entityKind = 0;
-};
-
-struct SequenceNumber_t {
-    std::int32_t high = 0;
-    std::uint32_t low = 0;
-    std::int64_t to64long() const {
-        return static_cast<std::int64_t>(high) * 4294967296LL + static_cast<std::int64_t>(low);
-    }
-};
-
-struct SequenceNumberSet_t {
-    SequenceNumber_t base;
-    std::vector<bool> bitmap;  // members; not written by addSequenceNumberSet
-};
-
-struct Parameter_t {
-    std::uint16_t parameterId = 0;
-    std::vector<std::uint8_t> value;  // length on the wire is value.size()
-};
-
-struct ProtocolVersion_t {
-    std::uint8_t major = 2;
-    std::uint8_t minor = 1;
-};
-
-struct Header_t {
-    ProtocolVersion_t version;
-    std::array<std::uint8_t, 2> vendorId{};
-    std::array<std::uint8_t, 12> guidPrefix{};
-};
-
-using SubmessageFlags = std::array<bool, 8>;  // flags[i] contributes BIT(i)
-
-struct SubmessageHeader_t {
-    std::uint8_t submessageId = 0;
-    SubmessageFlags flags{};
-    std::uint16_t submessageLength = 0;
-};
-
-struct SubmsgAcknack_t {
-    std::uint8_t submessageId = ACKNACK;
-    SubmessageFlags flags{};  // flags[0] selects the body endianness on input
-    bool endiannessFlag = false;
-    bool finalFlag = false;
-    EntityId_t readerId;
-    EntityId_t writerId;
-    SequenceNumberSet_t readerSNState;
-    std::int32_t count = 0;
-};
-
-// SubmsgData_t: flags[0] selects the body endianness, flags[1] gates the
-// inline QoS and flags[2] || flags[3] gate the payload on input; the
-// bool fields set the outgoing flags octet.
-struct SubmsgData_t {
-    std::uint8_t submessageId = DATA;
-    SubmessageFlags flags{};
-    bool endiannessFlag = false;
-    bool inlineQosFlag = false;
-    bool dataFlag = false;
-    bool keyFlag = false;
-    EntityId_t readerId;
-    EntityId_t writerId;
-    SequenceNumber_t writerSN;
-    std::vector<Parameter_t> inlineQos;
-    std::vector<std::uint8_t> serializedPayload;
-};
-
-// SubmsgGap_t: flags[0] selects the body endianness on input.
-struct SubmsgGap_t {
-    std::uint8_t submessageId = GAP;
-    SubmessageFlags flags{};
-    bool endiannessFlag = false;
-    EntityId_t readerId;
-    EntityId_t writerId;
-    SequenceNumber_t gapStart;
-    SequenceNumberSet_t gapList;  // only gapList.base reaches the wire
-};
-
-// SubmsgHeartbeat_t: flags[0] selects the body endianness on input.
-struct SubmsgHeartbeat_t {
-    std::uint8_t submessageId = HEARTBEAT;
-    SubmessageFlags flags{};
-    bool endiannessFlag = false;
-    bool finalFlag = false;
-    bool livelinessFlag = false;
-    EntityId_t readerId;
-    EntityId_t writerId;
-    SequenceNumber_t firstSN;
-    SequenceNumber_t lastSN;
-    std::int32_t count = 0;
-};
+// All message-structure types (EntityId_t, SequenceNumber_t, SequenceNumberSet_t,
+// Parameter_t, ProtocolVersion_t, Header_t, SubmessageFlags, SubmessageHeader_t,
+// SubmsgAcknack_t, SubmsgData_t, SubmsgGap_t, SubmsgHeartbeat_t) are defined in
+// rtps_messages.hpp which is included above.
 
 class CDRMessageCreator {
 public:
