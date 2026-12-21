@@ -5,6 +5,7 @@
 #pragma once
 
 #include "moonds/rtps/rtps_messages.hpp"
+#include "moonds/rtps/rtps_error_codes.hpp"
 
 #include <array>
 #include <cstddef>
@@ -24,7 +25,7 @@ extern const Endianness_t DEFAULT_ENDIAN;
 constexpr std::uint32_t RTPSMESSAGE_MAX_SIZE = 2048;
 constexpr std::uint32_t RTPSMESSAGE_HEADER_SIZE = 20;
 constexpr std::uint32_t RTPSMESSAGE_SUBMESSAGEHEADER_SIZE = 4;
-constexpr int ERR_CDRMESSAGE_BUFFER_FULL = 101;
+// ERR_CDRMESSAGE_BUFFER_FULL = 101 is defined as a macro in rtps_error_codes.hpp.
 constexpr std::uint16_t PID_SENTINEL = 1;
 // ACKNACK / DATA / GAP / HEARTBEAT values come from SubmessageKind in rtps_messages.hpp.
 // RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG: octets from after this field to

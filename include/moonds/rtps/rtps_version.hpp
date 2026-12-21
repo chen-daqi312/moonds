@@ -1,7 +1,9 @@
 // moonds — RTPS implementation version.
-// Mirrors the eProsima Fast-RTPS 1.5.x version macros so that Apollo Cyber's
-// build that expects VERSION_MAJOR / VERSION_MINOR / VERSION_RELEA / VERSION_STR
-// compiles unchanged against this library.
+// Mirrors include/eprosimartps/eprosimartps_version.h from the eProsima reference
+// (Fast-RTPS 1.5.x, commit 0983523d4ebe):
+//   VERSION_MAJOR, VERSION_MINOR, VERSION_RELEA, VERSION_STR (all macros).
+// Apollo Cyber's build expects these four macros; moonds exposes them so that
+// downstream code that includes this header compiles unchanged.
 #pragma once
 
 #define VERSION_MAJOR 1

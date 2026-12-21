@@ -1,4 +1,6 @@
 // moonds — RTPS message receiver.
+// Mirrors include/eprosimartps/MessageReceiver.h from the eProsima reference
+// (Fast-RTPS 1.5.x, commit 0983523d4ebe): class MessageReceiver (type).
 // Holds the receiver state that RTPS (DDSI-RTPS 2.x, 8.3.4) defines for
 // interpreting the submessages of one incoming message.
 #pragma once

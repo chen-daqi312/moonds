@@ -1,0 +1,8 @@
+include/eprosimartps/MessageReceiver.h	MessageReceiver	include/moonds/rtps/MessageReceiver.hpp	MessageReceiver
+include/eprosimartps/eprosimartps_version.h	VERSION_MAJOR	include/moonds/rtps/rtps_version.hpp	VERSION_MAJOR
+include/eprosimartps/eprosimartps_version.h	VERSION_MINOR	include/moonds/rtps/rtps_version.hpp	VERSION_MINOR
+include/eprosimartps/eprosimartps_version.h	VERSION_RELEA	include/moonds/rtps/rtps_version.hpp	VERSION_RELEA
+include/eprosimartps/eprosimartps_version.h	VERSION_STR	include/moonds/rtps/rtps_version.hpp	VERSION_STR
+include/eprosimartps/rtps_all.h	Endianness_t	include/moonds/rtps/CDRMessageCreator.hpp	Endianness_t
+include/eprosimartps/rtps_error_codes.h	ERR_CDRMESSAGE_BUFFER_FULL	include/moonds/rtps/rtps_error_codes.hpp	ERR_CDRMESSAGE_BUFFER_FULL
+
