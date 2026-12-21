@@ -120,3 +120,12 @@ if(BUILD_TESTING)
     add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
   endforeach()
 endif()
+
+# unit ud372946a0c: validate.go (SchemaValidation); one test group per
+# sentence of the module's semantics.
+if(BUILD_TESTING)
+  add_executable(jsonschema_schema_validation_test tests/jsonschema/schema_validation_test.cc)
+  target_link_libraries(jsonschema_schema_validation_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_schema_validation_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME jsonschema_schema_validation_test COMMAND jsonschema_schema_validation_test)
+endif()
