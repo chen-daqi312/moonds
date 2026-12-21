@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T00:56:00.261883872Z"
+    "renewed": "2026-12-21T01:03:56.120371092Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -473,6 +473,27 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "ud372946a0c": {
+      "pushed": "einsteinOS/dev-942a148ca7",
+      "sha": "e88491dd7ffafcf620f9249728277bad9b5f42d3",
+      "kernel": "executable 2d124fb0c200",
+      "at": "2026-12-21T01:03:23.284514002Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "4e0b4056-2370-4f2e-bc63-6aec1efe2473",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/ud372946a0c.tsv",
+        ".einsteinOS/verify/ud372946a0c/build.sh",
+        ".einsteinOS/verify/ud372946a0c/test.sh",
+        "CMakeLists.txt",
+        "tests/jsonschema/schema_validation_test.cc"
+      ]
+    }
+  },
   "infra_fails": 0,
   "verify_seen": {
     "u94d13af949": true
