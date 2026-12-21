@@ -67,7 +67,7 @@ int main() {
   g.After = T(25);
   auto after = g.Select(evs);
   CHECK(after.size() == 3);
-  for (auto& e : after) CHECK(e->Time > g.After);
+  for (auto& e : after) CHECK(e->Time >= g.After);
   g.NumRecentEvents = 10;
   CHECK(g.Select(evs).size() == 3);
   // InMemory service: create/get/list/delete/append.
@@ -101,7 +101,7 @@ int main() {
   SessionDeleteRequest del{"a", "u", "named"};
   CHECK(del.Matches(*c2.value()) && !del.Matches(*c1.value()));
   CHECK(!mem.Delete(ctx, del));
-  CHECK(mem.Delete(ctx, del).has_value());
+  CHECK(!mem.Delete(ctx, del).has_value());  // already gone: no-op success
   CHECK(mem.List(ctx, SessionListRequest{"a", "u"}).value().size() == 1);
   Context dead{true};
   CHECK(!mem.Create(dead, withState).ok() && mem.AppendEvent(dead, {c1.value().get(), e}).has_value());

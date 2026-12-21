@@ -1,7 +1,9 @@
 // Port of agent.go: the agent contract.
 #pragma once
 
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -108,6 +110,39 @@ struct AgentRunConfig {
 namespace moonds {
 namespace adk {
 
+// context.WithCancelCause: a context whose cancellation carries a cause.
+// The first cancellation wins and later ones are no-ops; a nil cause is
+// recorded as context.Canceled ("context canceled"). A child derived from an
+// already-cancelled parent starts cancelled with context.Canceled.
+class CancelCauseContext {
+ public:
+  explicit CancelCauseContext(const Context& parent) {
+    if (parent.cancelled) cause_ = GoError{"context canceled"};
+  }
+  // ctx.Done() is closed.
+  bool Done() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return cause_.has_value();
+  }
+  // context.Cause(ctx): nil while live.
+  Err Cause() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return cause_;
+  }
+  // The CancelCauseFunc.
+  void Cancel(const Err& cause) {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (cause_) return;
+    cause_ = cause ? *cause : GoError{"context canceled"};
+  }
+  // The plain context.Context view of this context.
+  Context AsContext() const { return Context{Done()}; }
+
+ private:
+  mutable std::mutex mu_;
+  Err cause_;
+};
+
 // type InvocationContext struct. The zero value has every pointer nil and
 // EndInvocation = false.
 struct InvocationContext {
@@ -119,10 +154,18 @@ struct InvocationContext {
   std::shared_ptr<AgentRunConfig> RunConfig;
   adk::SessionService* SessionService = nullptr;
   std::shared_ptr<adk::Session> Session;
+  // The unexported cancel func bound by NewInvocationContext (nil in the
+  // zero value).
+  std::function<void(const Err&)> cancel;
 
   // Cancel cancels the invocation. As written in the reference it panics
   // ("unimplemented") for every context and every error argument.
   void Cancel(const Err& err);
+  // End ends the invocation and cancels the context bound to it with cause
+  // err (first cause wins, nil becomes context.Canceled). It changes no
+  // other field. On a context without a bound cancel func it panics, as a
+  // call of a nil Go func does.
+  void End(const Err& err);
 };
 
 }  // namespace adk
@@ -132,6 +175,10 @@ namespace moonds {
 namespace adk {
 
 inline void InvocationContext::Cancel(const Err& /*err*/) { GoPanic("unimplemented"); }
+inline void InvocationContext::End(const Err& err) {
+  if (!cancel) GoPanic("invocation context: nil cancel func");
+  cancel(err);
+}
 
 // The intended Cancel (adk-python InvocationContext.end_invocation): a copy
 // with EndInvocation set, every other field kept; idempotent.
@@ -150,5 +197,103 @@ namespace adk {
 inline std::string NewInvocationID(UuidSource& uuids) { return uuids.NewString(); }
 inline std::string NewInvocationID() { return NewInvocationID(DefaultUuidSource()); }
 
+}  // namespace adk
+}  // namespace moonds
+
+namespace moonds {
+namespace adk {
+// NewInvocationContext(ctx, agent) derives a cancel-with-cause context from
+// ctx and returns it with an InvocationContext bound to it. The invocation id
+// is "e-" followed by a fresh uuid; the cancel func is the only other field
+// set. As in the reference, the agent argument is not stored: Agent, Branch,
+// UserContent, RunConfig, SessionService and Session stay at their zero value.
+inline std::pair<std::shared_ptr<CancelCauseContext>, InvocationContext> NewInvocationContext(
+    const Context& ctx, adk::Agent* /*agent*/, UuidSource& uuids) {
+  auto derived = std::make_shared<CancelCauseContext>(ctx);
+  InvocationContext ic;
+  ic.InvocationID = "e-" + uuids.NewString();
+  ic.cancel = [derived](const Err& cause) { derived->Cancel(cause); };
+  return {derived, std::move(ic)};
+}
+inline std::pair<std::shared_ptr<CancelCauseContext>, InvocationContext> NewInvocationContext(const Context& ctx,
+                                                                                            adk::Agent* agent) {
+  return NewInvocationContext(ctx, agent, DefaultUuidSource());
+}
+}  // namespace adk
+}  // namespace moonds
+
+namespace moonds {
+namespace adk {
+// Branch "agent_1.agent_2.agent_3": a child branch extends its parent by one
+// name; the root agent's branch is its own name.
+inline std::string ChildBranch(const std::string& parent, const std::string& name) {
+  return parent.empty() ? name : parent + "." + name;
+}
+// An agent on branch `viewer` sees the history recorded on branch `src` iff
+// src is a (segment) prefix of viewer, so peer sub-agents are isolated.
+inline bool SeesHistoryOf(const std::string& viewer, const std::string& src) { return VisibleTo(src, viewer); }
+}  // namespace adk
+}  // namespace moonds
+
+namespace moonds {
+namespace adk {
+// How one step of an LLM agent call finished.
+enum class StepEndKind { kContinue, kFinal, kTransfer, kEndInvocation };
+struct StepEnd {
+  StepEndKind kind = StepEndKind::kContinue;
+  std::string transferTo;  // set iff kind == kTransfer
+  // A final response, a transfer, or End stop the agent call.
+  bool Stops() const noexcept { return kind != StepEndKind::kContinue; }
+};
+
+// An LLM agent call: runs steps in order until one produces a final response,
+// a transfer, or End (EndInvocation set / bound context cancelled). Returns
+// the outcomes of the steps actually run; maxSteps bounds a runaway loop.
+inline std::vector<StepEnd> RunAgentCall(InvocationContext& ic, const std::function<StepEnd(int)>& step,
+                                         int maxSteps, const CancelCauseContext* bound = nullptr) {
+  std::vector<StepEnd> ran;
+  for (int i = 0; i < maxSteps; ++i) {
+    StepEnd s = step(i);
+    bool ended = ic.EndInvocation || (bound && bound->Done());
+    if (ended && s.kind == StepEndKind::kContinue) s.kind = StepEndKind::kEndInvocation;
+    ran.push_back(s);
+    if (s.Stops()) break;
+  }
+  return ran;
+}
+
+// One step: calls the LLM exactly once, then each tool the response requested,
+// in order. The step stops as soon as end_invocation is set — after the LLM
+// call or after any tool — and nothing after that point runs. Returns the
+// number of tools that ran.
+inline int RunStep(InvocationContext& ic, const std::function<std::vector<std::string>()>& callLLM,
+                   const std::function<void(const std::string&)>& callTool) {
+  std::vector<std::string> requested = callLLM();
+  int ran = 0;
+  if (ic.EndInvocation) return ran;
+  for (const auto& t : requested) {
+    callTool(t);
+    ++ran;
+    if (ic.EndInvocation) break;
+  }
+  return ran;
+}
+
+// An invocation: starting from the root agent, runs agent calls until one
+// requests no transfer; `next(a)` is the transfer agent a's call requested.
+// Returns the agents called, in order; never empty. maxCalls bounds the chain.
+inline std::vector<std::string> RunInvocation(const std::string& root,
+                                              const std::function<std::optional<std::string>(const std::string&)>& next,
+                                              int maxCalls) {
+  std::vector<std::string> calls{root};
+  std::string cur = root;
+  for (int i = 1; i < maxCalls; ++i) {
+    auto to = next(cur);
+    if (!to) break;
+    cur = *to;
+    calls.push_back(cur);
+  }
+  return calls;
+}
 }  // namespace adk
 }  // namespace moonds

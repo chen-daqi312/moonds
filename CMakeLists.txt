@@ -106,3 +106,17 @@ if(BUILD_TESTING)
     add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
   endforeach()
 endif()
+
+# unit ub30ffd1448: agent.go (AgentInvocationContext), event.go
+# (ConversationEvent), session.go (SessionStore), llm.go (LlmModelInterface),
+# tool.go (ToolInvocation), internal/runner/runner.go (AgentRunner); one test
+# group per sentence of each module's semantics.
+set(UB30_TESTS invocation_context conversation_event session_store llm_model tool_invocation agent_runner)
+if(BUILD_TESTING)
+  foreach(t ${UB30_TESTS})
+    add_executable(adk_${t}_test tests/adk/${t}_test.cc)
+    target_link_libraries(adk_${t}_test PRIVATE moonds_adk)
+    target_compile_options(adk_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
+  endforeach()
+endif()

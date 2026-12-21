@@ -142,3 +142,24 @@ inline std::vector<std::shared_ptr<LLMResponse>> Collect(const LLMResponseStream
 
 }  // namespace adk
 }  // namespace moonds
+
+namespace moonds {
+namespace adk {
+// In streaming mode the model's turn is everything up to and including the
+// first response whose TurnComplete is set; nothing after it belongs to the
+// turn. Ranging stops at the first error, which is returned.
+inline std::pair<std::vector<std::shared_ptr<LLMResponse>>, Err> Turn(const LLMResponseStream& s) {
+  std::pair<std::vector<std::shared_ptr<LLMResponse>>, Err> out;
+  s([&](LLMResponseStream::Elem r, Err e) {
+    if (e) {
+      out.second = std::move(e);
+      return false;
+    }
+    bool done = r && r->TurnComplete;
+    out.first.push_back(std::move(r));
+    return !done;
+  });
+  return out;
+}
+}  // namespace adk
+}  // namespace moonds

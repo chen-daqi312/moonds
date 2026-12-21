@@ -26,6 +26,16 @@ Result<std::shared_ptr<Session>> InMemorySessionService::Get(Context& ctx, const
   return Result<std::shared_ptr<Session>>::Ok(it->second.session);
 }
 
+Result<std::pair<std::shared_ptr<Session>, std::vector<std::shared_ptr<Event>>>> InMemorySessionService::GetWithEvents(
+    Context& ctx, const SessionGetRequest& req) {
+  using R = Result<std::pair<std::shared_ptr<Session>, std::vector<std::shared_ptr<Event>>>>;
+  if (ctx.cancelled) return R::Fail(GoError{"context canceled"});
+  std::lock_guard<std::mutex> lk(mu_);
+  auto it = sessions_.find(Key{req.AppName, req.UserID, req.SessionID});
+  if (it == sessions_.end()) return R::Fail(GoError{"session not found"});
+  return R::Ok({it->second.session, req.Select(it->second.events)});
+}
+
 Result<std::vector<std::shared_ptr<Session>>> InMemorySessionService::List(Context& ctx, const SessionListRequest& req) {
   using R = Result<std::vector<std::shared_ptr<Session>>>;
   if (ctx.cancelled) return R::Fail(GoError{"context canceled"});
@@ -39,8 +49,9 @@ Result<std::vector<std::shared_ptr<Session>>> InMemorySessionService::List(Conte
 Err InMemorySessionService::Delete(Context& ctx, const SessionDeleteRequest& req) {
   if (ctx.cancelled) return MakeErr("context canceled");
   std::lock_guard<std::mutex> lk(mu_);
-  auto key = req.Key();
-  if (!sessions_.erase(key)) return MakeErr("session not found");
+  // Removes exactly the identified session; deleting a session that does
+  // not exist is a no-op success, as in the reference in-memory store.
+  sessions_.erase(req.Key());
   return std::nullopt;
 }
 

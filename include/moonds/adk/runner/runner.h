@@ -119,3 +119,34 @@ static_assert(!Imports(Pkg::kAdk, Pkg::kRunner) && !Imports(Pkg::kAdk, Pkg::kAge
 }  // namespace runner
 }  // namespace adk
 }  // namespace moonds
+
+namespace moonds {
+namespace adk {
+namespace runner {
+// The planned Run flow end to end: create the session under the runner's own
+// AppName for userID; a Create error is returned unchanged and the agent never
+// runs; otherwise the invocation context (NewInvocationContext, then the
+// runner's agent, service, session, msg and cfg) is built and the agent runs
+// on the new session.
+inline Result<EventStream> RunPlanned(const Runner& r, Context& ctx, UuidSource& ids, const std::string& userID,
+                                      std::shared_ptr<genai::Content> msg, std::shared_ptr<AgentRunConfig> cfg,
+                                      InvocationContext* built = nullptr) {
+  if (!r.SessionService) GoPanic("runner: nil SessionService");
+  if (!r.Agent) GoPanic("runner: nil Agent");
+  auto created = r.SessionService->Create(ctx, SessionCreateRequest{r.AppName, userID, "", std::nullopt});
+  if (!created.ok()) return Result<EventStream>::Fail(*created.error());
+  auto [bound, ic] = NewInvocationContext(ctx, r.Agent, ids);
+  ic.Agent = r.Agent;
+  ic.SessionService = r.SessionService;
+  ic.Session = created.value();
+  ic.UserContent = std::move(msg);
+  ic.RunConfig = std::move(cfg);
+  ic.Branch = r.Agent->Name();
+  Context runCtx = bound->AsContext();
+  auto out = r.Agent->Run(runCtx, &ic);
+  if (built) *built = ic;
+  return out;
+}
+}  // namespace runner
+}  // namespace adk
+}  // namespace moonds

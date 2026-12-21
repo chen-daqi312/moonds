@@ -10,28 +10,10 @@
 #include <vector>
 
 #include "moonds/adk/base.h"
+#include "moonds/adk/event_action.h"
 #include "moonds/adk/llm.h"
 #include "moonds/adk/uuid.h"
 #include "moonds/iter/iter.h"
-
-namespace moonds {
-namespace adk {
-
-// type EventAction struct. Go zero values as defaults.
-struct EventAction {
-  // Only valid for function response events. If true, the model is not
-  // called to summarize the function response.
-  bool SkipSummarization = false;
-  // If set, the event transfers to the specified agent.
-  std::string TransferToAgent;
-  // The agent is escalating to a higher level agent.
-  bool Escalate = false;
-  // Overrides the session state key by key.
-  std::map<std::string, std::any> StateDelta;
-};
-
-}  // namespace adk
-}  // namespace moonds
 
 namespace moonds {
 namespace adk {
@@ -253,5 +235,44 @@ inline bool SkipWellFormed(bool isFunctionResponse, const EventAction& a) noexce
   return !a.SkipSummarization || isFunctionResponse;
 }
 
+}  // namespace adk
+}  // namespace moonds
+
+namespace moonds {
+namespace adk {
+// SkipSummarization suppresses the summarizing LLM call after a function
+// response: the model is called to summarize iff the event is a function
+// response and the flag is unset. The flag is inert on any other event.
+inline bool NeedsSummarization(bool isFunctionResponse, const EventAction& a) noexcept {
+  return isFunctionResponse && !a.SkipSummarization;
+}
+// "The agent is escalating to a higher level agent."
+inline bool Escalates(const EventAction& a) noexcept { return a.Escalate; }
+// The transfer an event requests: the first non-empty TransferToAgent among
+// its actions, nullopt if none.
+inline std::optional<std::string> TransferOf(const Event& e) {
+  for (const auto& a : e.Actions)
+    if (auto t = TransferTarget(a)) return t;
+  return std::nullopt;
+}
+}  // namespace adk
+}  // namespace moonds
+
+namespace moonds {
+namespace adk {
+// EventStream = iter.Seq2[*Event, error]: a sequence of (event, error)
+// pairs. Events collects the events of every pair in order, skipping
+// error-only pairs (nil event) instead of stopping at them, and returns the
+// errors seen alongside.
+inline std::pair<std::vector<std::shared_ptr<Event>>, std::vector<GoError>> Events(const EventStream& s) {
+  std::pair<std::vector<std::shared_ptr<Event>>, std::vector<GoError>> out;
+  if (!s) return out;
+  s([&](std::shared_ptr<Event> e, Err err) {
+    if (err) out.second.push_back(*err);
+    if (e) out.first.push_back(std::move(e));
+    return true;
+  });
+  return out;
+}
 }  // namespace adk
 }  // namespace moonds

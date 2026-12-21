@@ -6,6 +6,7 @@
 #include <mutex>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "moonds/adk/session.h"
@@ -27,6 +28,11 @@ class InMemorySessionService final : public SessionService {
   // Inspection: the events and state stored for a session key.
   std::vector<std::shared_ptr<Event>> Events(const std::string& app, const std::string& user,
                                              const std::string& id) const;
+  // Get with its events: the identified session and its history filtered by
+  // After (inclusive) then NumRecentEvents (newest N), as the reference
+  // in-memory store returns them.
+  Result<std::pair<std::shared_ptr<Session>, std::vector<std::shared_ptr<Event>>>> GetWithEvents(
+      Context& ctx, const SessionGetRequest& req);
   EventState State(const std::string& app, const std::string& user, const std::string& id) const;
 
  private:

@@ -47,7 +47,8 @@ struct SessionGetRequest {
   std::string SessionID;  // Required.
   // Optional: zero means unset; otherwise only the most recent N events.
   int NumRecentEvents = 0;
-  // Optional: the zero time means unset; otherwise only events after it.
+  // Optional: the zero time means unset; otherwise only events at or after
+  // it (inclusive, as adk-python's after_timestamp).
   adk::Time After{};
 
   // The events Get returns from the session's events in append order:
@@ -55,7 +56,7 @@ struct SessionGetRequest {
   std::vector<std::shared_ptr<Event>> Select(const std::vector<std::shared_ptr<Event>>& evs) const {
     std::vector<std::shared_ptr<Event>> kept;
     for (const auto& e : evs)
-      if (After == adk::Time{} || (e && e->Time > After)) kept.push_back(e);
+      if (After == adk::Time{} || (e && e->Time >= After)) kept.push_back(e);
     if (NumRecentEvents > 0 && kept.size() > static_cast<std::size_t>(NumRecentEvents))
       kept.erase(kept.begin(), kept.end() - NumRecentEvents);
     return kept;
