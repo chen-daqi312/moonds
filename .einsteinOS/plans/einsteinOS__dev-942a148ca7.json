@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T03:52:18.838790653Z"
+    "renewed": "2026-12-21T03:52:39.941794706Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -438,7 +438,7 @@
       ],
       "scope": "items: prefixItems_short, prefixItems_first, items_after_prefix, items_reject, contains_default, contains_min_zero, maxContains_violated, minContains_violated, minItems_violated, maxItems_violated, uniqueItems_dup, uniqueItems_distinct, arrA_non_array, unevaluatedItems_alone, unevaluatedItems_empty, unevaluatedItems_after_prefix, unevaluatedItems_beyond_prefix, unevaluatedItems_contains, unevaluatedItems_items, unevaluatedItems_via_ref, unevaluatedItems_via_allOf, unevaluatedItems_failed_branch, unevaluatedItems_not, propS, properties_absent, properties_present, required_missing, required_present, additional_false_unknown, additional_false_known, patternProperties_match, patternProperties_nomatch, additional_skips_pattern, additional_ignores_allOf, propertyNames_violated, minProperties_violated, maxProperties_violated, dependentRequired_violated, dependentRequired_absent, dependentSchemas_present, dependentSchemas_absent, objA_non_object, unevaluatedProperties_alone, unevaluatedProperties_properties, unevaluatedProperties_allOf, unevaluatedProperties_dependentSchemas, unevaluatedProperties_after_additional, struct_zero_optional_skipped, struct_zero_required_checked, struct_nonzero_checked, struct_required_zero_present, struct_required_missing, struct_omitempty_zero_not_iterated, struct_nonzero_iterated, struct_minProperties_generous, struct_maxProperties_generous, struct_maxProperties_nonzero, Frame, findDynamic, push, push_pop, findDynamic_push, findDynamic_outermost, findDynamic_skip_static, findDynamic_missing, applyDefaults, applyDefaults_missing, applyDefaults_required, applyDefaults_present, applyDefaults_no_default, applyDefaults_mono, applyDefaultsStruct, applyDefaultsStruct_zero, applyDefaultsStruct_nonzero, applyDefaultsStruct_required, applyDefaultsStruct_length, applyDefaultsV, applyDefaultsV_array, bounds_map, bounds_struct_le, bounds_struct_max, bounds_struct_nonzero, bounds_struct_required, defaultsGuard, defaultsGuard_dynamic, mapKeyGuard, mapKeyGuard_reject, mapKeyGuard_accept, DynRef, dynRefStep, dynRefStep_lexical, dynRefStep_missing, dynRefStep_outermost, dynRefStep_target_fails, DefaultSite, validateDefaults, validateDefaults_none, validateDefaults_valid, validateDefaults_invalid, validateDefaults_dynamic, validateDefaults_own_root, resolveDefaults, resolveDefaults_off, resolveDefaults_on",
       "reason": "theory 66194 bytes \u003e budget 65536",
-      "conv": "fde3a997-068a-4b81-aa30-79fce4311265"
+      "conv": "b2bef1a8-9711-4895-bbf9-7df6210d34ab"
     }
   ],
   "state": {
@@ -511,6 +511,13 @@
     }
   },
   "infra_fails": 0,
+  "review_pending": {
+    "u47cf55cfbe": {
+      "compile": "pass",
+      "dev_conv": "b2bef1a8-9711-4895-bbf9-7df6210d34ab",
+      "smoke": "pass"
+    }
+  },
   "verify_seen": {
     "u47cf55cfbe": true,
     "u94d13af949": true,
