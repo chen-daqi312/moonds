@@ -3409,7 +3409,7 @@ theorem objA_plain (rec : Sch → JVal → Option Ann) (s : Sch) (v : JVal) (a :
   unfold objA
   split
   · rfl
-  · simp [propChecks, patChecks, depFold, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10]
+  · simp (config := { maxSteps := 400000 }) [propChecks, patChecks, depFold, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10]
 
 /-- For a schema without array and object keywords, validation is the local keywords
     followed by the in-place applicators. -/
