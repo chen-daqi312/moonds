@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T05:45:37.959510204Z"
+    "renewed": "2026-12-21T05:46:30.567925383Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -106,6 +106,16 @@
       "hash": "5ecdb89f3d45",
       "pass": true,
       "unit_id": "udd6bcfbb13"
+    },
+    "GapSubmessageSerializer.lean": {
+      "hash": "091d982799ee",
+      "pass": true,
+      "unit_id": "ucb8ec02fb9"
+    },
+    "HeartbeatSubmessageSerializer.lean": {
+      "hash": "a983c4c5abd9",
+      "pass": true,
+      "unit_id": "ucb8ec02fb9"
     }
   },
   "fix_attempts": {
