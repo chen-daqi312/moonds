@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T06:07:26.42681752Z"
+    "renewed": "2026-12-21T06:08:32.381124472Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -152,7 +152,7 @@
     "pb580dfdca5": {
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] its account answers every read of it with a page, not JSON: account 234960c9-7aad-4d68-87fd-00ce7aa98a99, 1h28m18s",
-      "base_ref": "einsteinOS/dev-e0a73fea71"
+      "base_ref": ""
     }
   },
   "passed_pushed": {
@@ -176,33 +176,9 @@
         "include/moonds/rtps/rtps_error_codes.hpp",
         "include/moonds/rtps/rtps_version.hpp"
       ]
-    },
-    "pb580dfdca5": {
-      "pushed": "einsteinOS/dev-e0a73fea71",
-      "sha": "5082012bc83669ae5d2ddebd38f56e0d0f8a269f",
-      "kernel": "executable 2d124fb0c200",
-      "at": "2026-12-21T06:05:04.212929295Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "a365b784-bab0-4c74-b4dc-04a5d02fb155",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/pb580dfdca5.tsv",
-        ".einsteinOS/verify/pb580dfdca5/build.sh",
-        ".einsteinOS/verify/pb580dfdca5/test.sh"
-      ]
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "p34250705b9": {
-      "compile": "pass",
-      "dev_conv": "8fdaf95f-1068-4967-a676-c316316d08e2",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p34250705b9",
@@ -267,7 +243,8 @@
     }
   ],
   "port_pass": {
-    "p89a9f75ec5": true
+    "p89a9f75ec5": true,
+    "pb580dfdca5": true
   },
   "verify_seen": {
     "p34250705b9": true,
