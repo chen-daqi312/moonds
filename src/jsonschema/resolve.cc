@@ -320,6 +320,9 @@ Error resolver::resolve(const Schema* s, const std::string& baseURI, Resolved** 
   owned.push_back(std::move(rs));
   loaded[baseURI] = raw;
   loaded[raw->resolvedInfos[s].uri] = raw;
+  // Register every resource of the document, nested absolute $ids included,
+  // before its references are resolved (cycles must find them).
+  for (const auto& kv : raw->resolvedURIs) resources.emplace(kv.first, std::make_pair(raw, kv.second));
   if (Error e = resolveRefs(raw)) return e;
   *out = raw;
   return Error();
@@ -329,25 +332,42 @@ Error resolver::resolve(const Schema* s, const std::string& baseURI, Resolved** 
 // resolveRefs resolves every $ref (always lexically) and $dynamicRef in rs. A
 // $dynamicRef ends with exactly one of: a lexical target, or the name of a
 // dynamic anchor to look up at validation time.
+// resolveOneRef resolves the $ref (dynamic false) or $dynamicRef of s.
+Error resolver::resolveOneRef(Resolved* rs, const Schema* s, bool dynamic) {
+  const Schema* refSchema = nullptr;
+  std::string frag;
+  if (!dynamic) {
+    if (Error e = resolveRef(rs, s, s->Ref, &refSchema, &frag)) return e;
+    // Whether or not the anchor is dynamic, $ref treats it lexically.
+    rs->resolvedInfos[s].resolvedRef = refSchema;
+    const_cast<Schema*>(s)->resolved_ref_ = refSchema;
+    return Error();
+  }
+  if (Error e = resolveRef(rs, s, s->DynamicRef, &refSchema, &frag)) return e;
+  resolvedInfo& info = rs->resolvedInfos[s];
+  if (!frag.empty()) info.dynamicRefAnchor = frag;  // resolved at validation time
+  else info.resolvedDynamicRef = refSchema;         // behaves like a lexical ref
+  return Error();
+}
+
+// resolveRefs resolves every reference of rs. A reference whose document the
+// loader cannot supply is retried after all the others: one of them may load
+// a document that declares the missing URI as a nested $id, so the result
+// does not depend on the order of the references (the theory's `registry`
+// holds every resource of every document at once).
 Error resolver::resolveRefs(Resolved* rs) {
+  std::vector<std::pair<const Schema*, bool>> deferred;
   for (const Schema* s : rs->Schema()->all()) {
-    if (!s->Ref.empty()) {
-      const Schema* refSchema = nullptr;
-      std::string frag;
-      if (Error e = resolveRef(rs, s, s->Ref, &refSchema, &frag)) return e;
-      // Whether or not the anchor is dynamic, $ref treats it lexically.
-      rs->resolvedInfos[s].resolvedRef = refSchema;
-      const_cast<Schema*>(s)->resolved_ref_ = refSchema;
-    }
-    if (!s->DynamicRef.empty()) {
-      const Schema* refSchema = nullptr;
-      std::string frag;
-      if (Error e = resolveRef(rs, s, s->DynamicRef, &refSchema, &frag)) return e;
-      resolvedInfo& info = rs->resolvedInfos[s];
-      if (!frag.empty()) info.dynamicRefAnchor = frag;  // resolved at validation time
-      else info.resolvedDynamicRef = refSchema;         // behaves like a lexical ref
+    for (bool dynamic : {false, true}) {
+      if ((dynamic ? s->DynamicRef : s->Ref).empty()) continue;
+      Error e = resolveOneRef(rs, s, dynamic);
+      if (!e) continue;
+      if (e.message.rfind("loading ", 0) != 0) return e;
+      deferred.emplace_back(s, dynamic);
     }
   }
+  for (const auto& d : deferred)
+    if (Error e = resolveOneRef(rs, d.first, d.second)) return e;
   return Error();
 }
 
@@ -370,16 +390,26 @@ Error resolver::resolveRef(Resolved* rs, const Schema* s, const std::string& ref
   if (!referenced) {
     Resolved* lrs = nullptr;
     auto lit = loaded.find(fragless);
+    auto rit = resources.find(fragless);
     if (lit != loaded.end()) {
       lrs = lit->second;
+    } else if (rit != resources.end()) {
+      lrs = rit->second.first;
+      referenced = rit->second.second;
     } else {
+      auto fit = failedLoads.find(fragless);
+      if (fit != failedLoads.end()) return fit->second;
       SchemaPtr ls;
-      if (Error e = opts.loader(fragless, &ls)) return Error("loading " + fragless + ": " + e.message);
+      if (Error e = opts.loader(fragless, &ls)) {
+        Error err("loading " + fragless + ": " + e.message);
+        failedLoads.emplace(fragless, err);
+        return err;
+      }
       if (!ls) return Error("loading " + fragless + ": loader returned no schema");
       loadedSchemas.push_back(ls);
       if (Error e = resolve(ls.get(), fragless, &lrs)) return e;
     }
-    referenced = lrs->Schema();
+    if (!referenced) referenced = lrs->Schema();
     assert(referenced != nullptr, "nil referenced schema");
     // Copy the infos of the loaded schema into rs, without overwriting.
     for (auto& kv : lrs->resolvedInfos)
