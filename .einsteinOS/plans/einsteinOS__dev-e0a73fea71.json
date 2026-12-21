@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T06:08:32.381124472Z"
+    "renewed": "2026-12-21T06:09:27.384602284Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -147,35 +147,12 @@
     "p34250705b9": {
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] its account answers every read of it with a page, not JSON: account 234960c9-7aad-4d68-87fd-00ce7aa98a99, 1h32m5s",
-      "base_ref": "einsteinOS/dev-e0a73fea71"
+      "base_ref": ""
     },
     "pb580dfdca5": {
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] its account answers every read of it with a page, not JSON: account 234960c9-7aad-4d68-87fd-00ce7aa98a99, 1h28m18s",
       "base_ref": ""
-    }
-  },
-  "passed_pushed": {
-    "p34250705b9": {
-      "pushed": "einsteinOS/dev-e0a73fea71",
-      "sha": "e9f7aee0f3de6c949b903b0b484389e93acf7858",
-      "kernel": "executable 2d124fb0c200",
-      "at": "2026-12-21T06:06:42.765237163Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "8fdaf95f-1068-4967-a676-c316316d08e2",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/p34250705b9.tsv",
-        ".einsteinOS/verify/p34250705b9/build.sh",
-        ".einsteinOS/verify/p34250705b9/test.sh",
-        "include/moonds/rtps/CDRMessageCreator.hpp",
-        "include/moonds/rtps/MessageReceiver.hpp",
-        "include/moonds/rtps/rtps_error_codes.hpp",
-        "include/moonds/rtps/rtps_version.hpp"
-      ]
     }
   },
   "infra_fails": 0,
@@ -243,6 +220,7 @@
     }
   ],
   "port_pass": {
+    "p34250705b9": true,
     "p89a9f75ec5": true,
     "pb580dfdca5": true
   },
