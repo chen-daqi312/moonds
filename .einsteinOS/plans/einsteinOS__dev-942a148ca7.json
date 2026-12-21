@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T00:49:46.962717337Z"
+    "renewed": "2026-12-21T00:56:00.261883872Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -247,7 +247,12 @@
       "modules": [
         "SchemaValidation.lean"
       ],
-      "reason": "initial plan"
+      "children": [
+        "ud372946a0c",
+        "u47cf55cfbe"
+      ],
+      "reason": "initial plan",
+      "conv": "2498ec72-07ce-493a-be55-f20f3ee57da9"
     },
     {
       "id": "u01136d422f",
@@ -414,6 +419,24 @@
         "RequiredProperties.lean"
       ],
       "reason": "initial plan"
+    },
+    {
+      "id": "ud372946a0c",
+      "parent": "u94d13af949",
+      "modules": [
+        "SchemaValidation.lean"
+      ],
+      "scope": "items: JVal, jsonType, prop, property, fieldZero, properties, isObject, isStruct, numPropertiesBounds, Sch, emptyS, falseS, ofBool, Ann, Ann.merge, Ann.noteEnd, Ann.noteIdx, Ann.noteProps, typeOk, enumOk, constOk, numOk, strOk, localOk, allFold, refStep, allStep, anyStep, oneStep, notStep, ifStep, logicA, containsStep, arrA, depFold, propChecks, patChecks, objA, validateA, validate, draft202012, Validate, validate_succ, validate_zero, plainArr, plainObj, arrA_plain, objA_plain, validate_plain, validate_local_false, allFold_isSome, filterMap_ne_nil_iff, length_filterMap, localOk_empty, validate_empty, validate_false, validate_ofBool, Validate_other_draft, Validate_draft, Validate_undeclared, plainLocal, localOk_plain, type_number_integer, type_integer_fraction, type_mismatch, types_null, types_number_integer, types_mismatch, jsonType_strct, enum_nil, enum_empty, enum_mem, const_ne, const_eq, const_null, minimum_violated, maximum_violated, exclusiveMinimum_bound, exclusiveMaximum_bound, multipleOf_ok, multipleOf_violated, multipleOf_zero, numOk_non_number, minLength_violated, maxLength_violated, maxLength_code_points, pattern_mismatch, pattern_match, strOk_non_string, allOfS, anyOfS, oneOfS, ref_iff, allOf_iff, anyOf_iff, anyOf_empty, oneOf_iff, oneOf_two, not_iff, if_then, if_else, if_no_branch, validateA_empty, validateA_false",
+      "reason": "theory 66194 bytes \u003e budget 65536"
+    },
+    {
+      "id": "u47cf55cfbe",
+      "parent": "u94d13af949",
+      "modules": [
+        "SchemaValidation.lean"
+      ],
+      "scope": "items: prefixItems_short, prefixItems_first, items_after_prefix, items_reject, contains_default, contains_min_zero, maxContains_violated, minContains_violated, minItems_violated, maxItems_violated, uniqueItems_dup, uniqueItems_distinct, arrA_non_array, unevaluatedItems_alone, unevaluatedItems_empty, unevaluatedItems_after_prefix, unevaluatedItems_beyond_prefix, unevaluatedItems_contains, unevaluatedItems_items, unevaluatedItems_via_ref, unevaluatedItems_via_allOf, unevaluatedItems_failed_branch, unevaluatedItems_not, propS, properties_absent, properties_present, required_missing, required_present, additional_false_unknown, additional_false_known, patternProperties_match, patternProperties_nomatch, additional_skips_pattern, additional_ignores_allOf, propertyNames_violated, minProperties_violated, maxProperties_violated, dependentRequired_violated, dependentRequired_absent, dependentSchemas_present, dependentSchemas_absent, objA_non_object, unevaluatedProperties_alone, unevaluatedProperties_properties, unevaluatedProperties_allOf, unevaluatedProperties_dependentSchemas, unevaluatedProperties_after_additional, struct_zero_optional_skipped, struct_zero_required_checked, struct_nonzero_checked, struct_required_zero_present, struct_required_missing, struct_omitempty_zero_not_iterated, struct_nonzero_iterated, struct_minProperties_generous, struct_maxProperties_generous, struct_maxProperties_nonzero, Frame, findDynamic, push, push_pop, findDynamic_push, findDynamic_outermost, findDynamic_skip_static, findDynamic_missing, applyDefaults, applyDefaults_missing, applyDefaults_required, applyDefaults_present, applyDefaults_no_default, applyDefaults_mono, applyDefaultsStruct, applyDefaultsStruct_zero, applyDefaultsStruct_nonzero, applyDefaultsStruct_required, applyDefaultsStruct_length, applyDefaultsV, applyDefaultsV_array, bounds_map, bounds_struct_le, bounds_struct_max, bounds_struct_nonzero, bounds_struct_required, defaultsGuard, defaultsGuard_dynamic, mapKeyGuard, mapKeyGuard_reject, mapKeyGuard_accept, DynRef, dynRefStep, dynRefStep_lexical, dynRefStep_missing, dynRefStep_outermost, dynRefStep_target_fails, DefaultSite, validateDefaults, validateDefaults_none, validateDefaults_valid, validateDefaults_invalid, validateDefaults_dynamic, validateDefaults_own_root, resolveDefaults, resolveDefaults_off, resolveDefaults_on",
+      "reason": "theory 66194 bytes \u003e budget 65536"
     }
   ],
   "state": {
@@ -451,5 +474,8 @@
   "fix_attempts": {},
   "last_failure": {},
   "infra_fails": 0,
+  "verify_seen": {
+    "u94d13af949": true
+  },
   "gates": "build+test+gpu+isa+port+integration"
 }
