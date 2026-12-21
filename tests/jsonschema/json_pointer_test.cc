@@ -51,7 +51,7 @@ static void testArrayIndex() {
   CHECK(arrayIndex("00", 3, &i));
   CHECK(arrayIndex("", 3, &i));
   CHECK(arrayIndex("1a", 3, &i));
-  CHECK(arrayIndex("+1", 3, &i));
+  CHECK(!arrayIndex("+1", 3, &i) && i == 1);  // strconv.Atoi accepts a sign
   CHECK(arrayIndex(" 1", 3, &i));
   CHECK(arrayIndex("99999999999999999999999", 3, &i));
   CHECK(arrayIndex("0", 0, &i));

@@ -55,6 +55,11 @@ if(BUILD_TESTING)
   endforeach()
 endif()
 
+# util port (internal/util/util.go)
+add_library(moonds_util src/util/util.cc)
+target_include_directories(moonds_util PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(moonds_util PRIVATE -Wall -Wextra -Werror)
+
 # jsonschema port (internal/jsonschema/schema.go, validate.go, resolve.go)
 add_library(moonds_jsonschema src/jsonschema/json.cc src/jsonschema/schema.cc
             src/jsonschema/resolve.cc src/jsonschema/validate.cc
@@ -64,6 +69,7 @@ add_library(moonds_jsonschema src/jsonschema/json.cc src/jsonschema/schema.cc
             )
 target_include_directories(moonds_jsonschema PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(moonds_jsonschema PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(moonds_jsonschema PUBLIC moonds_util)
 
 if(BUILD_TESTING)
   add_executable(jsonschema_test tests/jsonschema/jsonschema_test.cc)
@@ -143,4 +149,20 @@ if(BUILD_TESTING)
   target_compile_options(jsonschema_schema_validation_props_test PRIVATE -Wall -Wextra -Werror)
   add_test(NAME jsonschema_schema_validation_props_test
            COMMAND jsonschema_schema_validation_props_test)
+endif()
+
+# unit u0fc05e2bc1: internal/util/util.go (theory module StructFieldJsonInfo)
+if(BUILD_TESTING)
+  add_executable(util_test tests/util/util_test.cc)
+  target_link_libraries(util_test PRIVATE moonds_util)
+  target_compile_options(util_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME util_test COMMAND util_test)
+endif()
+if(BUILD_TESTING)
+  foreach(t json_pointer_props annotations_props equality_props)
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
 endif()

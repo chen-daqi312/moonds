@@ -3,43 +3,24 @@
 
 #include <cctype>
 
+#include "moonds/util/util.h"
+
 namespace moonds {
 namespace jsonschema {
 
 namespace {
 
-// fieldJSONInfo is util.FieldJSONInfo: the JSON name of a struct field,
-// whether it is omitted (unexported, embedded, or tagged "-"), and its tag
-// settings (omitempty, omitzero).
-struct fieldJSONInfo {
-  std::string name;
-  bool omit = false;
-  bool omitempty = false;
-  bool omitzero = false;
-};
-
-fieldJSONInfo jsonInfo(const FieldType& f) {
-  fieldJSONInfo info;
-  // Go exports identifiers that start with an upper-case letter.
-  if (f.Anonymous || f.Name.empty() || !std::isupper(static_cast<unsigned char>(f.Name[0]))) {
-    info.omit = true;
-    return info;
-  }
-  if (f.Tag == "-") {
-    info.omit = true;
-    return info;
-  }
-  size_t comma = f.Tag.find(',');
-  info.name = f.Tag.substr(0, comma);
-  if (info.name.empty()) info.name = f.Name;
-  while (comma != std::string::npos) {
-    size_t next = f.Tag.find(',', comma + 1);
-    std::string opt = f.Tag.substr(comma + 1, next == std::string::npos ? std::string::npos : next - comma - 1);
-    if (opt == "omitempty") info.omitempty = true;
-    if (opt == "omitzero") info.omitzero = true;
-    comma = next;
-  }
-  return info;
+// jsonInfo adapts a FieldType to util.FieldJSONInfo. A field is exported
+// when it is named with an upper-case first letter (Go's rule); embedded
+// fields are not flattened by this port, so they are treated as omitted.
+// An empty Tag stands for a field without a json tag.
+util::JSONInfo jsonInfo(const FieldType& f) {
+  util::StructField sf;
+  sf.Name = f.Name;
+  sf.Exported = !f.Anonymous && !f.Name.empty() &&
+                std::isupper(static_cast<unsigned char>(f.Name[0]));
+  if (!f.Tag.empty()) sf.Tag = f.Tag;
+  return util::FieldJSONInfo(sf);
 }
 
 }  // namespace
@@ -94,14 +75,14 @@ Error typeSchema(const TypePtr& tp, SchemaPtr* out) {
       // no additional properties are allowed
       s->AdditionalProperties = falseSchema();
       for (const FieldType& f : t->fields) {
-        fieldJSONInfo info = jsonInfo(f);
-        if (info.omit) continue;
+        util::JSONInfo info = jsonInfo(f);
+        if (info.Omit) continue;
         SchemaPtr fs;
         if (Error e = typeSchema(f.Typ, &fs))
           return Error("computing schema for field " + f.Name + ": " + e.message);
-        s->Properties[info.name] = fs;
+        s->Properties[info.Name] = fs;
         // Fields marked omitempty or omitzero are optional; all others are required.
-        if (!info.omitempty && !info.omitzero) s->Required.push_back(info.name);
+        if (!info.Setting("omitempty") && !info.Setting("omitzero")) s->Required.push_back(info.Name);
       }
       break;
     }

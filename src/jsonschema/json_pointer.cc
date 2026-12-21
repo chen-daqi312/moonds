@@ -59,13 +59,22 @@ Error parseJSONPointer(const std::string& ptr, std::vector<std::string>* segs) {
 Error arrayIndex(const std::string& seg, size_t n, size_t* out) {
   if (seg == "-") return Error("JSON pointer segment \"-\" (past the end) is not supported");
   if (seg.size() > 1 && seg[0] == '0') return Error("JSON pointer segment \"" + seg + "\" has leading zeroes");
-  if (seg.empty()) return Error("JSON pointer segment \"\" is not an integer");
+  // strconv.Atoi: an optional '+' or '-' sign, then at least one decimal digit.
+  size_t i = 0;
+  bool neg = false;
+  if (!seg.empty() && (seg[0] == '+' || seg[0] == '-')) {
+    neg = seg[0] == '-';
+    i = 1;
+  }
+  if (i == seg.size()) return Error("JSON pointer segment \"" + seg + "\" is not an integer");
   uint64_t v = 0;
-  for (char c : seg) {
+  for (; i < seg.size(); ++i) {
+    char c = seg[i];
     if (c < '0' || c > '9') return Error("JSON pointer segment \"" + seg + "\" is not an integer");
     if (v > (UINT64_MAX - 9) / 10) return Error("JSON pointer segment \"" + seg + "\" is out of bounds");
     v = v * 10 + static_cast<uint64_t>(c - '0');
   }
+  if (neg && v != 0) return Error("JSON pointer segment \"" + seg + "\" is negative");
   if (v >= n) return Error("JSON pointer segment \"" + seg + "\" is out of bounds (length " + std::to_string(n) + ")");
   *out = static_cast<size_t>(v);
   return Error();
