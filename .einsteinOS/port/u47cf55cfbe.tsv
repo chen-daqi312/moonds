@@ -1,0 +1,15 @@
+internal/jsonschema/validate.go	draft202012	src/jsonschema/validate.cc	draft202012
+internal/jsonschema/validate.go	Resolved::Validate	src/jsonschema/validate.cc	Resolved::Validate
+internal/jsonschema/validate.go	Resolved::validateDefaults	src/jsonschema/validate.cc	Resolved::validateDefaults
+internal/jsonschema/validate.go	state	include/moonds/jsonschema/validate.h	state
+internal/jsonschema/validate.go	state::validate	src/jsonschema/validate.cc	state::validate
+internal/jsonschema/validate.go	state::resolveDynamicRef	src/jsonschema/validate.cc	state::resolveDynamicRef
+internal/jsonschema/validate.go	Resolved::ApplyDefaults	src/jsonschema/validate.cc	Resolved::ApplyDefaults
+internal/jsonschema/validate.go	state::applyDefaults	src/jsonschema/validate.cc	state::applyDefaults
+internal/jsonschema/validate.go	property	src/jsonschema/validate.cc	property
+internal/jsonschema/validate.go	properties	src/jsonschema/validate.cc	properties
+internal/jsonschema/validate.go	numPropertiesBounds	src/jsonschema/validate.cc	numPropertiesBounds
+internal/jsonschema/validate.go	propertyMap	include/moonds/jsonschema/validate.h	propertyMap
+internal/jsonschema/validate.go	structProperties	src/jsonschema/validate.cc	structProperties
+internal/jsonschema/validate.go	structPropertiesOf	src/jsonschema/validate.cc	structPropertiesOf
+
