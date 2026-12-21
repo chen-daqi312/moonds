@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T04:09:54.493969841Z"
+    "renewed": "2026-12-21T04:11:40.957933568Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -503,6 +503,21 @@
       "pass": true,
       "unit_id": "u01136d422f"
     },
+    "EvaluationAnnotations.lean": {
+      "hash": "05ca3afdb9d3",
+      "pass": true,
+      "unit_id": "u0fc05e2bc1"
+    },
+    "JsonPointerNavigation.lean": {
+      "hash": "c7aa8dff9ba3",
+      "pass": true,
+      "unit_id": "u0fc05e2bc1"
+    },
+    "JsonValueEquality.lean": {
+      "hash": "86765a6203c9",
+      "pass": true,
+      "unit_id": "u0fc05e2bc1"
+    },
     "LlmModelInterface.lean": {
       "hash": "78e8cc75d064",
       "pass": true,
@@ -523,6 +538,11 @@
       "pass": true,
       "unit_id": "ub30ffd1448"
     },
+    "StructFieldJsonInfo.lean": {
+      "hash": "165d5f71daa3",
+      "pass": true,
+      "unit_id": "u0fc05e2bc1"
+    },
     "ToolInvocation.lean": {
       "hash": "875febd61556",
       "pass": true,
@@ -536,43 +556,7 @@
     ]
   },
   "last_failure": {},
-  "passed_pushed": {
-    "u0fc05e2bc1": {
-      "pushed": "einsteinOS/dev-942a148ca7",
-      "sha": "0f8f21b4e46759980d819a04d1b8cbdcbdc38a26",
-      "kernel": "executable 2d124fb0c200",
-      "at": "2026-12-21T04:08:49.892694819Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "b931472e-f896-4a65-a468-e286db02d218",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u0fc05e2bc1.tsv",
-        ".einsteinOS/verify/u0fc05e2bc1/build.sh",
-        ".einsteinOS/verify/u0fc05e2bc1/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/util/util.h",
-        "src/jsonschema/infer.cc",
-        "src/jsonschema/json_pointer.cc",
-        "src/util/util.cc",
-        "tests/jsonschema/annotations_props_test.cc",
-        "tests/jsonschema/equality_props_test.cc",
-        "tests/jsonschema/json_pointer_props_test.cc",
-        "tests/jsonschema/json_pointer_test.cc",
-        "tests/util/util_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u0fc05e2bc1": {
-      "compile": "pass",
-      "dev_conv": "b931472e-f896-4a65-a468-e286db02d218",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u47cf55cfbe": true,
     "u94d13af949": true,
