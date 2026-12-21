@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T05:46:30.567925383Z"
+    "renewed": "2026-12-21T05:55:53.093154063Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -142,6 +142,27 @@
       "kind": "nothing_written",
       "text": "the conversation wrote no file. what it said last:\n[API Error] its account answers every read of it with a page, not JSON: account 234960c9-7aad-4d68-87fd-00ce7aa98a99, 1h28m18s",
       "base_ref": "einsteinOS/dev-e0a73fea71"
+    }
+  },
+  "passed_pushed": {
+    "ufd0e6a9248": {
+      "pushed": "einsteinOS/dev-e0a73fea71",
+      "sha": "d8976d774185d0371805c97acf1b09f3c221cb07",
+      "kernel": "executable 2d124fb0c200",
+      "at": "2026-12-21T05:55:34.497644737Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "9f224fd6-da87-4136-972a-eb6cbf9aa417",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/ufd0e6a9248.tsv",
+        ".einsteinOS/verify/ufd0e6a9248/build.sh",
+        ".einsteinOS/verify/ufd0e6a9248/test.sh",
+        "include/moonds/rtps/CDRMessageCreator.hpp",
+        "include/moonds/rtps/rtps_messages.hpp"
+      ]
     }
   },
   "infra_fails": 0,
