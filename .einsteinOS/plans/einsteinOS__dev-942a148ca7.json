@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 47639,
     "started": "2026-12-20T19:37:57.718863471Z",
-    "renewed": "2026-12-21T04:11:40.957933568Z"
+    "renewed": "2026-12-21T04:34:49.929367451Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -560,6 +560,7 @@
   "verify_seen": {
     "u47cf55cfbe": true,
     "u94d13af949": true,
+    "ub41b73b92d": true,
     "ud372946a0c": true
   },
   "gates": "build+test+gpu+isa+port+integration"
