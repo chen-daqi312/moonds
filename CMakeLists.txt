@@ -248,3 +248,18 @@ if(BUILD_TESTING)
   target_compile_options(jsonschema_type_keyword_validation_test PRIVATE -Wall -Wextra -Werror)
   add_test(NAME jsonschema_type_keyword_validation_test COMMAND jsonschema_type_keyword_validation_test)
 endif()
+
+# unit u21db8ae5b0: unevaluatedItems.json (UnevaluatedItemsValidation): every
+# theorem gN_tK of the module is a test in unevaluated_items.json, run by name
+# from one Register group per sentence of the semantics. TypeSchemaInference
+# reuses the u3ce9aa2bb5 test (jsonschema_type_schema_inference_test).
+if(BUILD_TESTING)
+  add_executable(jsonschema_unevaluated_items_validation_test
+                 tests/jsonschema/unevaluated_items_validation_test.cc)
+  target_link_libraries(jsonschema_unevaluated_items_validation_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_unevaluated_items_validation_test PRIVATE -Wall -Wextra -Werror)
+  target_compile_definitions(jsonschema_unevaluated_items_validation_test PRIVATE
+    UNEVALUATED_ITEMS_TESTDATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/jsonschema/unevaluated_items.json")
+  add_test(NAME jsonschema_unevaluated_items_validation_test
+           COMMAND jsonschema_unevaluated_items_validation_test)
+endif()

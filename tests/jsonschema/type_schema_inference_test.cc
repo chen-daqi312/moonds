@@ -1,6 +1,7 @@
 // Tests for unit u3ce9aa2bb5, module TypeSchemaInference
 // (internal/jsonschema/infer.go: For, ForType, typeSchema). One Register
-// group per sentence of the module (one per theorem docstring).
+// group per sentence of the module (one per theorem docstring), and one per
+// sentence of its "Source semantics" (unit u21db8ae5b0).
 #include <array>
 #include <complex>
 #include <cstdio>
@@ -216,6 +217,86 @@ static Register g32("`For[T]` is `ForType` of `T`.", [] {
   CHECK(a->Type == b->Type && b->Type == c->Type && a->Items->Type == b->Items->Type);
   SchemaPtr x, y;
   CHECK(static_cast<bool>(For<std::function<void()>>(&x)) && static_cast<bool>(ForType(kFunc, &y)));
+});
+
+// § Source semantics (unit u21db8ae5b0): one group per sentence.
+static const std::vector<Kind> kIntKinds = {Kind::Int,  Kind::Int8,   Kind::Int16,  Kind::Int32,  Kind::Int64,
+                                            Kind::Uint, Kind::Uint8,  Kind::Uint16, Kind::Uint32, Kind::Uint64,
+                                            Kind::Uintptr};
+static Register src1(
+    "bool -> boolean; every signed/unsigned integer kind and uintptr -> integer; float32/float64 -> number; "
+    "string -> string; an interface is unrestricted.", [] {
+  CHECK(isTyped(ok(TypeFor<bool>()), "boolean"));
+  for (Kind k : kIntKinds) CHECK(isTyped(ok(makeType(k, "k")), "integer"));
+  CHECK(isTyped(ok(TypeFor<float>()), "number"));
+  CHECK(isTyped(ok(TypeFor<double>()), "number"));
+  CHECK(isTyped(ok(TypeFor<std::string>()), "string"));
+  CHECK(isEmpty(ok(TypeFor<Value>())));
+});
+static Register src2(
+    "A map must have string keys and becomes an object whose additionalProperties is the value schema; slices "
+    "and arrays become array with an items schema, and an array of length n also gets minItems = maxItems = n.", [] {
+  SchemaPtr m = ok(TypeFor<std::map<std::string, double>>());
+  CHECK(m->Type == "object" && m->AdditionalProperties && isTyped(m->AdditionalProperties, "number"));
+  CHECK(fails(TypeFor<std::map<int, double>>()));
+  CHECK(fails(mapOf(TypeFor<bool>(), kStr)));
+  SchemaPtr s = ok(TypeFor<std::vector<std::string>>());
+  CHECK(s->Type == "array" && s->Items && isTyped(s->Items, "string") && !s->MinItems && !s->MaxItems);
+  SchemaPtr a = ok(TypeFor<std::array<bool, 3>>());
+  CHECK(a->Type == "array" && a->Items && isTyped(a->Items, "boolean"));
+  CHECK(a->MinItems && *a->MinItems == 3 && a->MaxItems && *a->MaxItems == 3);
+  SchemaPtr z = ok(arrayOf(0, kInt));
+  CHECK(z->MinItems && *z->MinItems == 0 && z->MaxItems && *z->MaxItems == 0);
+});
+static Register src3(
+    "A struct becomes an object that forbids additional properties; its properties are its non-omitted fields "
+    "under their JSON names, and every field not marked omitempty or omitzero is required, in declaration order.", [] {
+  TypePtr st = StructOf("S", {FieldType{"Zeta", "", kInt, false},
+                              FieldType{"Alpha", "alpha_name", kStr, false},
+                              FieldType{"Skipped", "-", kFunc, false},
+                              FieldType{"hidden", "", kFunc, false},
+                              FieldType{"Opt", ",omitempty", kInt, false},
+                              FieldType{"Zero", "zero,omitzero", kInt, false},
+                              FieldType{"Mid", "", TypeFor<bool>(), false}});
+  SchemaPtr s = ok(st);
+  CHECK(s->Type == "object" && isFalse(s->AdditionalProperties));
+  CHECK(s->Properties.size() == 5);
+  CHECK(s->Properties.count("Zeta") && s->Properties.count("alpha_name") && s->Properties.count("Opt") &&
+        s->Properties.count("zero") && s->Properties.count("Mid"));
+  CHECK(!s->Properties.count("Alpha") && !s->Properties.count("Skipped") && !s->Properties.count("hidden"));
+  CHECK(isTyped(s->Properties["alpha_name"], "string"));
+  CHECK((s->Required == std::vector<std::string>{"Zeta", "alpha_name", "Mid"}));
+});
+static Register src4(
+    "Pointers are followed; if any pointer was followed and the pointee has a single type, the result instead "
+    "allows [\"null\", type] (so Type and Types stay exclusive).", [] {
+  for (TypePtr t : {ptrTo(kInt), ptrTo(ptrTo(kInt)), ptrTo(ptrTo(ptrTo(kInt)))}) {
+    SchemaPtr s = ok(t);
+    CHECK(s->Type.empty() && (s->Types == std::vector<std::string>{"null", "integer"}));
+  }
+  SchemaPtr st = ok(ptrTo(field1("A", "", kInt)));
+  CHECK(st->Type.empty() && (st->Types == std::vector<std::string>{"null", "object"}));
+  CHECK(isFalse(st->AdditionalProperties) && (st->Required == std::vector<std::string>{"A"}));
+  CHECK(isEmpty(ok(ptrTo(TypeFor<Value>()))));
+  SchemaPtr in = ok(sliceOf(ptrTo(kStr)));  // the slice itself is not nullable
+  CHECK(in->Type == "array" && in->Types.empty() && (in->Items->Types == std::vector<std::string>{"null", "string"}));
+});
+static Register src5(
+    "Functions, complex numbers, channels and unsafe pointers are unsupported (error), and errors in "
+    "element/field types propagate.", [] {
+  for (TypePtr t : {kFunc, TypeFor<std::complex<float>>(), TypeFor<std::complex<double>>(),
+                    makeType(Kind::Chan, "chan int"), TypeFor<void*>()}) {
+    CHECK(fails(t));
+    CHECK(fails(ptrTo(t)));
+    CHECK(fails(sliceOf(t)));
+    CHECK(fails(arrayOf(2, t)));
+    CHECK(fails(mapOf(kStr, t)));
+    CHECK(fails(field1("F", "", t)));
+    CHECK(fails(sliceOf(field1("F", "", sliceOf(t)))));
+  }
+  SchemaPtr s;
+  Error e = For<std::vector<std::function<void()>>>(&s);
+  CHECK(static_cast<bool>(e) && e.message.find("computing element schema") != std::string::npos);
 });
 
 int main() {
