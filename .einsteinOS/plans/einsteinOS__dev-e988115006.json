@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 49992,
     "started": "2026-12-22T07:29:08.705015638Z",
-    "renewed": "2026-12-22T13:06:45.382582055Z"
+    "renewed": "2026-12-22T13:19:37.172050532Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -470,12 +470,26 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "in_progress": {
+  "passed_pushed": {
     "ub06bc4f74e": {
-      "kind": "compile_fail",
-      "text": "[THE COMPILER'S ERRORS — every 'error:' line of build.sh's whole output, each with the two lines after it and the notes that follow it, each with its two]\n/tmp/einsteinos_verify_ub06bc4f74e/tests/jsonschema/contains_array_matching_test.cc:142:17: error: redefinition of 'Register s2'\n  142 | static Register s2(\"S2 empty array never satisfies contains; contains:false rejects every array\", [] {\n      |                 ^~\n/tmp/einsteinos_verify_ub06bc4f74e/tests/jsonschema/contains_array_matching_test.cc:100:17: note: 'Register s2' previously declared here\n  100 | static Register s2(\"S2 empty array never satisfies contains; contains:false rejects every array\", [] {\n      |                 ^~\n/tmp/einsteinos_verify_ub06bc4f74e/tests/jsonschema/contains_array_matching_test.cc:155:17: error: redefinition of 'Register s3'\n  155 | static Register s3(\"S3 non-array instances are ignored by contains\", [] {\n      |                 ^~\n/tmp/einsteinos_verify_ub06bc4f74e/tests/jsonschema/contains_array_matching_test.cc:113:17: note: 'Register s3' previously declared here\n  113 | static Register s3(\"S3 non-array instances are ignored by contains\", [] {\n      |                 ^~\n/tmp/einsteinos_verify_ub06bc4f74e/tests/jsonschema/contains_array_matching_test.cc:167:17: error: redefinition of 'Register s4'\n  167 | static Register s4(\"S4 items and contains are independent conjuncts; if:false in contains routes to else\", [] {\n      |                 ^~\n/tmp/einsteinos_verify_ub06bc4f74e/tests/jsonschema/contains_array_matching_test.cc:125:17: note: 'Register s4' previously declared here\n  125 | static Register s4(\"S4 items and contains are independent conjuncts; if:false in contains routes to else\", [] {\n      |                 ^~\n[THE END OF build.sh'S OUTPUT]\n…red here\n  125 | static Register s4(\"S4 items and contains are independent conjuncts; if:false in contains routes to else\", [] {\n      |                 ^~\nmake[2]: *** [CMakeFiles/jsonschema_contains_array_matching_test.dir/build.make:76: CMakeFiles/jsonschema_contains_array_matching_test.dir/tests/jsonschema/contains_array_matching_test.cc.o] Error 1\nmake[1]: *** [CMakeFiles/Makefile2:1954: CMakeFiles/jsonschema_contains_array_matching_test.dir/all] Error 2\nmake[1]: *** Waiting for unfinished jobs....\n[ 76%] Linking CXX executable jsonschema_annotations_test\n[ 76%] Built target jsonschema_annotations_test\n[ 77%] Linking CXX executable jsonschema_equality_props_test\n[ 78%] Linking CXX executable jsonschema_annotations_props_test\n[ 79%] Linking CXX executable jsonschema_json_pointer_props_test\n[ 79%] Built target jsonschema_equality_props_test\n[ 79%] Built target jsonschema_annotations_props_test\n[ 79%] Built target jsonschema_json_pointer_props_test\n[ 80%] Linking CXX executable jsonschema_util_test\n[ 80%] Built target jsonschema_util_test\n[ 82%] Linking CXX executable jsonschema_additional_properties_validation_test\n[ 83%] Linking CXX executable jsonschema_json_pointer_test\n[ 84%] Linking CXX executable jsonschema_default_annotation_test\n[ 84%] Built target jsonschema_additional_properties_validation_test\n[ 84%] Built target jsonschema_json_pointer_test\n[ 84%] Built target jsonschema_default_annotation_test\n[ 85%] Linking CXX executable jsonschema_schema_validation_test\n[ 86%] Linking CXX executable jsonschema_remote_ref_resolution_test\n[ 87%] Linking CXX executable jsonschema_object_model_conformance_test\n[ 87%] Built target jsonschema_schema_validation_test\n[ 87%] Built target jsonschema_remote_ref_resolution_test\n[ 87%] Built target jsonschema_object_model_conformance_test\n[ 88%] Linking CXX executable jsonschema_test\n[ 88%] Built target jsonschema_test\n[ 89%] Linking CXX executable jsonschema_type_schema_inference_test\n[ 89%] Built target jsonschema_type_schema_inference_test\n[ 91%] Linking CXX executable jsonschema_instance_validation_test\n[ 92%] Linking CXX executable jsonschema_reference_resolution_test\n[ 92%] Built target jsonschema_instance_validation_test\n[ 92%] Built target jsonschema_reference_resolution_test\n[ 93%] Linking CXX executable jsonschema_resolve_test\n[ 93%] Built target jsonschema_resolve_test\n[ 94%] Linking CXX executable jsonschema_local_ref_resolution_test\n[ 94%] Built target jsonschema_local_ref_resolution_test\n[ 95%] Linking CXX executable jsonschema_json_schema_core_test\n[ 96%] Linking CXX executable jsonschema_infer_test\n[ 96%] Built target jsonschema_json_schema_core_test\n[ 96%] Built target jsonschema_infer_test\n[ 97%] Linking CXX executable jsonschema_schema_reference_resolution_test\n[ 97%] Built target jsonschema_schema_reference_resolution_test\n[ 98%] Linking CXX executable jsonschema_schema_validation_props_test\n[ 98%] Built target jsonschema_schema_validation_props_test\nmake: *** [Makefile:101: all] Error 2",
-      "base_ref": "einsteinOS/dev-e988115006-wip-ub06bc4f74e",
-      "base_sha": "80d16169b1051b333ee7961baee08f7421cfc2a0"
+      "pushed": "einsteinOS/dev-e988115006",
+      "sha": "0d3969f2dff45534c0e295ce418c8bf0bbc4d22a",
+      "kernel": "executable ff01b4e9fb72",
+      "at": "2026-12-22T13:18:47.421700617Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "8338fba4-de50-4145-8734-0b455056026e",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/ub06bc4f74e.tsv",
+        ".einsteinOS/verify/ub06bc4f74e/build.sh",
+        ".einsteinOS/verify/ub06bc4f74e/test.sh",
+        "CMakeLists.txt",
+        "tests/jsonschema/contains_array_matching_test.cc",
+        "tests/jsonschema/default_annotation_test.cc"
+      ]
     }
   },
   "infra_fails": 0,
