@@ -241,7 +241,7 @@ theorem end_readonly (ic : InvocationCtx) (e : Option Err) :
 /-- How a step finishes. -/
 inductive StepEnd
   | final
-  | transfer (to : String)
+  | transfer («to» : String)
   | endInvocation
   | continue
   deriving DecidableEq, Repr
