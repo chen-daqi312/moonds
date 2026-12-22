@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 49992,
     "started": "2026-12-22T07:29:08.705015638Z",
-    "renewed": "2026-12-22T11:50:22.686590227Z"
+    "renewed": "2026-12-22T12:07:52.737969894Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -412,5 +412,29 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
-  "infra_fails": 0
+  "passed_pushed": {
+    "u05ef70e253": {
+      "pushed": "einsteinOS/dev-e988115006",
+      "sha": "188391c61a08568bcf381d064a212132c4426b53",
+      "kernel": "executable ff01b4e9fb72",
+      "at": "2026-12-22T12:07:11.234338885Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "29bb4fde-7f02-41fd-8705-d9c698d12e09",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u05ef70e253.tsv",
+        ".einsteinOS/verify/u05ef70e253/build.sh",
+        ".einsteinOS/verify/u05ef70e253/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/jsonschema/resolve.h",
+        "src/jsonschema/resolve.cc",
+        "tests/jsonschema/local_ref_resolution_test.cc"
+      ]
+    }
+  },
+  "infra_fails": 0,
+  "gates": "build+test+gpu+isa+port+integration"
 }
