@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 49992,
     "started": "2026-12-22T07:29:08.705015638Z",
-    "renewed": "2026-12-22T14:44:50.196845163Z"
+    "renewed": "2026-12-22T14:52:34.317816114Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -545,6 +545,31 @@
       "pass": true,
       "unit_id": "uca2a0c4e2a"
     },
+    "JsonSchemaPatternProperties.lean": {
+      "hash": "cc518da7385e",
+      "pass": true,
+      "unit_id": "u0f3f17316c"
+    },
+    "JsonSchemaPrefixItems.lean": {
+      "hash": "c544924e3755",
+      "pass": true,
+      "unit_id": "u0f3f17316c"
+    },
+    "JsonSchemaProperties.lean": {
+      "hash": "1a9447935622",
+      "pass": true,
+      "unit_id": "u0f3f17316c"
+    },
+    "JsonValueEquality.lean": {
+      "hash": "ca7383cba538",
+      "pass": true,
+      "unit_id": "u0f3f17316c"
+    },
+    "LlmModelInterface.lean": {
+      "hash": "78e8cc75d064",
+      "pass": true,
+      "unit_id": "u0f3f17316c"
+    },
     "LocalRefResolution.lean": {
       "hash": "86897b827903",
       "pass": true,
@@ -563,36 +588,7 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "u0f3f17316c": {
-      "pushed": "einsteinOS/dev-e988115006",
-      "sha": "321dd5de776c830f7347e8cc74c692ae6723ab08",
-      "kernel": "executable ff01b4e9fb72",
-      "at": "2026-12-22T14:42:13.235868198Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "7ddcf5c6-48d2-480d-b1fa-4123f259b4d3",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u0f3f17316c.tsv",
-        ".einsteinOS/verify/u0f3f17316c/build.sh",
-        ".einsteinOS/verify/u0f3f17316c/test.sh",
-        "tests/jsonschema/pattern_properties_test.cc",
-        "tests/jsonschema/prefix_items_test.cc",
-        "tests/jsonschema/properties_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u0f3f17316c": {
-      "compile": "pass",
-      "dev_conv": "7ddcf5c6-48d2-480d-b1fa-4123f259b4d3",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u0f3f17316c": true,
     "u89fc1fad63": true,
