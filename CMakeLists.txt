@@ -191,3 +191,15 @@ if(BUILD_TESTING)
     add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
   endforeach()
 endif()
+
+# unit u9354b353b7: additionalProperties.json (AdditionalPropertiesValidation);
+# AgentInvocationContext / AgentRunner reuse the ub30ffd1448 tests. One test
+# group per sentence of each module's semantics.
+if(BUILD_TESTING)
+  add_executable(jsonschema_additional_properties_validation_test
+                 tests/jsonschema/additional_properties_validation_test.cc)
+  target_link_libraries(jsonschema_additional_properties_validation_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_additional_properties_validation_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME jsonschema_additional_properties_validation_test
+           COMMAND jsonschema_additional_properties_validation_test)
+endif()
