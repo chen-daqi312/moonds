@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 49992,
     "started": "2026-12-22T07:29:08.705015638Z",
-    "renewed": "2026-12-22T14:34:44.285259179Z"
+    "renewed": "2026-12-22T14:43:29.644894755Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -562,12 +562,26 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "in_progress": {
+  "passed_pushed": {
     "u0f3f17316c": {
-      "kind": "compile_fail",
-      "text": "[THE COMPILER'S ERRORS — every 'error:' line of build.sh's whole output, each with the two lines after it and the notes that follow it, each with its two]\n(.text+0x24): undefined reference to `main'\ncollect2: error: ld returned 1 exit status\n\n[WHERE THE WORKSPACE'S SOURCES WRITE THE FUNCTIONS THE LINK FOUND NO DEFINITION OF — measured from the sources, no object file of the build being in the workspace]\n  main:\n    tests/adk/agent_runner_test.cc:23: int main() {\n    tests/adk/agent_test.cc:20: int main() {\n    tests/adk/conversation_event_test.cc:15: int main() {\n    tests/adk/event_test.cc:12: int main() {\n[THE END OF build.sh'S OUTPUT]\n…ditional_properties_validation_test.dir/tests/jsonschema/additional_properties_validation_test.cc.o\n[ 75%] Linking CXX executable jsonschema_annotations_test\n[ 75%] Built target jsonschema_annotations_test\n[ 76%] Linking CXX executable jsonschema_equality_props_test\n[ 78%] Linking CXX executable jsonschema_annotations_props_test\n[ 79%] Linking CXX executable jsonschema_json_pointer_props_test\n[ 79%] Built target jsonschema_equality_props_test\n[ 79%] Built target jsonschema_annotations_props_test\n[ 79%] Built target jsonschema_json_pointer_props_test\n[ 80%] Linking CXX executable jsonschema_util_test\n[ 80%] Built target jsonschema_util_test\n[ 81%] Linking CXX executable jsonschema_additional_properties_validation_test\n[ 82%] Linking CXX executable jsonschema_json_pointer_test\n[ 83%] Linking CXX executable jsonschema_default_annotation_test\n[ 83%] Built target jsonschema_additional_properties_validation_test\n[ 83%] Built target jsonschema_json_pointer_test\n[ 84%] Linking CXX executable jsonschema_contains_array_matching_test\n[ 84%] Built target jsonschema_default_annotation_test\n[ 84%] Built target jsonschema_contains_array_matching_test\n[ 85%] Linking CXX executable jsonschema_dynamic_ref_resolution_test\n[ 85%] Built target jsonschema_dynamic_ref_resolution_test\n[ 86%] Linking CXX executable jsonschema_remote_ref_resolution_test\n[ 87%] Linking CXX executable jsonschema_schema_validation_test\n[ 89%] Linking CXX executable jsonschema_object_model_conformance_test\n[ 89%] Built target jsonschema_remote_ref_resolution_test\n[ 89%] Built target jsonschema_schema_validation_test\n[ 89%] Built target jsonschema_object_model_conformance_test\n[ 90%] Linking CXX executable jsonschema_test\n[ 90%] Built target jsonschema_test\n[ 91%] Linking CXX executable jsonschema_type_schema_inference_test\n[ 91%] Built target jsonschema_type_schema_inference_test\n[ 92%] Linking CXX executable jsonschema_instance_validation_test\n[ 93%] Linking CXX executable jsonschema_reference_resolution_test\n[ 93%] Built target jsonschema_instance_validation_test\n[ 93%] Built target jsonschema_reference_resolution_test\n[ 94%] Linking CXX executable jsonschema_resolve_test\n[ 94%] Built target jsonschema_resolve_test\n[ 95%] Linking CXX executable jsonschema_local_ref_resolution_test\n[ 95%] Built target jsonschema_local_ref_resolution_test\n[ 96%] Linking CXX executable jsonschema_infer_test\n[ 97%] Linking CXX executable jsonschema_json_schema_core_test\n[ 97%] Built target jsonschema_infer_test\n[ 97%] Built target jsonschema_json_schema_core_test\n[ 98%] Linking CXX executable jsonschema_schema_reference_resolution_test\n[ 98%] Built target jsonschema_schema_reference_resolution_test\n[100%] Linking CXX executable jsonschema_schema_validation_props_test\n[100%] Built target jsonschema_schema_validation_props_test\n/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':\n(.text+0x24): undefined reference to `main'\ncollect2: error: ld returned 1 exit status",
-      "base_ref": "einsteinOS/dev-e988115006-wip-u0f3f17316c",
-      "base_sha": "19ae116ca65f04dd09e3feb5258c4e8a5ecc0d2a"
+      "pushed": "einsteinOS/dev-e988115006",
+      "sha": "321dd5de776c830f7347e8cc74c692ae6723ab08",
+      "kernel": "executable ff01b4e9fb72",
+      "at": "2026-12-22T14:42:13.235868198Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "7ddcf5c6-48d2-480d-b1fa-4123f259b4d3",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u0f3f17316c.tsv",
+        ".einsteinOS/verify/u0f3f17316c/build.sh",
+        ".einsteinOS/verify/u0f3f17316c/test.sh",
+        "tests/jsonschema/pattern_properties_test.cc",
+        "tests/jsonschema/prefix_items_test.cc",
+        "tests/jsonschema/properties_test.cc"
+      ]
     }
   },
   "infra_fails": 0,
