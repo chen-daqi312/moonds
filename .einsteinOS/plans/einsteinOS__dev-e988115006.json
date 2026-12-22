@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 49992,
     "started": "2026-12-22T07:29:08.705015638Z",
-    "renewed": "2026-12-22T15:35:09.612953401Z"
+    "renewed": "2026-12-22T15:55:07.599546374Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -630,6 +630,29 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "u21db8ae5b0": {
+      "pushed": "einsteinOS/dev-e988115006",
+      "sha": "e18a79a83bf6f9f281ee16425a40ae6e3da17b62",
+      "kernel": "executable ff01b4e9fb72",
+      "at": "2026-12-22T15:54:25.039485115Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "0953d451-f700-45ec-80bc-406c6cada09f",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u21db8ae5b0.tsv",
+        ".einsteinOS/verify/u21db8ae5b0/build.sh",
+        ".einsteinOS/verify/u21db8ae5b0/test.sh",
+        "CMakeLists.txt",
+        "tests/jsonschema/type_schema_inference_test.cc",
+        "tests/jsonschema/unevaluated_items.json",
+        "tests/jsonschema/unevaluated_items_validation_test.cc"
+      ]
+    }
+  },
   "infra_fails": 0,
   "verify_seen": {
     "u0f3f17316c": true,
