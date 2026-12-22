@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 49992,
     "started": "2026-12-22T07:29:08.705015638Z",
-    "renewed": "2026-12-22T14:56:09.103227569Z"
+    "renewed": "2026-12-22T15:07:20.069171293Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -598,6 +598,27 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "u29fe748f0c": {
+      "pushed": "einsteinOS/dev-e988115006",
+      "sha": "b153e06c6bd4b59daeb92ae15f63241cc3e78267",
+      "kernel": "executable ff01b4e9fb72",
+      "at": "2026-12-22T15:06:24.752817835Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "d5e72d2c-9abf-4e48-84e9-f4de12210f2c",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u29fe748f0c.tsv",
+        ".einsteinOS/verify/u29fe748f0c/build.sh",
+        ".einsteinOS/verify/u29fe748f0c/test.sh",
+        "CMakeLists.txt",
+        "tests/jsonschema/required_properties_test.cc"
+      ]
+    }
+  },
   "infra_fails": 0,
   "verify_seen": {
     "u0f3f17316c": true,
