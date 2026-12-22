@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 49992,
     "started": "2026-12-22T07:29:08.705015638Z",
-    "renewed": "2026-12-22T13:44:07.080846201Z"
+    "renewed": "2026-12-22T13:44:46.425461248Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -496,6 +496,14 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "in_progress": {
+    "u89fc1fad63": {
+      "kind": "port_incomplete",
+      "text": "port_incomplete: 4 of the 7 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  internal/jsonschema/annotations.go annotations::noteIndex → include/moonds/jsonschema/annotations.h:annotations::noteIndex: not defined in that file\n  internal/jsonschema/annotations.go annotations::noteEndIndex → include/moonds/jsonschema/annotations.h:annotations::noteEndIndex: not defined in that file\n  internal/jsonschema/annotations.go annotations::noteProperty → include/moonds/jsonschema/annotations.h:annotations::noteProperty: not defined in that file\n  internal/jsonschema/annotations.go annotations::noteProperties → include/moonds/jsonschema/annotations.h:annotations::noteProperties: not defined in that file",
+      "base_ref": "einsteinOS/dev-e988115006-wip-u89fc1fad63",
+      "base_sha": "d231d75678b475cffb2c3da0785f2d959440c9f7"
+    }
+  },
   "infra_fails": 0,
   "verify_seen": {
     "u89fc1fad63": true,
