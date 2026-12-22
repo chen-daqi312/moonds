@@ -228,3 +228,13 @@ if(BUILD_TESTING)
   add_test(NAME jsonschema_dynamic_ref_resolution_test
            COMMAND jsonschema_dynamic_ref_resolution_test)
 endif()
+
+# unit u29fe748f0c: required.json (RequiredProperties). SessionStore and
+# SchemaReferenceResolution reuse the ub30ffd1448 / u3ce9aa2bb5 tests. One test
+# group per sentence of each module's semantics.
+if(BUILD_TESTING)
+  add_executable(jsonschema_required_properties_test tests/jsonschema/required_properties_test.cc)
+  target_link_libraries(jsonschema_required_properties_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_required_properties_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME jsonschema_required_properties_test COMMAND jsonschema_required_properties_test)
+endif()
