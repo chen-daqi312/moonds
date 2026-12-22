@@ -238,3 +238,13 @@ if(BUILD_TESTING)
   target_compile_options(jsonschema_required_properties_test PRIVATE -Wall -Wextra -Werror)
   add_test(NAME jsonschema_required_properties_test COMMAND jsonschema_required_properties_test)
 endif()
+
+# unit u9e20b02f0e: type.json (TypeKeywordValidation). StructFieldJsonInfo and
+# ToolInvocation reuse the u0fc05e2bc1 / ub30ffd1448 tests (util_test,
+# adk_tool_invocation_test). One test group per sentence of the semantics.
+if(BUILD_TESTING)
+  add_executable(jsonschema_type_keyword_validation_test tests/jsonschema/type_keyword_validation_test.cc)
+  target_link_libraries(jsonschema_type_keyword_validation_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_type_keyword_validation_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME jsonschema_type_keyword_validation_test COMMAND jsonschema_type_keyword_validation_test)
+endif()

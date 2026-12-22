@@ -18,6 +18,9 @@ struct Rat {
   std::string den = "1";
   bool operator==(const Rat& o) const { return sign == o.sign && num == o.num && den == o.den; }
   bool operator!=(const Rat& o) const { return !(*this == o); }
+  // isInteger is big.Rat.IsInt (theory: isInt): the fractional part is zero,
+  // so 1.0 normalises to 1/1 and is an integer.
+  bool isInteger() const { return den == "1"; }
 };
 
 // ---- port: equalValue ----

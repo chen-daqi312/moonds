@@ -39,6 +39,36 @@ bool isMultiple(double n, double m) {
   return std::fabs(q - std::round(q)) <= 1e-9 * std::max(1.0, std::fabs(q));
 }
 
+// tyOk (theory TypeKeywordValidation: tyOk; Go: the jsonType comparison of
+// the "type" keyword) says whether instance x has the JSON type named t.
+Value::Array listOf(const std::vector<std::string>& ts) {
+  Value::Array a;
+  for (auto& t : ts) a.emplace_back(t);
+  return a;
+}
+
+bool tyOk(const std::string& t, const Value& x) {
+  // "integer" accepts numbers whose fractional part is zero, such as 1.0:
+  // the number is judged by its normalised rational, not by its spelling.
+  // It rejects a number with a fractional part (1.1) and every non-number:
+  // only a number can be an integer, so the branch decides on its own.
+  if (t == "integer") {
+    bool num = false;
+    Rat r = jsonNumber(x, &num);
+    return num && r.isInteger();
+  }
+  // "number" accepts integers and decimals alike: every JSON number.
+  if (t == "number") return x.is_number();
+  // A string is judged by its kind, never by its text: "1" is a string and
+  // never an integer or a number, and every string (even "") is a string.
+  if (t == "string") return x.is_string();
+  // "boolean" accepts only true and false; 0 and 1 are numbers, not booleans.
+  if (t == "boolean") return x.is_bool();
+  // "null" accepts only null: false, 0 and "" are falsy but not null.
+  if (t == "null") return x.is_null();
+  return jsonType(x) == t;
+}
+
 }  // namespace
 
 // ---- port: draft202012 ----
@@ -95,14 +125,16 @@ Error state::validate(const Value& instance, const Schema* schema, annotations* 
     std::string got = TypeName(instance);
     bool ok;
     if (!schema->Type.empty()) {
-      ok = got == schema->Type || (got == "integer" && schema->Type == "number");
+      ok = tyOk(schema->Type, instance);
     } else {
+      // A list of types accepts an instance matching any member (["integer",
+      // "string"] accepts 1 and "foo" but not 1.1).
       auto& ts = schema->Types;
-      ok = std::find(ts.begin(), ts.end(), got) != ts.end() ||
-           (got == "integer" && std::find(ts.begin(), ts.end(), "number") != ts.end());
+      ok = std::any_of(ts.begin(), ts.end(), [&](const std::string& t) { return tyOk(t, instance); });
     }
     if (!ok) return fail("type: " + instance.dump() + " has type \"" + got + "\", want " +
-                         (schema->Type.empty() ? "one of the listed types" : "\"" + schema->Type + "\""));
+                         (schema->Type.empty() ? "one of " + Value(listOf(schema->Types)).dump()
+                                                                : "\"" + schema->Type + "\""));
   }
   // enum: nil means absent; otherwise some element must equal the instance,
   // so an empty enum rejects everything.
