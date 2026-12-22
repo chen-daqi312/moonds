@@ -1,0 +1,7 @@
+internal/jsonschema/annotations.go	annotations	include/moonds/jsonschema/annotations.h	annotations
+internal/jsonschema/annotations.go	annotations::noteIndex	include/moonds/jsonschema/annotations.h	annotations::noteIndex
+internal/jsonschema/annotations.go	annotations::noteEndIndex	include/moonds/jsonschema/annotations.h	annotations::noteEndIndex
+internal/jsonschema/annotations.go	annotations::noteProperty	include/moonds/jsonschema/annotations.h	annotations::noteProperty
+internal/jsonschema/annotations.go	annotations::noteProperties	include/moonds/jsonschema/annotations.h	annotations::noteProperties
+internal/jsonschema/annotations.go	annotations::merge	include/moonds/jsonschema/annotations.h	annotations::merge
+internal/jsonschema/annotations.go	merge	include/moonds/jsonschema/annotations.h	merge

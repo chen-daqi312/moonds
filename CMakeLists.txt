@@ -216,3 +216,15 @@ if(BUILD_TESTING)
     add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
   endforeach()
 endif()
+
+# unit u89fc1fad63: dynamicRef.json (DynamicRefResolution) and annotations.go
+# (EvaluationAnnotations); one Register group per sentence of
+# DynamicRefResolution's semantics (20 groups total).
+if(BUILD_TESTING)
+  add_executable(jsonschema_dynamic_ref_resolution_test
+                 tests/jsonschema/dynamic_ref_resolution_test.cc)
+  target_link_libraries(jsonschema_dynamic_ref_resolution_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_dynamic_ref_resolution_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME jsonschema_dynamic_ref_resolution_test
+           COMMAND jsonschema_dynamic_ref_resolution_test)
+endif()
