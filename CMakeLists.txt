@@ -203,3 +203,16 @@ if(BUILD_TESTING)
   add_test(NAME jsonschema_additional_properties_validation_test
            COMMAND jsonschema_additional_properties_validation_test)
 endif()
+
+# unit ub06bc4f74e: contains.json (ContainsArrayMatching), default.json
+# (DefaultAnnotation); ConversationEvent reuses the ub30ffd1448 test. One test
+# group per sentence of each module's semantics.
+set(UB06_TESTS contains_array_matching default_annotation)
+if(BUILD_TESTING)
+  foreach(t ${UB06_TESTS})
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
+endif()
