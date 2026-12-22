@@ -113,5 +113,9 @@ Error Resolve(SchemaPtr root, const ResolveOptions& opts, std::unique_ptr<Resolv
 // resolveURI resolves ref against base (RFC 3986 §5.2 with dot removal).
 std::string resolveURI(const std::string& base, const std::string& ref);
 
+// percentDecode decodes the %XX escapes of a URI fragment; other bytes,
+// including a '%' not followed by two hex digits, are kept.
+std::string percentDecode(const std::string& seg);
+
 }  // namespace jsonschema
 }  // namespace moonds

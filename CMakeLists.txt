@@ -173,6 +173,10 @@ if(BUILD_TESTING)
   target_link_libraries(jsonschema_remote_ref_resolution_test PRIVATE moonds_jsonschema)
   target_compile_options(jsonschema_remote_ref_resolution_test PRIVATE -Wall -Wextra -Werror)
   add_test(NAME jsonschema_remote_ref_resolution_test COMMAND jsonschema_remote_ref_resolution_test)
+  add_executable(jsonschema_local_ref_resolution_test tests/jsonschema/local_ref_resolution_test.cc)
+  target_link_libraries(jsonschema_local_ref_resolution_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_local_ref_resolution_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME jsonschema_local_ref_resolution_test COMMAND jsonschema_local_ref_resolution_test)
 endif()
 
 # unit u3ce9aa2bb5: JsonSchemaCore (schema.go), TypeSchemaInference (infer.go),

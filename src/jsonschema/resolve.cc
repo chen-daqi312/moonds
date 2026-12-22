@@ -64,7 +64,10 @@ std::string removeDots(const std::string& u) {
   return prefix + p + frag;
 }
 
-// percentDecode decodes %XX escapes in a URI fragment.
+}  // namespace
+
+// percentDecode decodes %XX escapes in a URI fragment (Go: url.Parse decodes
+// the fragment before parseJSONPointer sees it).
 std::string percentDecode(const std::string& seg) {
   std::string pct;
   for (size_t i = 0; i < seg.size(); ++i) {
@@ -81,7 +84,6 @@ std::string percentDecode(const std::string& seg) {
   return pct;
 }
 
-}  // namespace
 
 // ---- port: dereferenceJSONPointer ----
 // dereferenceJSONPointer walks ptr's segments from s. The walk's cursor is a
