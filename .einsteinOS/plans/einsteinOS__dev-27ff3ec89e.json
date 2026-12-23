@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T12:09:31.414007233Z"
+    "renewed": "2026-12-23T12:17:21.455677125Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1165,12 +1165,13 @@
     }
   },
   "fix_attempts": {
-    "uc77548bb9c": 2,
+    "uc77548bb9c": 3,
     "uffbe501e05": 1
   },
   "fail_history": {
     "uc77548bb9c": [
       "nothing_written",
+      "review_fail",
       "review_fail"
     ],
     "uffbe501e05": [
@@ -1180,7 +1181,7 @@
   "last_failure": {
     "uc77548bb9c": {
       "kind": "review_fail",
-      "text": "port map covers only 2 pre-existing defs; most theory semantics (New, resolveCompactionConfig, NewInMemory, newAgentNode, resumeUserContent, newAgentContext) unported, compaction test is a self-contained tautology, and the dev conversation searched for git credentials against the machine's rules",
+      "text": "branch holds only the original thin commit c425de0 (6 shallow tests, one tautological); the claimed app_runner/agent_node/run_node ports and behavior tests never landed, so most theory semantics are unported",
       "base_ref": "einsteinOS/dev-27ff3ec89e"
     },
     "uffbe501e05": {
@@ -1196,41 +1197,6 @@
       "text": "",
       "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05",
       "base_sha": "afb211e8c144c3228908838405bfe046dc2cfcc9"
-    }
-  },
-  "passed_pushed": {
-    "uc77548bb9c": {
-      "pushed": "einsteinOS/dev-27ff3ec89e",
-      "sha": "e0d9d5db1e9f083130b8c6baf2d3cacb55e2e791",
-      "kernel": "executable a7692ebaf6ae",
-      "at": "2026-12-23T12:03:23.374675189Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "958ef82f-a86c-4726-a7cb-32f8d033de9e",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/verify/uc77548bb9c/build.sh",
-        ".einsteinOS/verify/uc77548bb9c/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/adk/event_model.h",
-        "include/moonds/adk/live_session_impl.h",
-        "include/moonds/adk/llm_agent.h",
-        "include/moonds/adk/runner/agent_node.h",
-        "include/moonds/adk/runner/app_runner.h",
-        "include/moonds/adk/runner/run_config.h",
-        "include/moonds/adk/runner/run_node.h",
-        "include/moonds/adk/runner/runner_entry_ext.h",
-        "tests/adk/event_model_behavior_test.cc",
-        "tests/adk/live_session_stream_test.cc",
-        "tests/adk/run_config_behavior_test.cc",
-        "tests/adk/runner_agent_node_body_test.cc",
-        "tests/adk/runner_entry_ext_test.cc",
-        "tests/adk/runner_entry_test.cc",
-        "tests/adk/runner_new_test.cc",
-        "tests/adk/runner_run_node_lifecycle_test.cc"
-      ]
     }
   },
   "infra_fails": 0,
