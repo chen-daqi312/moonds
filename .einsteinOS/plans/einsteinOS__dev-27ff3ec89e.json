@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T08:54:31.127006633Z"
+    "renewed": "2026-12-23T09:11:40.264958999Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1021,6 +1021,33 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "u188f399158": {
+      "pushed": "einsteinOS/dev-27ff3ec89e",
+      "sha": "687741ab84b60802926f1c3c5d2b0011cc6d9b87",
+      "kernel": "executable a7692ebaf6ae",
+      "at": "2026-12-23T09:10:54.259308299Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "418021d3-f41d-4d50-a363-cb9fbf1c1ec3",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u188f399158.tsv",
+        ".einsteinOS/verify/u188f399158/build.sh",
+        ".einsteinOS/verify/u188f399158/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/jsonschema/go_value.h",
+        "include/moonds/jsonschema/util.h",
+        "src/jsonschema/go_value.cc",
+        "src/jsonschema/util.cc",
+        "tests/jsonschema/go_value_equality_test.cc",
+        "tests/jsonschema/unique_items.json",
+        "tests/jsonschema/unique_items_validation_test.cc"
+      ]
+    }
+  },
   "infra_fails": 0,
   "verify_seen": {
     "u89fc1fad63": true
