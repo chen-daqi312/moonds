@@ -263,3 +263,16 @@ if(BUILD_TESTING)
   add_test(NAME jsonschema_unevaluated_items_validation_test
            COMMAND jsonschema_unevaluated_items_validation_test)
 endif()
+
+# unit u6c1ab1148d: A2A remote agent, adka2a executors, agent card skills and
+# agent transfer (agent/llm_agent.go, agent/agent_transfer.go,
+# agent/remoteagent/v2/*, server/adka2a/*). Header-only; one test per module.
+set(U6C1_TESTS llm_agent agent_transfer a2a_client_provider workflow_agents agent_card_skills remote_agent remote_agent_utils a2a_run_processor remote_agent_run adka_executor server_a2a_executor)
+if(BUILD_TESTING)
+  foreach(t ${U6C1_TESTS})
+    add_executable(adk_${t}_test tests/adk/${t}_test.cc)
+    target_link_libraries(adk_${t}_test PRIVATE moonds_adk moonds_jsonschema)
+    target_compile_options(adk_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
+  endforeach()
+endif()
