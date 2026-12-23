@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T17:29:52.357437349Z"
+    "renewed": "2026-12-23T17:30:34.060803804Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1011,6 +1011,16 @@
       "pass": true,
       "unit_id": "u468a200690"
     },
+    "CompactionApply.lean": {
+      "hash": "250850c004d0",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
+    },
+    "CompactionCompactor.lean": {
+      "hash": "ecf44d210b26",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
+    },
     "ConfigurableAgent.lean": {
       "hash": "3ae087515a1f",
       "pass": true,
@@ -1025,6 +1035,11 @@
       "hash": "b8028c7c00f1",
       "pass": true,
       "unit_id": "uff66923e92"
+    },
+    "DatabaseSessionService.lean": {
+      "hash": "87525719bee7",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
     },
     "DefaultAnnotation.lean": {
       "hash": "91519bf3762d",
@@ -1061,10 +1076,25 @@
       "pass": true,
       "unit_id": "u1e0c781c4c"
     },
+    "InMemoryMemoryService.lean": {
+      "hash": "408aa1329de7",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
+    },
+    "InMemorySessionService.lean": {
+      "hash": "94b53ac90bdc",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
+    },
     "InternalAgentState.lean": {
       "hash": "6ffb208f4ee9",
       "pass": true,
       "unit_id": "u1b2e145d92"
+    },
+    "InternalMemory.lean": {
+      "hash": "8a9ee2f0384e",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
     },
     "InvocationContext.lean": {
       "hash": "887cb31b9915",
@@ -1265,6 +1295,26 @@
       "hash": "af81e6e82129",
       "pass": true,
       "unit_id": "u6c1ab1148d"
+    },
+    "SessionCompaction.lean": {
+      "hash": "3172115948e4",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
+    },
+    "SessionService.lean": {
+      "hash": "6ee86d467a6a",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
+    },
+    "SessionSession.lean": {
+      "hash": "b206d0d98dd3",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
+    },
+    "SessionUtils.lean": {
+      "hash": "2c8df37835b7",
+      "pass": true,
+      "unit_id": "uc111ea8fe8"
     },
     "StructFieldJsonInfo.lean": {
       "hash": "165d5f71daa3",
