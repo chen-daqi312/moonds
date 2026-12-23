@@ -19,4 +19,7 @@ FLAGS="-std=c++17 -I${ROOT}/include -I${ROOT}/tests/adk -Wall -Wextra -Werror"
 for t in run_config event_model live_session runner_run_node runner_agent_node;do
   "$CXX_BIN" $FLAGS "${ROOT}/tests/adk/${t}_test.cc" -o "$BUILD/adk_${t}_test"
 done
-"$CXX_BIN" $FLAGS "${ROOT}/tests/adk/runner_config_test.cc" "$BUILD/libmoonds_adk.a" -o "$BUILD/adk_runner_config_test"
+LINKED="runner_config runner_new runner_agent_node_body runner_run_node_lifecycle runner_entry runner_entry_ext run_config_behavior event_model_behavior live_session_stream"
+for t in $LINKED;do
+  "$CXX_BIN" $FLAGS "${ROOT}/tests/adk/${t}_test.cc" "$BUILD/libmoonds_adk.a" -o "$BUILD/adk_${t}_test"
+done

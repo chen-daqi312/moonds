@@ -299,3 +299,14 @@ if(BUILD_TESTING)
   add_test(NAME jsonschema_unique_items_validation_test
            COMMAND jsonschema_unique_items_validation_test)
 endif()
+# unit uc77548bb9c: runner (runner/runner.go, agent_node.go, run_node.go),
+# run config, event model, live session. Header-only; one test per module.
+if(BUILD_TESTING)
+  set(UC77_TESTS run_config event_model live_session runner_run_node runner_agent_node runner_config runner_new runner_agent_node_body runner_run_node_lifecycle runner_entry runner_entry_ext run_config_behavior event_model_behavior live_session_stream)
+  foreach(t ${UC77_TESTS})
+    add_executable(adk_${t}_test tests/adk/${t}_test.cc)
+    target_link_libraries(adk_${t}_test PRIVATE moonds_adk)
+    target_compile_options(adk_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
+  endforeach()
+endif()
