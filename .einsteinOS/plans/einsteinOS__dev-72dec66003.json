@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 31455,
     "started": "2026-12-23T19:50:06.259737884Z",
-    "renewed": "2026-12-23T21:14:39.653633381Z"
+    "renewed": "2026-12-23T21:19:22.566106361Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -210,49 +210,51 @@
       "hash": "b08e10fd95a0",
       "pass": true,
       "unit_id": "u867244d152"
+    },
+    "HeartbeatSubmessageSerialization.lean": {
+      "hash": "fcf320913592",
+      "pass": true,
+      "unit_id": "uaae5eb680e"
+    },
+    "HeartbeatSubmessageSerializationStandalone.lean": {
+      "hash": "2ac253705ea4",
+      "pass": true,
+      "unit_id": "uaae5eb680e"
+    },
+    "MessageReceiverInterface.lean": {
+      "hash": "204f23e85052",
+      "pass": true,
+      "unit_id": "uaae5eb680e"
+    },
+    "MessageReceiverInterfaceStandalone.lean": {
+      "hash": "3d2fe6f8dfa1",
+      "pass": true,
+      "unit_id": "uaae5eb680e"
+    },
+    "MessageReceiverState.lean": {
+      "hash": "af8c85c6ffc5",
+      "pass": true,
+      "unit_id": "uaae5eb680e"
+    },
+    "MessageReceiverStateStandalone.lean": {
+      "hash": "81127b6f94b5",
+      "pass": true,
+      "unit_id": "uaae5eb680e"
+    },
+    "ReleaseBuildMakefile.lean": {
+      "hash": "8fac1dabdab1",
+      "pass": true,
+      "unit_id": "uaae5eb680e"
+    },
+    "ReleaseBuildMakefileStandalone.lean": {
+      "hash": "36352df895b6",
+      "pass": true,
+      "unit_id": "uaae5eb680e"
     }
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "uaae5eb680e": {
-      "pushed": "einsteinOS/dev-72dec66003",
-      "sha": "9640580441c6ab92aa7732447bd2625d108b3b66",
-      "kernel": "executable b31f5f94fb34",
-      "at": "2026-12-23T21:14:03.165186166Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "88a6a416-4cba-4b6e-a372-f7e4dc39abc0",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/uaae5eb680e.tsv",
-        ".einsteinOS/verify/uaae5eb680e/build.sh",
-        ".einsteinOS/verify/uaae5eb680e/test.sh",
-        "CMakeLists.txt",
-        "Release/makefile",
-        "include/moonds/rtps/CDRMessageCreator.hpp",
-        "include/moonds/rtps/MessageReceiver.hpp",
-        "include/moonds/rtps/rtps_messages.hpp",
-        "src/rtps/HeartbeatMsg.cpp",
-        "src/rtps/MessageReceiver.cpp",
-        "tests/test_debug_makefile.sh",
-        "tests/test_heartbeat_submessage.cpp",
-        "tests/test_message_receiver_interface.cpp",
-        "tests/test_message_receiver_state.cpp",
-        "tests/test_release_equals_debug.sh"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "uaae5eb680e": {
-      "compile": "pass",
-      "dev_conv": "88a6a416-4cba-4b6e-a372-f7e4dc39abc0",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p12367bd886",
