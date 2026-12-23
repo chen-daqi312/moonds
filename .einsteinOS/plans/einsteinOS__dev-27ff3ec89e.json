@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T18:09:22.340009074Z"
+    "renewed": "2026-12-23T18:20:49.607844711Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1476,8 +1476,8 @@
     "uffbe501e05": {
       "kind": "",
       "text": "",
-      "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05",
-      "base_sha": "6a227ef296649d40aeadc8c4c8165459338b5cbc"
+      "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05-cont",
+      "base_sha": "b9a0240dc9d2a384722d17ad2326fc5a4a6a7d55"
     }
   },
   "infra_fails": 0,
