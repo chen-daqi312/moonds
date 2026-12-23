@@ -1,9 +1,9 @@
 {
   "holder": {
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
-    "pid": 6869,
-    "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T19:10:40.040823426Z"
+    "pid": 31455,
+    "started": "2026-12-23T19:50:06.259737884Z",
+    "renewed": "2026-12-23T20:15:17.744723179Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1472,6 +1472,23 @@
       "text": "the conversation wrote no file, and the code already on the branch for this unit fails on the real machine:\ntest.sh exit=127: …   Start 72: adk_agent_loader_test\n72/92 Test #72: adk_agent_loader_test ..............................   Passed    0.00 sec\n      Start 73: adk_agent_new_test\n73/92 Test #73: adk_agent_new_test .................................   Passed    0.00 sec\n      Start 74: adk_llmagent_config_test\n74/92 Test #74: adk_llmagent_config_test ...........................   Passed    0.00 sec\n      Start 75: adk_configurable_agent_test\n75/92 Test #75: adk_configurable_agent_test ........................   Passed    0.00 sec\n      Start 76: adk_agentregistry_client_test\n76/92 Test #76: adk_agentregistry_client_test ......................   Passed    0.00 sec\n      Start 77: adk_adk_context_test\n77/92 Test #77: adk_adk_context_test ...............................   Passed    0.00 sec\n      Start 78: adk_agent_invocation_context_test\n78/92 Test #78: adk_agent_invocation_context_test ..................   Passed    0.00 sec\n      Start 79: adk_invocation_context_iface_test\n79/92 Test #79: adk_invocation_context_iface_test ..................   Passed    0.02 sec\n      Start 80: adk_invocation_end_test\n80/92 Test #80: adk_invocation_end_test ............................   Passed    0.00 sec\n      Start 81: adk_common_context_delta_test\n81/92 Test #81: adk_common_context_delta_test ......................   Passed    0.00 sec\n      Start 82: adk_callback_context_test\n82/92 Test #82: adk_callback_context_test ..........................   Passed    0.00 sec\n      Start 83: adk_callback_context_wrapper_test\n83/92 Test #83: adk_callback_context_wrapper_test ..................   Passed    0.00 sec\n      Start 84: adk_tool_context_wrapper_test\n84/92 Test #84: adk_tool_context_wrapper_test ......................   Passed    0.00 sec\n      Start 85: adk_tool_context_test\n85/92 Test #85: adk_tool_context_test ..............................   Passed    0.00 sec\n      Start 86: adk_tool_interfaces_test\n86/92 Test #86: adk_tool_interfaces_test ...........................   Passed    0.00 sec\n      Start 87: adk_gemini_content_stream_test\n87/92 Test #87: adk_gemini_content_stream_test .....................   Passed    0.00 sec\n      Start 88: adk_genai_model_test\n88/92 Test #88: adk_genai_model_test ...............................   Passed    0.00 sec\n      Start 89: adk_llm_request_response_test\n89/92 Test #89: adk_llm_request_response_test ......................   Passed    0.00 sec\n      Start 90: adk_model_llm_test\n90/92 Test #90: adk_model_llm_test .................................   Passed    0.00 sec\n      Start 91: adk_model_gemini_test\n91/92 Test #91: adk_model_gemini_test ..............................   Passed    0.00 sec\n      Start 92: adk_llm_summarizer_test\n92/92 Test #92: adk_llm_summarizer_test ............................   Passed    0.42 sec\n\n100% tests passed, 0 tests failed out of 92\n\nTotal Test time (real) =   0.59 sec\n.einsteinOS/verify/uffbe501e05/test.sh: line 13: /tmp/.moonds-out/einsteinos_verify_4043049515/build/adk_version_test: No such file or directory",
       "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05",
       "base_sha": "cbb046c5372523cbdbc4787472ebea340343bc14"
+    }
+  },
+  "passed_pushed": {
+    "uffbe501e05": {
+      "pushed": "einsteinOS/dev-27ff3ec89e",
+      "sha": "48b6781d53693037107ea844b1b11f38e2b718ce",
+      "kernel": "executable b31f5f94fb34",
+      "at": "2026-12-23T20:14:19.038759218Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "50ed6328-7859-4664-a568-9b087252622b",
+        "smoke": "pass"
+      },
+      "changed": [
+        "CMakeLists.txt"
+      ]
     }
   },
   "infra_fails": 0,
