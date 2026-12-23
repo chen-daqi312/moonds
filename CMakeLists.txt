@@ -377,3 +377,33 @@ u325_test(llm_request_response)
 u325_test(model_llm)
 u325_test(model_gemini)
 u325_test(llm_summarizer)
+
+# unit uffbe501e05: package version (adk.go), CLI utils (oscmd.go,
+# flagset_helpers.go, deploy.go), copyright header check (style_test.go),
+# Dockerfile text helpers (text_helpers.go), cross-module integration.
+# One test per module.
+macro(uffb_test name src)
+  if(BUILD_TESTING)
+    add_executable(${name} ${src})
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -Wno-unused-function)
+    add_test(NAME ${name} COMMAND ${name})
+  endif()
+endmacro()
+# PackageVersion: const Version = "0.1.0" and its BuildInfo alternative.
+uffb_test(adk_version_test tests/adk/version_test.cc)
+# CLIUtils: oscmd.go, flagset_helpers.go, deploy.go helpers.
+uffb_test(cli_utils_test tests/cli/cli_utils_test.cc)
+# CopyrightHeaderCheck: style_test.go license header check.
+uffb_test(cli_copyright_check_test tests/cli/copyright_check_test.cc)
+# gcc 8 keeps std::filesystem in a separate library; gcc >= 9.1 does not.
+if(BUILD_TESTING AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9.1)
+  target_link_libraries(cli_copyright_check_test PRIVATE stdc++fs)
+endif()
+# DockerfileTextHelpers: text_helpers.go.
+uffb_test(cli_dockerfile_text_test tests/cli/dockerfile_text_test.cc)
+# EinsteinOSIntegration: the modules above used together with moonds_adk.
+uffb_test(einsteinos_integration_test tests/adk/einsteinos_integration_test.cc)
+if(BUILD_TESTING)
+  target_link_libraries(einsteinos_integration_test PRIVATE moonds_adk)
+endif()
