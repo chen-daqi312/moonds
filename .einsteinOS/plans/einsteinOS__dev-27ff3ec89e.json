@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T11:01:26.312655908Z"
+    "renewed": "2026-12-23T11:26:52.124057747Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1196,6 +1196,33 @@
       "text": "",
       "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05",
       "base_sha": "57721f2417b5923a2ea71f1dd89d40f6230b9a42"
+    }
+  },
+  "passed_pushed": {
+    "uc77548bb9c": {
+      "pushed": "einsteinOS/dev-27ff3ec89e",
+      "sha": "c425de092b66b50d5a17ae45d1fda4149ece8d30",
+      "kernel": "executable a7692ebaf6ae",
+      "at": "2026-12-23T11:25:40.884745335Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "30edfe6a-2361-47e9-aa9b-437d3d6f0fb2",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/uc77548bb9c.tsv",
+        ".einsteinOS/verify/uc77548bb9c/build.sh",
+        ".einsteinOS/verify/uc77548bb9c/test.sh",
+        "include/moonds/adk/live_session.h",
+        "include/moonds/adk/runner/runner_uc77.h",
+        "tests/adk/event_model_test.cc",
+        "tests/adk/live_session_test.cc",
+        "tests/adk/run_config_test.cc",
+        "tests/adk/runner_agent_node_test.cc",
+        "tests/adk/runner_config_test.cc",
+        "tests/adk/runner_run_node_test.cc"
+      ]
     }
   },
   "infra_fails": 0,
