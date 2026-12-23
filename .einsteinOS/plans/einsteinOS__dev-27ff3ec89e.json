@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T18:09:03.334207454Z"
+    "renewed": "2026-12-23T18:09:22.340009074Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -987,6 +987,36 @@
       "pass": true,
       "unit_id": "uff66923e92"
     },
+    "ArtifactService.lean": {
+      "hash": "96bc4c31a80a",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
+    },
+    "AuthCredential.lean": {
+      "hash": "6e470cb93605",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
+    },
+    "AuthGCPProvider.lean": {
+      "hash": "c51937075630",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
+    },
+    "AuthGCPRedact.lean": {
+      "hash": "63db234bb12e",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
+    },
+    "AuthProviders.lean": {
+      "hash": "1c0148fb663c",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
+    },
+    "AuthTransport.lean": {
+      "hash": "f3c24220e142",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
+    },
     "BaseAgent.lean": {
       "hash": "3a49ccae0f6c",
       "pass": true,
@@ -1077,6 +1107,11 @@
       "pass": true,
       "unit_id": "u1e0c781c4c"
     },
+    "GCSArtifactService.lean": {
+      "hash": "efcf96fcd4c5",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
+    },
     "GeminiContentStream.lean": {
       "hash": "32185035921e",
       "pass": true,
@@ -1101,6 +1136,11 @@
       "hash": "6ffb208f4ee9",
       "pass": true,
       "unit_id": "u1b2e145d92"
+    },
+    "InternalArtifacts.lean": {
+      "hash": "ee765288c4cb",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
     },
     "InternalMemory.lean": {
       "hash": "8a9ee2f0384e",
@@ -1251,6 +1291,11 @@
       "hash": "f0ebc9d034c6",
       "pass": true,
       "unit_id": "u1b2e145d92"
+    },
+    "PlatformProviders.lean": {
+      "hash": "cb736f9b6555",
+      "pass": true,
+      "unit_id": "u9d407dd1f4"
     },
     "PropertyNamesValidation.lean": {
       "hash": "419469b2a78e",
