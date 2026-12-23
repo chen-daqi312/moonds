@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T17:21:12.509653103Z"
+    "renewed": "2026-12-23T17:26:55.131687765Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1284,17 +1284,56 @@
     }
   },
   "in_progress": {
-    "u468a200690": {
-      "kind": "compile_fail",
-      "text": "…g target is\n  an executable created in source directory\n  \"/tmp/einsteinos_verify_u468a200690\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:374 (add_test):\n  add_test given test NAME \"adk_common_context_delta_test\" which already\n  exists in this directory.\n\n\nCMake Error at CMakeLists.txt:371 (add_executable):\n  add_executable cannot create target \"adk_callback_context_test\" because\n  another target with the same name already exists.  The existing target is\n  an executable created in source directory\n  \"/tmp/einsteinos_verify_u468a200690\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:374 (add_test):\n  add_test given test NAME \"adk_callback_context_test\" which already exists\n  in this directory.\n\n\nCMake Error at CMakeLists.txt:371 (add_executable):\n  add_executable cannot create target \"adk_callback_context_wrapper_test\"\n  because another target with the same name already exists.  The existing\n  target is an executable created in source directory\n  \"/tmp/einsteinos_verify_u468a200690\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:374 (add_test):\n  add_test given test NAME \"adk_callback_context_wrapper_test\" which already\n  exists in this directory.\n\n\nCMake Error at CMakeLists.txt:371 (add_executable):\n  add_executable cannot create target \"adk_tool_context_wrapper_test\" because\n  another target with the same name already exists.  The existing target is\n  an executable created in source directory\n  \"/tmp/einsteinos_verify_u468a200690\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:374 (add_test):\n  add_test given test NAME \"adk_tool_context_wrapper_test\" which already\n  exists in this directory.\n\n\nCMake Error at CMakeLists.txt:371 (add_executable):\n  add_executable cannot create target \"adk_tool_context_test\" because another\n  target with the same name already exists.  The existing target is an\n  executable created in source directory\n  \"/tmp/einsteinos_verify_u468a200690\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:374 (add_test):\n  add_test given test NAME \"adk_tool_context_test\" which already exists in\n  this directory.\n\n\nCMake Error at CMakeLists.txt:371 (add_executable):\n  add_executable cannot create target \"adk_tool_interfaces_test\" because\n  another target with the same name already exists.  The existing target is\n  an executable created in source directory\n  \"/tmp/einsteinos_verify_u468a200690\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:374 (add_test):\n  add_test given test NAME \"adk_tool_interfaces_test\" which already exists in\n  this directory.\n\n\n-- Configuring incomplete, errors occurred!\nSee also \"/tmp/.moonds-out/einsteinos_verify_u468a200690/build/CMakeFiles/CMakeOutput.log\".\nSee also \"/tmp/.moonds-out/einsteinos_verify_u468a200690/build/CMakeFiles/CMakeError.log\".",
-      "base_ref": "einsteinOS/dev-27ff3ec89e-wip-u468a200690-cont",
-      "base_sha": "f5a561288559af8876b039fbdedd4bc35e73c3c3"
-    },
     "uffbe501e05": {
       "kind": "",
       "text": "",
       "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05",
       "base_sha": "6a227ef296649d40aeadc8c4c8165459338b5cbc"
+    }
+  },
+  "passed_pushed": {
+    "u468a200690": {
+      "pushed": "einsteinOS/dev-27ff3ec89e",
+      "sha": "3f2d688245724a5f4c1f4b27a0f677be4538ba75",
+      "kernel": "executable a7692ebaf6ae",
+      "at": "2026-12-23T17:24:44.716230443Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "0516a5f4-5218-49ae-b648-54b82a088046",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/verify/u468a200690/build.sh",
+        ".einsteinOS/verify/u468a200690/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/adk/adkcontext.h",
+        "include/moonds/adk/agent_run_config.h",
+        "include/moonds/adk/agentctx/callback_context.h",
+        "include/moonds/adk/agentctx/callback_context_wrapper.h",
+        "include/moonds/adk/agentctx/context.h",
+        "include/moonds/adk/agentctx/ctx.h",
+        "include/moonds/adk/agentctx/delegating.h",
+        "include/moonds/adk/agentctx/invocation.h",
+        "include/moonds/adk/agentctx/tool_context_wrapper.h",
+        "include/moonds/adk/agentctx/types.h",
+        "include/moonds/adk/cancel_cause.h",
+        "include/moonds/adk/llm_agent.h",
+        "include/moonds/adk/tool_process.h",
+        "include/moonds/adk/toolinternal.h",
+        "include/moonds/genai/schema.h",
+        "tests/adk/adk_context_test.cc",
+        "tests/adk/agent_invocation_context_test.cc",
+        "tests/adk/agentctx_fixture.h",
+        "tests/adk/callback_context_test.cc",
+        "tests/adk/callback_context_wrapper_test.cc",
+        "tests/adk/common_context_delta_test.cc",
+        "tests/adk/invocation_context_iface_test.cc",
+        "tests/adk/invocation_end_test.cc",
+        "tests/adk/tool_context_test.cc",
+        "tests/adk/tool_context_wrapper_test.cc",
+        "tests/adk/tool_interfaces_test.cc"
+      ]
     }
   },
   "infra_fails": 0,
