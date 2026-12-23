@@ -1,0 +1,97 @@
+// moonds — RTPS message receiver interface (clean-room; behaviour from .einsteinOS/theory.md,
+// MessageReceiverInterface).
+#pragma once
+#include <array>
+#include <cstdint>
+#include <vector>
+
+#include "moonds/rtps/CDRMessageCreator.hpp"
+#include "moonds/rtps/rtps_messages.hpp"
+
+namespace moonds {
+namespace rtps {
+
+constexpr int32_t LOCATOR_KIND_UDPv4 = 1;
+constexpr uint32_t LOCATOR_PORT_INVALID = 0;
+
+/// A transport address: kind, port and a 16-octet address.
+struct Locator_t {
+    int32_t kind = LOCATOR_KIND_UDPv4;
+    uint32_t port = LOCATOR_PORT_INVALID;
+    std::array<octet, 16> address{};  // all zero = LOCATOR_ADDRESS_INVALID
+};
+constexpr std::array<octet, 16> LOCATOR_ADDRESS_INVALID{};
+
+using LocatorList_t = std::vector<Locator_t>;
+
+/// RTPS time: seconds and fraction.
+struct Time_t {
+    int32_t seconds = 0;
+    uint32_t fraction = 0;
+};
+constexpr Time_t TIME_INVALID{-1, 0xFFFFFFFFu};
+
+constexpr GuidPrefix_t GUIDPREFIX_UNKNOWN{};
+
+/// The value a received length takes as processMsg's `short` parameter: n mod 65536, read as signed.
+/// Exact exactly when n <= 32767; always within [-32768, 32767].
+constexpr int32_t toShort(uint32_t n) {
+    return (n % 65536u) < 32768u ? static_cast<int32_t>(n % 65536u) : static_cast<int32_t>(n % 65536u) - 65536;
+}
+static_assert(toShort(32767) == 32767 && toShort(32768) == -32768 && toShort(40000) == 40000 - 65536,
+              "short wraps at 32768");
+
+/// The four octets every RTPS message starts with: 'R','T','P','S' = 82, 84, 80, 83.
+constexpr std::array<octet, 4> RTPS_MAGIC{{82, 84, 80, 83}};
+static_assert(RTPS_MAGIC[0] == 'R' && RTPS_MAGIC[1] == 'T' && RTPS_MAGIC[2] == 'P' && RTPS_MAGIC[3] == 'S', "RTPS");
+/// True exactly when the buffer has at least four octets and they are RTPS_MAGIC.
+inline bool rtpsMagicOk(const octet* b, size_t len) {
+    return len >= 4 && b[0] == RTPS_MAGIC[0] && b[1] == RTPS_MAGIC[1] && b[2] == RTPS_MAGIC[2] && b[3] == RTPS_MAGIC[3];
+}
+
+/// Interprets one received RTPS message. Per-message state: source/destination prefixes,
+/// unicast and multicast reply locator lists (separate), and a timestamp that only counts while
+/// haveTimestamp is set.
+class MessageReceiver {
+public:
+    MessageReceiver();
+    virtual ~MessageReceiver();
+
+    /// Restores the per-message state before a new message is interpreted.
+    void reset();
+
+    /// Takes one received message. The length is a C `short`: a length above 32767 wraps negative.
+    void processMsg(const GuidPrefix_t& participantguidprefix, const octet* address, const octet* data,
+                    short length);
+
+    // Read-only views of the private state, for the transport layer and tests.
+    const CDRMessage_t& message() const { return msg; }
+    const ProtocolVersion_t& getSourceVersion() const { return sourceVersion; }
+    const VendorId_t& getSourceVendorId() const { return sourceVendorId; }
+    const GuidPrefix_t& getSourceGuidPrefix() const { return sourceGuidPrefix; }
+    const GuidPrefix_t& getDestGuidPrefix() const { return destGuidPrefix; }
+    const LocatorList_t& getUnicastReplyLocatorList() const { return unicastReplyLocatorList; }
+    const LocatorList_t& getMulticastReplyLocatorList() const { return multicastReplyLocatorList; }
+    bool getHaveTimestamp() const { return haveTimestamp; }
+    /// The timestamp, or TIME_INVALID when haveTimestamp is clear.
+    Time_t getTimestamp() const { return haveTimestamp ? timestamp : TIME_INVALID; }
+
+private:
+    CDRMessage_t msg;
+    ProtocolVersion_t sourceVersion;
+    VendorId_t sourceVendorId;
+    GuidPrefix_t sourceGuidPrefix;   // 12 octets
+    GuidPrefix_t destGuidPrefix;     // 12 octets
+    LocatorList_t unicastReplyLocatorList;
+    LocatorList_t multicastReplyLocatorList;
+    bool haveTimestamp;
+    Time_t timestamp;
+
+    /// Reads the RTPS header from msg into H; H is written only when this returns true.
+    bool extractHeader(CDRMessage_t* msg, Header_t* H);
+
+    friend struct MessageReceiverTestAccess;
+};
+
+}  // namespace rtps
+}  // namespace moonds
