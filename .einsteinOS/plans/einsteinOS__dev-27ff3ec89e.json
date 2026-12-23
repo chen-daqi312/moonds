@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T18:43:22.932383858Z"
+    "renewed": "2026-12-23T19:10:40.040823426Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -870,7 +870,7 @@
         "EinsteinOSIntegration.lean"
       ],
       "reason": "initial plan",
-      "conv": "7065cc69-488f-4966-98e2-33a4b83d4864"
+      "conv": "6a8727b0-6edd-41ee-9bc4-00066f99e483"
     },
     {
       "id": "u644fec5566",
@@ -1449,7 +1449,7 @@
     }
   },
   "fix_attempts": {
-    "uffbe501e05": 1
+    "uffbe501e05": 2
   },
   "fail_history": {
     "u468a200690": [
@@ -1462,23 +1462,16 @@
     ],
     "uffbe501e05": [
       "nothing_written",
-      "merge_conflict"
+      "merge_conflict",
+      "existing_code_fails"
     ]
   },
   "last_failure": {
     "uffbe501e05": {
-      "kind": "merge_conflict",
-      "text": "merge einsteinOS/dev-27ff3ec89e-wip-uffbe501e05 into einsteinOS/dev-27ff3ec89e: both changed the same lines of CMakeLists.txt\n[THE FILES YOUR VERIFIED TREE AND einsteinOS/dev-27ff3ec89e BOTH CHANGED — this attempt continues from your tree with them as einsteinOS/dev-27ff3ec89e holds them]\n  CMakeLists.txt — changed on einsteinOS/dev-27ff3ec89e since your tree left it by:\n901abdd 12/23 18:07:05 unit u32558a27b2: ModelLLM.lean, ModelGemini.lean, GeminiContentStream.lean, GenaiModelTest.lean, LlmRequestResponse.lean, LLMSummarizer.l... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-23 18:05:48]\n    3f2d688 12/23 17:26:35 unit u468a200690: AdkContext.lean, AgentInvocationContext.lean, InvocationContext.lean, InvocationEndTest.lean, CallbackContext.lean, Call... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-23 17:24:44]\n    3c3827c 12/23 14:13:03 unit uf506b4edf5: AgentRegistry.lean, AgentRegistryClient.lean, AgentRegistryFactory.lean, AgentRegistryResolve.lean, AgentLoader.lean, Co... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-23 14:12:10]\n  your version, as a diff from einsteinOS/dev-27ff3ec89e's:\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex ca3bc0c..904a2fc 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -310,70 +310,26 @@ if(BUILD_TESTING)\n     add_test(NAME adk_${t}_test COMMAND adk_${t}_test)\n   endforeach()\n endif()\n-\n-# unit uf506b4edf5: agent registry (agentregistry/types.go, client.go,\n-# factory.go, resolve.go), agent/loader.go, agent/agent.go (New, callbacks,\n-# ICDelta), agent/llmagent/llmagent.go (Config, installTaskTools) and\n-# internal/configurable/configurable.go. Header-only; one test per module,\n-# one CHECK group per sentence of the module's semantics.\n-set(UF50_TESTS)\n-macro(uf50_test name)\n-  list(APPEND UF50_TESTS ${name})\n-  if(BUILD_TESTING)\n-    add_executable(adk_${name}_test tests/adk/${name}_test.cc)\n-    target_link_libraries(adk_${name}_test PRIVATE moonds_adk moonds_jsonschema)\n-    target_compile_options(adk_${name}_test PRIVATE -Wall -Wextra -Werror)\n-    add_test(NAME adk_${name}_test COMMAND adk_${name}_test)\n-  endif()\n-endmacro()\n-uf50_test(agentregistry_types)\n-uf50_test(agentregistry_factory)\n-uf50_test(agentregistry_resolve)\n-uf50_test(agent_loader)\n-\n-uf50_test(agent_new)\n-\n-uf50_test(llmagent_config)\n-\n-uf50_test(configurab\n…\n",
+      "kind": "existing_code_fails",
+      "text": "the conversation wrote no file, and the code already on the branch for this unit fails on the real machine:\ntest.sh exit=127: …   Start 72: adk_agent_loader_test\n72/92 Test #72: adk_agent_loader_test ..............................   Passed    0.00 sec\n      Start 73: adk_agent_new_test\n73/92 Test #73: adk_agent_new_test .................................   Passed    0.00 sec\n      Start 74: adk_llmagent_config_test\n74/92 Test #74: adk_llmagent_config_test ...........................   Passed    0.00 sec\n      Start 75: adk_configurable_agent_test\n75/92 Test #75: adk_configurable_agent_test ........................   Passed    0.00 sec\n      Start 76: adk_agentregistry_client_test\n76/92 Test #76: adk_agentregistry_client_test ......................   Passed    0.00 sec\n      Start 77: adk_adk_context_test\n77/92 Test #77: adk_adk_context_test ...............................   Passed    0.00 sec\n      Start 78: adk_agent_invocation_context_test\n78/92 Test #78: adk_agent_invocation_context_test ..................   Passed    0.00 sec\n      Start 79: adk_invocation_context_iface_test\n79/92 Test #79: adk_invocation_context_iface_test ..................   Passed    0.02 sec\n      Start 80: adk_invocation_end_test\n80/92 Test #80: adk_invocation_end_test ............................   Passed    0.00 sec\n      Start 81: adk_common_context_delta_test\n81/92 Test #81: adk_common_context_delta_test ......................   Passed    0.00 sec\n      Start 82: adk_callback_context_test\n82/92 Test #82: adk_callback_context_test ..........................   Passed    0.00 sec\n      Start 83: adk_callback_context_wrapper_test\n83/92 Test #83: adk_callback_context_wrapper_test ..................   Passed    0.00 sec\n      Start 84: adk_tool_context_wrapper_test\n84/92 Test #84: adk_tool_context_wrapper_test ......................   Passed    0.00 sec\n      Start 85: adk_tool_context_test\n85/92 Test #85: adk_tool_context_test ..............................   Passed    0.00 sec\n      Start 86: adk_tool_interfaces_test\n86/92 Test #86: adk_tool_interfaces_test ...........................   Passed    0.00 sec\n      Start 87: adk_gemini_content_stream_test\n87/92 Test #87: adk_gemini_content_stream_test .....................   Passed    0.00 sec\n      Start 88: adk_genai_model_test\n88/92 Test #88: adk_genai_model_test ...............................   Passed    0.00 sec\n      Start 89: adk_llm_request_response_test\n89/92 Test #89: adk_llm_request_response_test ......................   Passed    0.00 sec\n      Start 90: adk_model_llm_test\n90/92 Test #90: adk_model_llm_test .................................   Passed    0.00 sec\n      Start 91: adk_model_gemini_test\n91/92 Test #91: adk_model_gemini_test ..............................   Passed    0.00 sec\n      Start 92: adk_llm_summarizer_test\n92/92 Test #92: adk_llm_summarizer_test ............................   Passed    0.42 sec\n\n100% tests passed, 0 tests failed out of 92\n\nTotal Test time (real) =   0.59 sec\n.einsteinOS/verify/uffbe501e05/test.sh: line 13: /tmp/.moonds-out/einsteinos_verify_4043049515/build/adk_version_test: No such file or directory",
       "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05",
       "base_sha": "cbb046c5372523cbdbc4787472ebea340343bc14"
-    }
-  },
-  "in_progress": {
-    "uffbe501e05": {
-      "kind": "",
-      "text": "",
-      "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05-cont",
-      "base_sha": "c82d0e9669f117c1f447d97cc31d4441b90cd152"
     }
   },
   "infra_fails": 0,
