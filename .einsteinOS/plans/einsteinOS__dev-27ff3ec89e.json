@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T08:22:38.947664156Z"
+    "renewed": "2026-12-23T08:24:36.377612997Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -860,32 +860,15 @@
       "reason": "initial plan"
     }
   ],
-  "state": {},
+  "state": {
+    "LocalRefResolution.lean": {
+      "hash": "86897b827903",
+      "pass": true,
+      "unit_id": "u05ef70e253"
+    }
+  },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "u05ef70e253": {
-      "pushed": "einsteinOS/dev-27ff3ec89e",
-      "sha": "4907f19a7f94ed8e15be67ef69caf16888d73786",
-      "kernel": "executable a7692ebaf6ae",
-      "at": "2026-12-23T08:21:37.204915967Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "1a4c15ff-441f-46a7-a106-8261eca84110",
-        "existing_code": "true",
-        "smoke": "pass"
-      }
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u05ef70e253": {
-      "compile": "pass",
-      "dev_conv": "1a4c15ff-441f-46a7-a106-8261eca84110",
-      "existing_code": "true",
-      "smoke": "pass"
-    }
-  },
   "gates": "build+test+gpu+isa+port+integration"
 }
