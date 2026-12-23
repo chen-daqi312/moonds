@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T18:07:34.567648194Z"
+    "renewed": "2026-12-23T18:09:03.334207454Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1077,6 +1077,16 @@
       "pass": true,
       "unit_id": "u1e0c781c4c"
     },
+    "GeminiContentStream.lean": {
+      "hash": "32185035921e",
+      "pass": true,
+      "unit_id": "u32558a27b2"
+    },
+    "GenaiModelTest.lean": {
+      "hash": "90b424a871af",
+      "pass": true,
+      "unit_id": "u32558a27b2"
+    },
     "InMemoryMemoryService.lean": {
       "hash": "408aa1329de7",
       "pass": true,
@@ -1197,6 +1207,11 @@
       "pass": true,
       "unit_id": "u1b2e145d92"
     },
+    "LLMSummarizer.lean": {
+      "hash": "63617dcc45af",
+      "pass": true,
+      "unit_id": "u32558a27b2"
+    },
     "LiveSession.lean": {
       "hash": "ed69490f4cd6",
       "pass": true,
@@ -1207,6 +1222,11 @@
       "pass": true,
       "unit_id": "u1b2e145d92"
     },
+    "LlmRequestResponse.lean": {
+      "hash": "c5cc4983f323",
+      "pass": true,
+      "unit_id": "u32558a27b2"
+    },
     "LocalRefResolution.lean": {
       "hash": "86897b827903",
       "pass": true,
@@ -1216,6 +1236,16 @@
       "hash": "e2e19e28438d",
       "pass": true,
       "unit_id": "u1b2e145d92"
+    },
+    "ModelGemini.lean": {
+      "hash": "97505aa66a9e",
+      "pass": true,
+      "unit_id": "u32558a27b2"
+    },
+    "ModelLLM.lean": {
+      "hash": "4ecc72a25532",
+      "pass": true,
+      "unit_id": "u32558a27b2"
     },
     "ParallelAgent.lean": {
       "hash": "f0ebc9d034c6",
@@ -1405,46 +1435,7 @@
       "base_sha": "6a227ef296649d40aeadc8c4c8165459338b5cbc"
     }
   },
-  "passed_pushed": {
-    "u32558a27b2": {
-      "pushed": "einsteinOS/dev-27ff3ec89e",
-      "sha": "901abdd3ff22565c01bb34a22b3155b89a7527bf",
-      "kernel": "executable a7692ebaf6ae",
-      "at": "2026-12-23T18:05:48.707223859Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "24596c74-3aeb-4fb8-aac5-229cc0cc38c7",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u32558a27b2.tsv",
-        ".einsteinOS/verify/u32558a27b2/build.sh",
-        ".einsteinOS/verify/u32558a27b2/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/adk/model/genai.h",
-        "include/moonds/genai/client.h",
-        "include/moonds/model/gemini/gemini.h",
-        "include/moonds/model/llm.h",
-        "include/moonds/session/compaction/llm_summarizer.h",
-        "tests/adk/gemini_content_stream_test.cc",
-        "tests/adk/genai_fake_transport.h",
-        "tests/adk/genai_model_test.cc",
-        "tests/adk/llm_request_response_test.cc",
-        "tests/adk/llm_summarizer_test.cc",
-        "tests/adk/model_gemini_test.cc",
-        "tests/adk/model_llm_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u32558a27b2": {
-      "compile": "pass",
-      "dev_conv": "24596c74-3aeb-4fb8-aac5-229cc0cc38c7",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u32558a27b2": true,
     "u468a200690": true,
