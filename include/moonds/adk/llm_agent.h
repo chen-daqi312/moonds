@@ -92,6 +92,13 @@ class LLMAgent : public TreeAgent {
   const std::vector<std::shared_ptr<Tool>>& Tools() const noexcept { return tools_; }
   bool DisallowTransferToParent() const noexcept { return disallowParent_; }
   bool DisallowTransferToPeers() const noexcept { return disallowPeers_; }
+  // The generation config the agent's model calls use; the runner's default
+  // compaction summarizer is built with the same config.
+  const genai::GenerateContentConfig& GenerateContentConfig() const noexcept { return genConfig_; }
+  LLMAgent& SetGenerateContentConfig(genai::GenerateContentConfig c) {
+    genConfig_ = std::move(c);
+    return *this;
+  }
 
   // Builds the request Run sends: the user content (if any), the instruction
   // as system instruction, and each tool's ProcessRequest applied in order.
@@ -116,6 +123,7 @@ class LLMAgent : public TreeAgent {
   std::vector<std::shared_ptr<Tool>> tools_;
   bool disallowParent_;
   bool disallowPeers_;
+  genai::GenerateContentConfig genConfig_{};
 };
 
 inline std::string LLMAgent::Name() const { return TreeAgent::Name(); }

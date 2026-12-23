@@ -5,7 +5,8 @@ OUT="${MOONDS_OUT_DIR:-$(dirname "$ROOT")/.moonds-out/$(basename "$ROOT")}"
 case "$OUT/" in "$ROOT"/*) echo "build dir $OUT is inside $ROOT" >&2;exit 2;;esac
 BUILD="$OUT/build"
 ASAN="$OUT/build-asan"
-UC77="run_config event_model live_session runner_run_node runner_agent_node runner_config"
+UC77="run_config event_model live_session runner_run_node runner_agent_node runner_config runner_new runner_agent_node_body runner_run_node_lifecycle runner_entry runner_entry_ext run_config_behavior event_model_behavior live_session_stream"
+LINKED="runner_config runner_new runner_agent_node_body runner_run_node_lifecycle runner_entry runner_entry_ext run_config_behavior event_model_behavior live_session_stream"
 tree_sum(){(cd "$ROOT"&&find . -path ./.git -prune -o -type f -print0|LC_ALL=C sort -z|xargs -0 -r sha1sum|sha1sum|cut -d' ' -f1);}
 BEFORE="$(tree_sum)"
 bash "$(dirname "$0")/build.sh"
@@ -27,8 +28,9 @@ AFLAGS="-std=c++17 -I${ROOT}/include -I${ROOT}/tests/adk -Wall -Wextra -Werror $
 for t in run_config event_model live_session runner_run_node runner_agent_node;do
   "$CXX_BIN" $AFLAGS "${ROOT}/tests/adk/${t}_test.cc" -o "$ASAN/adk_${t}_test"&&"$ASAN/adk_${t}_test"
 done
-"$CXX_BIN" $AFLAGS "${ROOT}/tests/adk/runner_config_test.cc" "$ASAN/libmoonds_adk.a" -o "$ASAN/adk_runner_config_test"
-"$ASAN/adk_runner_config_test"
+for t in $LINKED;do
+  "$CXX_BIN" $AFLAGS "${ROOT}/tests/adk/${t}_test.cc" "$ASAN/libmoonds_adk.a" -o "$ASAN/adk_${t}_test"&&"$ASAN/adk_${t}_test"
+done
 AFTER="$(tree_sum)"
 if [ "$BEFORE" != "$AFTER" ];then echo "smoke changed source tree" >&2;exit 3;fi
 echo "source tree unchanged ($AFTER)"
