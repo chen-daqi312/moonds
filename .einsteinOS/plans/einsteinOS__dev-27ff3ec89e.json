@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T09:19:39.763589068Z"
+    "renewed": "2026-12-23T09:35:14.147006655Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -792,7 +792,8 @@
         "ToolContextWrapper.lean",
         "ToolInterfaces.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "482e2398-8b53-4301-9806-037ccd8d3001"
     },
     {
       "id": "uc77548bb9c",
@@ -1042,6 +1043,26 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "u15dc5e493f": {
+      "pushed": "einsteinOS/dev-27ff3ec89e",
+      "sha": "fcf153fb34a198cee2ccb795ef1b4230e36fa5eb",
+      "kernel": "executable a7692ebaf6ae",
+      "at": "2026-12-23T09:34:30.350681092Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "4f6a1d5f-02ce-478d-b439-1cecf9e18c27",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u15dc5e493f.tsv",
+        ".einsteinOS/verify/u15dc5e493f/build.sh",
+        ".einsteinOS/verify/u15dc5e493f/test.sh",
+        "tests/jsonschema/type_schema_inference_test.cc"
+      ]
+    }
+  },
   "infra_fails": 0,
   "verify_seen": {
     "u89fc1fad63": true
