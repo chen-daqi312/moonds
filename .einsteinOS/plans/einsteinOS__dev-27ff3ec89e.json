@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T08:49:55.086534084Z"
+    "renewed": "2026-12-23T08:51:32.378393394Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -863,6 +863,31 @@
     }
   ],
   "state": {
+    "A2AClientProvider.lean": {
+      "hash": "b86c61a56ebc",
+      "pass": true,
+      "unit_id": "u6c1ab1148d"
+    },
+    "A2ARunProcessor.lean": {
+      "hash": "022e5c8c93f0",
+      "pass": true,
+      "unit_id": "u6c1ab1148d"
+    },
+    "AdkaExecutor.lean": {
+      "hash": "006c01dd1bda",
+      "pass": true,
+      "unit_id": "u6c1ab1148d"
+    },
+    "AgentCardSkills.lean": {
+      "hash": "60bc19b3d9c3",
+      "pass": true,
+      "unit_id": "u6c1ab1148d"
+    },
+    "AgentTransferTool.lean": {
+      "hash": "3af0740780bc",
+      "pass": true,
+      "unit_id": "u6c1ab1148d"
+    },
     "DynamicRefResolution.lean": {
       "hash": "c79468b4dd9e",
       "pass": true,
@@ -898,10 +923,25 @@
       "pass": true,
       "unit_id": "u05ef70e253"
     },
+    "RemoteAgent.lean": {
+      "hash": "66f55cd58432",
+      "pass": true,
+      "unit_id": "u6c1ab1148d"
+    },
+    "RemoteAgentUtils.lean": {
+      "hash": "5b1526c48562",
+      "pass": true,
+      "unit_id": "u6c1ab1148d"
+    },
     "SchemaValidation.lean": {
       "hash": "f838604d9e89",
       "pass": true,
       "unit_id": "u94d13af949"
+    },
+    "ServerA2AExecutor.lean": {
+      "hash": "af81e6e82129",
+      "pass": true,
+      "unit_id": "u6c1ab1148d"
     },
     "UnevaluatedItemsValidation.lean": {
       "hash": "7167758f1832",
@@ -921,52 +961,6 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "u6c1ab1148d": {
-      "pushed": "einsteinOS/dev-27ff3ec89e",
-      "sha": "ef1b0e3dc0cc90c06943a2fcc2bd6c97aecfc9e5",
-      "kernel": "executable a7692ebaf6ae",
-      "at": "2026-12-23T08:35:47.790894142Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "ab2fdd5c-d881-4ec9-9fe5-3ca08e888ac1",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u6c1ab1148d.tsv",
-        ".einsteinOS/verify/u6c1ab1148d/build.sh",
-        ".einsteinOS/verify/u6c1ab1148d/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/a2a/a2a.h",
-        "include/moonds/adk/agent_transfer.h",
-        "include/moonds/adk/llm_agent.h",
-        "include/moonds/adk/remoteagent/a2a_agent.h",
-        "include/moonds/adk/remoteagent/client.h",
-        "include/moonds/adk/remoteagent/remote_agent.h",
-        "include/moonds/adk/remoteagent/run_processor.h",
-        "include/moonds/adk/remoteagent/utils.h",
-        "include/moonds/adk/session_event.h",
-        "include/moonds/adk/workflow_agents.h",
-        "include/moonds/adka2a/agent_card.h",
-        "include/moonds/adka2a/executor.h",
-        "include/moonds/adka2a/parts.h",
-        "include/moonds/adka2a/server_executor.h",
-        "include/moonds/genai/part.h",
-        "tests/adk/a2a_client_provider_test.cc",
-        "tests/adk/a2a_run_processor_test.cc",
-        "tests/adk/adka_executor_test.cc",
-        "tests/adk/agent_card_skills_test.cc",
-        "tests/adk/agent_transfer_test.cc",
-        "tests/adk/llm_agent_test.cc",
-        "tests/adk/remote_agent_run_test.cc",
-        "tests/adk/remote_agent_test.cc",
-        "tests/adk/remote_agent_utils_test.cc",
-        "tests/adk/server_a2a_executor_test.cc",
-        "tests/adk/workflow_agents_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
   "verify_seen": {
     "u89fc1fad63": true
