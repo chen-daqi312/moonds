@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T08:51:49.509367943Z"
+    "renewed": "2026-12-23T08:54:31.127006633Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -883,20 +883,40 @@
       "pass": true,
       "unit_id": "u6c1ab1148d"
     },
+    "AgentCore.lean": {
+      "hash": "7d139b7c169b",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
+    },
     "AgentTransferTool.lean": {
       "hash": "3af0740780bc",
       "pass": true,
       "unit_id": "u6c1ab1148d"
+    },
+    "BaseAgent.lean": {
+      "hash": "3a49ccae0f6c",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
     },
     "DynamicRefResolution.lean": {
       "hash": "c79468b4dd9e",
       "pass": true,
       "unit_id": "u89fc1fad63"
     },
+    "DynamicScheduler.lean": {
+      "hash": "71577bb13333",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
+    },
     "EvaluationAnnotations.lean": {
       "hash": "f54746bf1270",
       "pass": true,
       "unit_id": "u89fc1fad63"
+    },
+    "InternalAgentState.lean": {
+      "hash": "6ffb208f4ee9",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
     },
     "JsonPointerNavigation.lean": {
       "hash": "c7aa8dff9ba3",
@@ -918,10 +938,30 @@
       "pass": true,
       "unit_id": "ue6effb1a1b"
     },
+    "LLMAgentWrapper.lean": {
+      "hash": "11c976ccfa8c",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
+    },
+    "LlmAgentRuntime.lean": {
+      "hash": "9c2008d62e72",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
+    },
     "LocalRefResolution.lean": {
       "hash": "86897b827903",
       "pass": true,
       "unit_id": "u05ef70e253"
+    },
+    "LoopAgent.lean": {
+      "hash": "e2e19e28438d",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
+    },
+    "ParallelAgent.lean": {
+      "hash": "f0ebc9d034c6",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
     },
     "RemoteAgent.lean": {
       "hash": "66f55cd58432",
@@ -948,6 +988,11 @@
       "pass": true,
       "unit_id": "u94d13af949"
     },
+    "SequentialAgent.lean": {
+      "hash": "546451e800ee",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
+    },
     "ServerA2AExecutor.lean": {
       "hash": "af81e6e82129",
       "pass": true,
@@ -967,6 +1012,11 @@
       "hash": "20fa1ec0b307",
       "pass": true,
       "unit_id": "ue6effb1a1b"
+    },
+    "WorkflowAgent.lean": {
+      "hash": "1a5b7907b8ac",
+      "pass": true,
+      "unit_id": "u1b2e145d92"
     }
   },
   "fix_attempts": {},
