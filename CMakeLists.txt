@@ -12,15 +12,19 @@ add_library(moonds_rtps
   src/rtps/CDRMessageCreator.cpp
   src/rtps/AckNackMsg.cpp
   src/rtps/DataMsg.cpp
-  src/rtps/GapMsg.cpp)
+  src/rtps/GapMsg.cpp
+  src/rtps/HeartbeatMsg.cpp
+  src/rtps/MessageReceiver.cpp)
 target_include_directories(moonds_rtps PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 enable_testing()
-foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage test_gap_submessage)
+foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage test_gap_submessage test_heartbeat_submessage test_message_receiver_interface test_message_receiver_state)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
-# Debug/makefile (the generated Debug configuration) is checked with GNU make.
+# Debug/makefile and Release/makefile (the generated configurations) are checked with GNU make.
 add_test(NAME test_debug_makefile COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_debug_makefile.sh)
+add_test(NAME test_release_makefile COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_debug_makefile.sh Release)
+add_test(NAME test_release_equals_debug COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_release_equals_debug.sh)

@@ -62,6 +62,10 @@ public:
     static bool createSubmessageData(CDRMessage_t* msg, SubmsgData_t* SubM);
     static bool createMessageData(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgData_t* SubM);
 
+    // HEARTBEAT
+    static bool createSubmessageHeartbeat(CDRMessage_t* msg, SubmsgHeartbeat_t* SubM);
+    static bool createMessageHeartbeat(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgHeartbeat_t* SubM);
+
     // GAP
     static bool createSubmessageGap(CDRMessage_t* msg, SubmsgGap_t* SubM);
     static bool createMessageGap(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgGap_t* SubM);

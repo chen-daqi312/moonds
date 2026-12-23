@@ -22,6 +22,9 @@ constexpr Endianness_t DEFAULT_ENDIAN = LITTLEEND;
 /// octetsToInlineQos of a DATA submessage: the bytes from after this field to the inline QoS
 /// (readerId 4 + writerId 4 + writerSN 8).
 constexpr uint16_t RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG = 16;
+/// HEARTBEAT body: readerId(4) + writerId(4) + firstSN(8) + lastSN(8) + count(4).
+constexpr uint16_t RTPSMESSAGE_HEARTBEAT_BODY_SIZE = 4 + 4 + 8 + 8 + 4;
+static_assert(RTPSMESSAGE_HEARTBEAT_BODY_SIZE == 28, "HEARTBEAT body is 28 octets");
 /// Parameter id that closes a parameter list.
 constexpr uint16_t PID_SENTINEL = 0x0001;
 
@@ -112,6 +115,7 @@ struct SubmsgHeartbeat_t {
     EntityId_t readerId, writerId;
     SequenceNumber_t firstSN, lastSN;
     int32_t count = 0;
+    SubmsgHeartbeat_t() { SubmessageHeader.submessageId = HEARTBEAT; }
 };
 
 struct SubmsgAcknack_t {

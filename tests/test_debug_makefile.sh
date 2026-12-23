@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# One check per DebugBuildMakefile theory statement: runs Debug/makefile with GNU make against
+# One check per DebugBuildMakefile / ReleaseBuildMakefile theory statement: runs <CONFIG>/makefile
+# (CONFIG = $1, default Debug) with GNU make against
 # stub include files in a scratch tree.
 set -u
-MK="$(cd "$(dirname "$0")/.." && pwd)/Debug/makefile"
+CONFIG="${1:-Debug}"
+MK="$(cd "$(dirname "$0")/.." && pwd)/$CONFIG/makefile"
+[ -f "$MK" ] || { echo "FAIL: $MK missing"; exit 1; }
 fail=0
 check() { if eval "$2"; then :; else echo "FAIL: $1"; fail=$((fail+1)); fi; }
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/Debug"; cp "$MK" "$T/Debug/makefile"; cd "$T/Debug"
+mkdir -p "$T/$CONFIG"; cp "$MK" "$T/$CONFIG/makefile"; cd "$T/$CONFIG"
 
 check generated   'grep -q "Do not edit" makefile'
 check rm_def      'grep -qx "RM := rm -rf" makefile'
@@ -43,8 +46,9 @@ check all_is_link     '[ "$all" = "$link" ]'
 check target_deps     'grep -qx "eRTPS: \$(OBJS) \$(USER_OBJS)" makefile'
 check clean_removes   'make -n clean 2>/dev/null | grep -q "rm -rf a.o b.oa.d eRTPS"'
 check phony_targets   'grep -qx ".PHONY: all clean dependents" makefile'
+check deps_position  '[ "$(grep -n -- "-include ../makefile.defs" makefile | cut -d: -f1)" -gt "$(grep -n "^endif$" makefile | tail -1 | cut -d: -f1)" ]'
 check secondary_empty 'grep -qx ".SECONDARY:" makefile'
 check other_goal_empty '! make -n somethingelse >/dev/null 2>&1'
 
-[ $fail = 0 ] && echo "all passed" || echo "$fail failure(s)"
+[ $fail = 0 ] && echo "$CONFIG: all passed" || echo "$fail failure(s)"
 exit $fail
