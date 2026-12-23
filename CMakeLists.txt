@@ -356,3 +356,24 @@ if(BUILD_TESTING)
     add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
   endforeach()
 endif()
+
+# unit u32558a27b2: the model layer — llm.go (adk.Model, LLMRequest,
+# LLMResponse, LLMResponseStream), model/genai.go (GeminiModel), the genai
+# client it calls, model/llm.go, model/gemini/gemini.go, model/genai_test.go
+# and session/compaction/llm_summarizer.go. Header-only; one test per module.
+set(U325_TESTS)
+macro(u325_test name)
+  list(APPEND U325_TESTS ${name})
+  if(BUILD_TESTING)
+    add_executable(adk_${name}_test tests/adk/${name}_test.cc)
+    target_link_libraries(adk_${name}_test PRIVATE moonds_adk Threads::Threads)
+    target_compile_options(adk_${name}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${name}_test COMMAND adk_${name}_test)
+  endif()
+endmacro()
+u325_test(gemini_content_stream)
+u325_test(genai_model)
+u325_test(llm_request_response)
+u325_test(model_llm)
+u325_test(model_gemini)
+u325_test(llm_summarizer)
