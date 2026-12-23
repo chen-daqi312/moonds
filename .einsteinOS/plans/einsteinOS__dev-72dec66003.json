@@ -1,0 +1,164 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 31455,
+    "started": "2026-12-23T19:50:06.259737884Z",
+    "renewed": "2026-12-23T20:34:12.32407866Z"
+  },
+  "version": 1,
+  "ref": "eProsima/Fast-DDS",
+  "ref_sha": "aabf2bc686da4b4ce0cc743eb159b5a207670656",
+  "theory_hash": "868f26f27ac2",
+  "modules": {
+    "AckNackSubmessageSerialization.lean": {
+      "name": "AckNackSubmessageSerialization.lean",
+      "hash": "eb284b6c1993",
+      "bytes": 16772
+    },
+    "AckNackSubmessageSerializationStandalone.lean": {
+      "name": "AckNackSubmessageSerializationStandalone.lean",
+      "hash": "fc7d46240409",
+      "bytes": 295
+    },
+    "CdrMessageBuffer.lean": {
+      "name": "CdrMessageBuffer.lean",
+      "hash": "5f9a59f1b9ce",
+      "bytes": 27978
+    },
+    "CdrMessageBufferStandalone.lean": {
+      "name": "CdrMessageBufferStandalone.lean",
+      "hash": "2a53ae113604",
+      "bytes": 490
+    },
+    "DataSubmessageSerialization.lean": {
+      "name": "DataSubmessageSerialization.lean",
+      "hash": "42ad8e2fff02",
+      "bytes": 21176
+    },
+    "DataSubmessageSerializationStandalone.lean": {
+      "name": "DataSubmessageSerializationStandalone.lean",
+      "hash": "0fdcb3fd894c",
+      "bytes": 389
+    },
+    "DebugBuildMakefile.lean": {
+      "name": "DebugBuildMakefile.lean",
+      "hash": "3894067ce5e5",
+      "bytes": 15555
+    },
+    "DebugBuildMakefileStandalone.lean": {
+      "name": "DebugBuildMakefileStandalone.lean",
+      "hash": "ad4d708eafa1",
+      "bytes": 792
+    },
+    "GapSubmessageSerialization.lean": {
+      "name": "GapSubmessageSerialization.lean",
+      "hash": "e623352db202",
+      "bytes": 15848
+    },
+    "GapSubmessageSerializationStandalone.lean": {
+      "name": "GapSubmessageSerializationStandalone.lean",
+      "hash": "b08e10fd95a0",
+      "bytes": 290
+    },
+    "HeartbeatSubmessageSerialization.lean": {
+      "name": "HeartbeatSubmessageSerialization.lean",
+      "hash": "fcf320913592",
+      "bytes": 17514
+    },
+    "HeartbeatSubmessageSerializationStandalone.lean": {
+      "name": "HeartbeatSubmessageSerializationStandalone.lean",
+      "hash": "2ac253705ea4",
+      "bytes": 267
+    },
+    "MessageReceiverInterface.lean": {
+      "name": "MessageReceiverInterface.lean",
+      "hash": "204f23e85052",
+      "bytes": 8879
+    },
+    "MessageReceiverInterfaceStandalone.lean": {
+      "name": "MessageReceiverInterfaceStandalone.lean",
+      "hash": "3d2fe6f8dfa1",
+      "bytes": 662
+    },
+    "MessageReceiverState.lean": {
+      "name": "MessageReceiverState.lean",
+      "hash": "af8c85c6ffc5",
+      "bytes": 20913
+    },
+    "MessageReceiverStateStandalone.lean": {
+      "name": "MessageReceiverStateStandalone.lean",
+      "hash": "81127b6f94b5",
+      "bytes": 725
+    },
+    "ReleaseBuildMakefile.lean": {
+      "name": "ReleaseBuildMakefile.lean",
+      "hash": "8fac1dabdab1",
+      "bytes": 15573
+    },
+    "ReleaseBuildMakefileStandalone.lean": {
+      "name": "ReleaseBuildMakefileStandalone.lean",
+      "hash": "36352df895b6",
+      "bytes": 839
+    },
+    "RtpsMessageTypes.lean": {
+      "name": "RtpsMessageTypes.lean",
+      "hash": "59fe0caa9399",
+      "bytes": 16933
+    },
+    "RtpsMessageTypesStandalone.lean": {
+      "name": "RtpsMessageTypesStandalone.lean",
+      "hash": "38764582c85d",
+      "bytes": 1249
+    }
+  },
+  "nodes": [
+    {
+      "id": "u0262bc040e",
+      "modules": [
+        "AckNackSubmessageSerialization.lean",
+        "AckNackSubmessageSerializationStandalone.lean",
+        "CdrMessageBuffer.lean",
+        "CdrMessageBufferStandalone.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u867244d152",
+      "modules": [
+        "DataSubmessageSerialization.lean",
+        "DataSubmessageSerializationStandalone.lean",
+        "DebugBuildMakefile.lean",
+        "DebugBuildMakefileStandalone.lean",
+        "GapSubmessageSerialization.lean",
+        "GapSubmessageSerializationStandalone.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "uaae5eb680e",
+      "modules": [
+        "HeartbeatSubmessageSerialization.lean",
+        "HeartbeatSubmessageSerializationStandalone.lean",
+        "MessageReceiverInterface.lean",
+        "MessageReceiverInterfaceStandalone.lean",
+        "MessageReceiverState.lean",
+        "MessageReceiverStateStandalone.lean",
+        "ReleaseBuildMakefile.lean",
+        "ReleaseBuildMakefileStandalone.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u29c38a34d6",
+      "modules": [
+        "RtpsMessageTypes.lean",
+        "RtpsMessageTypesStandalone.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
