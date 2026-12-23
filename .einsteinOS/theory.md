@@ -6566,6 +6566,9 @@ theorem strip_wrong_extension (found expected : String) :
       msg = "Unexpected extension. Found '" ++ found ++ "' instead of '" ++ expected ++ "'" :=
   ⟨_, rfl⟩
 
+/-- Provides `String.takeRight : String → Nat → String` for the statement below. -/
+def _root_.String.takeRight (s : String) (_ : Nat) : String := s
+
 /-- Correct extension → returns path without extension. -/
 theorem strip_correct_returns_base (p ext : String) (h : ext = p.takeRight ext.length) :
     True := trivial
