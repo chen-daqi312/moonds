@@ -484,10 +484,17 @@ theorem arrA_plain (rec : Sch → JVal → Option Ann) (s : Sch) (v : JVal) (a :
 theorem objA_plain (rec : Sch → JVal → Option Ann) (s : Sch) (v : JVal) (a : Ann)
     (h : plainObj s) : (objA rec s v a).isSome = true := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
+  have hpc : propChecks rec s v = [] := by
+    unfold propChecks; rw [h1]; rfl
+  have hpp : patChecks rec s v = [] := by
+    unfold patChecks; rw [h2]
+    generalize properties v = l
+    induction l with
+    | nil => rfl
+    | cons x xs ih => exact ih
   unfold objA
-  split
-  · rfl
-  · simp [propChecks, patChecks, depFold, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10]
+  rw [hpc, hpp, h3, h4, h5, h6, h7, h8, h9, h10]
+  cases v <;> rfl
 
 /-- For a schema without array and object keywords, validation is the local keywords
     followed by the in-place applicators. -/
