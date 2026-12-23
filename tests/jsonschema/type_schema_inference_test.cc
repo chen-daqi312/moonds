@@ -299,6 +299,165 @@ static Register src5(
   CHECK(static_cast<bool>(e) && e.message.find("computing element schema") != std::string::npos);
 });
 
+// ---- one case per theorem of TypeSchemaInference.lean (unit u15dc5e493f) ----
+// § Scalar and unsupported kinds
+static const Kind kSigned[] = {Kind::Int, Kind::Int8, Kind::Int16, Kind::Int32, Kind::Int64};
+static const Kind kUnsigned[] = {Kind::Uint, Kind::Uint8, Kind::Uint16, Kind::Uint32, Kind::Uint64};
+static Register typeSchema_bool("typeSchema_bool", [] { CHECK(isTyped(ok(TypeFor<bool>()), "boolean")); });
+static Register typeSchema_int("typeSchema_int", [] {
+  for (Kind k : kSigned) CHECK(isTyped(ok(makeType(k, "int")), "integer"));
+});
+static Register typeSchema_uint("typeSchema_uint", [] {
+  for (Kind k : kUnsigned) CHECK(isTyped(ok(makeType(k, "uint")), "integer"));
+});
+static Register typeSchema_uintptr("typeSchema_uintptr", [] {
+  CHECK(isTyped(ok(makeType(Kind::Uintptr, "uintptr")), "integer"));
+});
+static Register typeSchema_float("typeSchema_float", [] {
+  CHECK(isTyped(ok(TypeFor<float>()), "number"));
+  CHECK(isTyped(ok(TypeFor<double>()), "number"));
+});
+static Register typeSchema_string("typeSchema_string", [] { CHECK(isTyped(ok(kStr), "string")); });
+static Register typeSchema_iface("typeSchema_iface", [] { CHECK(isEmpty(ok(TypeFor<Value>()))); });
+static Register typeSchema_func("typeSchema_func", [] { CHECK(fails(kFunc)); });
+static Register typeSchema_complex("typeSchema_complex", [] {
+  CHECK(fails(TypeFor<std::complex<float>>()));
+  CHECK(fails(TypeFor<std::complex<double>>()));
+});
+static Register typeSchema_chan("typeSchema_chan", [] { CHECK(fails(makeType(Kind::Chan, "chan int", kInt))); });
+static Register typeSchema_unsafePtr("typeSchema_unsafePtr", [] { CHECK(fails(TypeFor<void*>())); });
+
+// § Maps, slices, arrays and structs
+static Register typeSchema_map_bad_key("typeSchema_map_bad_key", [] {
+  CHECK(fails(mapOf(kInt, kStr)));
+  CHECK(fails(mapOf(TypeFor<bool>(), kStr)));
+});
+static Register typeSchema_map("typeSchema_map", [] {
+  SchemaPtr s = ok(mapOf(kStr, kInt));
+  CHECK(s->Type == "object" && s->Types.empty() && !s->Items && !s->MinItems && !s->MaxItems);
+  CHECK(s->AdditionalProperties && isTyped(s->AdditionalProperties, "integer"));
+  CHECK(s->Properties.empty() && s->Required.empty());
+});
+static Register typeSchema_slice("typeSchema_slice", [] {
+  SchemaPtr s = ok(sliceOf(kInt));
+  CHECK(s->Type == "array" && s->Items && isTyped(s->Items, "integer"));
+  CHECK(!s->MinItems && !s->MaxItems && !s->AdditionalProperties);
+});
+static Register typeSchema_array("typeSchema_array", [] {
+  for (size_t n : {size_t(0), size_t(1), size_t(3)}) {
+    SchemaPtr s = ok(arrayOf(n, kStr));
+    CHECK(s->Type == "array" && s->Items && isTyped(s->Items, "string"));
+    CHECK(s->MinItems && *s->MinItems == static_cast<int64_t>(n));
+    CHECK(s->MaxItems && *s->MaxItems == static_cast<int64_t>(n));
+  }
+});
+static Register typeSchema_slice_error("typeSchema_slice_error", [] {
+  CHECK(fails(sliceOf(kFunc)));
+  CHECK(fails(arrayOf(2, kFunc)));
+});
+static Register typeSchema_map_error("typeSchema_map_error", [] { CHECK(fails(mapOf(kStr, kFunc))); });
+static Register typeSchema_struct("typeSchema_struct", [] {
+  for (const TypePtr& t : {field1("A", "", kInt), field1("B", "b,omitempty", kStr), StructOf("struct", {})}) {
+    SchemaPtr s = ok(t);
+    CHECK(s->Type == "object" && isFalse(s->AdditionalProperties));
+  }
+});
+static Register typeSchema_struct_empty("typeSchema_struct_empty", [] {
+  SchemaPtr s = ok(StructOf("struct", {}));
+  CHECK(s->Type == "object" && s->Types.empty() && isFalse(s->AdditionalProperties));
+  CHECK(!s->Items && !s->MinItems && !s->MaxItems && s->Properties.empty() && s->Required.empty());
+});
+static Register typeSchema_struct_required("typeSchema_struct_required", [] {
+  CHECK(ok(field1("A", "", kStr))->Required == std::vector<std::string>{"A"});
+  CHECK(ok(field1("A", "n", kStr))->Required == std::vector<std::string>{"n"});
+});
+static Register typeSchema_struct_omitempty("typeSchema_struct_omitempty", [] {
+  CHECK(ok(field1("A", "n,omitempty", kStr))->Required.empty());
+});
+static Register typeSchema_struct_omitzero("typeSchema_struct_omitzero", [] {
+  CHECK(ok(field1("A", "n,omitzero", kStr))->Required.empty());
+});
+static Register typeSchema_struct_omitted("typeSchema_struct_omitted", [] {
+  SchemaPtr s = ok(field1("A", "-", kFunc));
+  CHECK(s->Type == "object" && isFalse(s->AdditionalProperties));
+  CHECK(s->Properties.empty() && s->Required.empty());
+});
+static Register typeSchema_struct_prop("typeSchema_struct_prop", [] {
+  SchemaPtr s = ok(field1("A", "n", TypeFor<bool>()));
+  CHECK(s->Properties.size() == 1 && s->Properties.count("n") && isTyped(s->Properties["n"], "boolean"));
+});
+static Register typeSchema_struct_bad_field("typeSchema_struct_bad_field", [] { CHECK(fails(field1("A", "", kFunc))); });
+static Register fieldsSchema_required_sub("fieldsSchema_required_sub", [] {
+  TypePtr t = StructOf("struct", {FieldType{"A", "", kInt, false}, FieldType{"B", "b,omitempty", kStr, false},
+                                  FieldType{"C", "-", kFunc, false}, FieldType{"D", "d,omitzero", kInt, false},
+                                  FieldType{"E", ",string", kStr, false}});
+  SchemaPtr s = ok(t);
+  CHECK((s->Required == std::vector<std::string>{"A", "E"}));
+  for (const std::string& r : s->Required) CHECK(s->Properties.count(r) == 1);
+});
+
+// § Pointers, Type/Types exclusivity and ForType
+// same: equal on the inferred subset (theory IS).
+static bool same(const SchemaPtr& a, const SchemaPtr& b) {
+  if (!a || !b) return !a && !b;
+  if (a->Type != b->Type || a->Types != b->Types || a->MinItems != b->MinItems || a->MaxItems != b->MaxItems ||
+      a->Required != b->Required || a->Properties.size() != b->Properties.size())
+    return false;
+  if (!same(a->Items, b->Items) || !same(a->AdditionalProperties, b->AdditionalProperties) || !same(a->Not, b->Not))
+    return false;
+  for (const auto& [k, v] : a->Properties) {
+    auto it = b->Properties.find(k);
+    if (it == b->Properties.end() || !same(v, it->second)) return false;
+  }
+  return true;
+}
+// exclusive: Type and Types are never both set, at any depth.
+static bool exclusive(const SchemaPtr& s) {
+  if (!s) return true;
+  if (!s->Type.empty() && !s->Types.empty()) return false;
+  for (const auto& kv : s->Properties) if (!exclusive(kv.second)) return false;
+  return exclusive(s->Items) && exclusive(s->AdditionalProperties) && exclusive(s->Not);
+}
+static std::vector<TypePtr> samples() {
+  return {TypeFor<bool>(), kInt, kStr, TypeFor<double>(), TypeFor<Value>(), ptrTo(kInt), ptrTo(ptrTo(kStr)),
+          ptrTo(TypeFor<Value>()), sliceOf(ptrTo(kInt)), arrayOf(2, kStr), mapOf(kStr, ptrTo(kInt)),
+          ptrTo(sliceOf(kInt)), ptrTo(field1("A", "", ptrTo(kInt))), field1("A", "a,omitempty", sliceOf(kStr))};
+}
+static Register typeSchema_ptr_int("typeSchema_ptr_int", [] {
+  for (Kind k : kSigned) {
+    SchemaPtr s = ok(ptrTo(makeType(k, "int")));
+    CHECK(s->Type.empty() && (s->Types == std::vector<std::string>{"null", "integer"}));
+    CHECK(!s->Items && !s->AdditionalProperties && s->Properties.empty() && s->Required.empty());
+  }
+});
+static Register typeSchema_ptr_ptr("typeSchema_ptr_ptr", [] {
+  for (const TypePtr& t : samples()) CHECK(same(ok(ptrTo(ptrTo(t))), ok(ptrTo(t))));
+  CHECK(fails(ptrTo(ptrTo(kFunc))) && fails(ptrTo(kFunc)));
+});
+static Register typeSchema_ptr_iface("typeSchema_ptr_iface", [] { CHECK(isEmpty(ok(ptrTo(TypeFor<Value>())))); });
+static Register addNull_exclusive("addNull_exclusive", [] {
+  // addNull applied to each exclusive schema shape: typed, untyped, object, array.
+  for (const TypePtr& t : {kInt, TypeFor<Value>(), field1("A", "", kInt), sliceOf(kStr)}) {
+    CHECK(exclusive(ok(t)));
+    CHECK(exclusive(ok(ptrTo(t))));
+  }
+});
+static Register typeSchema_exclusive("typeSchema_exclusive", [] {
+  for (const TypePtr& t : samples()) CHECK(exclusive(ok(t)));
+});
+static Register forType_eq("forType_eq", [] {
+  for (const TypePtr& t : samples()) {
+    SchemaPtr a, b;
+    CHECK(!ForType(t, &a) && !typeSchema(t, &b) && same(a, b));
+  }
+  for (const TypePtr& t : {kFunc, mapOf(kInt, kStr), sliceOf(kFunc)}) {
+    SchemaPtr a;
+    CHECK(static_cast<bool>(ForType(t, &a)) && fails(t));
+  }
+  SchemaPtr f;
+  CHECK(!For<std::vector<int>>(&f) && same(f, ok(TypeFor<std::vector<int>>())));
+});
+
 int main() {
   for (auto& [name, f] : registry()) {
     int before = g_failures;
