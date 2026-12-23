@@ -338,3 +338,21 @@ uf50_test(llmagent_config)
 uf50_test(configurable_agent)
 
 uf50_test(agentregistry_client)
+
+# unit u468a200690: agent contexts — internal/adkcontext, agent.go
+# (InvocationContext/End), agent/context.go, agent/callback_context.go,
+# agent/callback_context_wrapper.go, agent/common_context_delta.go,
+# agent/tool_context_wrapper.go, tool.go, internal/toolinternal and the
+# finish_task tool. Header-only; one test per module, one CHECK group per
+# sentence of the module's semantics.
+find_package(Threads REQUIRED)
+set(U468_TESTS adk_context agent_invocation_context invocation_context_iface invocation_end common_context_delta
+    callback_context callback_context_wrapper tool_context_wrapper tool_context tool_interfaces)
+if(BUILD_TESTING)
+  foreach(t ${U468_TESTS})
+    add_executable(adk_${t}_test tests/adk/${t}_test.cc)
+    target_link_libraries(adk_${t}_test PRIVATE moonds_adk Threads::Threads)
+    target_compile_options(adk_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
+  endforeach()
+endif()

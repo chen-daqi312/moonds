@@ -12,6 +12,8 @@
 #include "moonds/adk/event.h"
 #include "moonds/adk/llm.h"
 #include "moonds/adk/tool.h"
+#include "moonds/adk/tool_process.h"
+#include "moonds/genai/schema.h"
 #include "moonds/genai/types.h"
 
 namespace moonds {
@@ -92,6 +94,12 @@ class LLMAgent : public TreeAgent {
   const std::vector<std::shared_ptr<Tool>>& Tools() const noexcept { return tools_; }
   bool DisallowTransferToParent() const noexcept { return disallowParent_; }
   bool DisallowTransferToPeers() const noexcept { return disallowPeers_; }
+  // The schema of the agent's output (nil: free-form text).
+  const std::shared_ptr<genai::Schema>& OutputSchema() const noexcept { return outputSchema_; }
+  LLMAgent& SetOutputSchema(std::shared_ptr<genai::Schema> s) {
+    outputSchema_ = std::move(s);
+    return *this;
+  }
   // The generation config the agent's model calls use; the runner's default
   // compaction summarizer is built with the same config.
   const genai::GenerateContentConfig& GenerateContentConfig() const noexcept { return genConfig_; }
@@ -109,11 +117,7 @@ class LLMAgent : public TreeAgent {
     req->GenerateConfig = std::make_shared<genai::GenerateContentConfig>();
     req->GenerateConfig->system_instruction = instruction_;
     if (ic && ic->UserContent) req->Contents.push_back(*ic->UserContent);
-    for (const auto& t : tools_) {
-      if (!t) continue;
-      ToolContext tc = ToolContext::ForCall(ic, "");
-      if (Err e = t->ProcessRequest(ctx, &tc, req.get())) return Result<std::shared_ptr<LLMRequest>>::Fail(*e);
-    }
+    if (Err e = ProcessToolRequests(ctx, ic, tools_, req.get())) return Result<std::shared_ptr<LLMRequest>>::Fail(*e);
     return Result<std::shared_ptr<LLMRequest>>::Ok(std::move(req));
   }
 
@@ -123,6 +127,7 @@ class LLMAgent : public TreeAgent {
   std::vector<std::shared_ptr<Tool>> tools_;
   bool disallowParent_;
   bool disallowPeers_;
+  std::shared_ptr<genai::Schema> outputSchema_;
   genai::GenerateContentConfig genConfig_{};
 };
 
