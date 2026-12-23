@@ -310,3 +310,31 @@ if(BUILD_TESTING)
     add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
   endforeach()
 endif()
+
+# unit uf506b4edf5: agent registry (agentregistry/types.go, client.go,
+# factory.go, resolve.go), agent/loader.go, agent/agent.go (New, callbacks,
+# ICDelta), agent/llmagent/llmagent.go (Config, installTaskTools) and
+# internal/configurable/configurable.go. Header-only; one test per module,
+# one CHECK group per sentence of the module's semantics.
+set(UF50_TESTS)
+macro(uf50_test name)
+  list(APPEND UF50_TESTS ${name})
+  if(BUILD_TESTING)
+    add_executable(adk_${name}_test tests/adk/${name}_test.cc)
+    target_link_libraries(adk_${name}_test PRIVATE moonds_adk moonds_jsonschema)
+    target_compile_options(adk_${name}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${name}_test COMMAND adk_${name}_test)
+  endif()
+endmacro()
+uf50_test(agentregistry_types)
+uf50_test(agentregistry_factory)
+uf50_test(agentregistry_resolve)
+uf50_test(agent_loader)
+
+uf50_test(agent_new)
+
+uf50_test(llmagent_config)
+
+uf50_test(configurable_agent)
+
+uf50_test(agentregistry_client)
