@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T16:31:19.453647196Z"
+    "renewed": "2026-12-23T17:04:51.199928908Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1284,6 +1284,12 @@
     }
   },
   "in_progress": {
+    "u468a200690": {
+      "kind": "compile_fail",
+      "text": "…xtensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  Cannot find source file:\n\n    tests/adk/common_context_delta_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  Cannot find source file:\n\n    tests/adk/callback_context_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  Cannot find source file:\n\n    tests/adk/callback_context_wrapper_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  Cannot find source file:\n\n    tests/adk/tool_context_wrapper_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  Cannot find source file:\n\n    tests/adk/tool_context_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  Cannot find source file:\n\n    tests/adk/tool_interfaces_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_adk_context_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_agent_invocation_context_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_invocation_context_iface_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_invocation_end_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_common_context_delta_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_callback_context_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_callback_context_wrapper_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_tool_context_wrapper_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_tool_context_test\n\n\nCMake Error at CMakeLists.txt:353 (add_executable):\n  No SOURCES given to target: adk_tool_interfaces_test\n\n\nCMake Generate step failed.  Build files cannot be regenerated correctly.",
+      "base_ref": "einsteinOS/dev-27ff3ec89e-wip-u468a200690-cont",
+      "base_sha": "727e237a509938f1c4818a8bb894856fdc3f33eb"
+    },
     "uffbe501e05": {
       "kind": "",
       "text": "",
