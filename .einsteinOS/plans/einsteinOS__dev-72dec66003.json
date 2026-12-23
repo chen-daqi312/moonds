@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 31455,
     "started": "2026-12-23T19:50:06.259737884Z",
-    "renewed": "2026-12-23T20:55:11.582147637Z"
+    "renewed": "2026-12-23T21:01:35.062604213Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -179,46 +179,41 @@
       "hash": "2a53ae113604",
       "pass": true,
       "unit_id": "u0262bc040e"
+    },
+    "DataSubmessageSerialization.lean": {
+      "hash": "42ad8e2fff02",
+      "pass": true,
+      "unit_id": "u867244d152"
+    },
+    "DataSubmessageSerializationStandalone.lean": {
+      "hash": "0fdcb3fd894c",
+      "pass": true,
+      "unit_id": "u867244d152"
+    },
+    "DebugBuildMakefile.lean": {
+      "hash": "3894067ce5e5",
+      "pass": true,
+      "unit_id": "u867244d152"
+    },
+    "DebugBuildMakefileStandalone.lean": {
+      "hash": "ad4d708eafa1",
+      "pass": true,
+      "unit_id": "u867244d152"
+    },
+    "GapSubmessageSerialization.lean": {
+      "hash": "e623352db202",
+      "pass": true,
+      "unit_id": "u867244d152"
+    },
+    "GapSubmessageSerializationStandalone.lean": {
+      "hash": "b08e10fd95a0",
+      "pass": true,
+      "unit_id": "u867244d152"
     }
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "u867244d152": {
-      "pushed": "einsteinOS/dev-72dec66003",
-      "sha": "2cfb280a7d41f039e3cb7029c3a06f3de45f047e",
-      "kernel": "executable b31f5f94fb34",
-      "at": "2026-12-23T20:54:35.16801657Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "d15c3cca-ab8c-4fe8-beda-852dc61f9d49",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u867244d152.tsv",
-        ".einsteinOS/verify/u867244d152/build.sh",
-        ".einsteinOS/verify/u867244d152/test.sh",
-        "CMakeLists.txt",
-        "Debug/makefile",
-        "include/moonds/rtps/CDRMessageCreator.hpp",
-        "include/moonds/rtps/rtps_messages.hpp",
-        "src/rtps/DataMsg.cpp",
-        "src/rtps/GapMsg.cpp",
-        "tests/test_data_submessage.cpp",
-        "tests/test_debug_makefile.sh",
-        "tests/test_gap_submessage.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u867244d152": {
-      "compile": "pass",
-      "dev_conv": "d15c3cca-ab8c-4fe8-beda-852dc61f9d49",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p12367bd886",
