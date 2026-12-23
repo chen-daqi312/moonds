@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T12:03:43.197881444Z"
+    "renewed": "2026-12-23T12:06:58.041377022Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1191,17 +1191,46 @@
     }
   },
   "in_progress": {
-    "uc77548bb9c": {
-      "kind": "port_ref_file_unknown",
-      "text": "port_ref_file_unknown: 6 reference file(s) in .einsteinOS/port/uc77548bb9c.tsv are not files of the reference the kernel measured — that column is the reference's, and a header written in this repository is not one of its files, whatever it is called:\n  runner/runner.go New → include/moonds/adk/runner/app_runner.h:New: runner/runner.go is not one of the unit's reference files\n  runner/agent_node.go newAgentNode → include/moonds/adk/runner/agent_node.h:NewAgentNode: runner/agent_node.go is not one of the unit's reference files\n  runner/run_node.go runNode → include/moonds/adk/runner/run_node.h:RunNode: runner/run_node.go is not one of the unit's reference files\n  agent/run_config.go StreamingMode → include/moonds/adk/agent.h:StreamingMode: agent/run_config.go is not one of the unit's reference files\n  event.go Event → include/moonds/adk/event.h:Event: event.go is not one of the unit's reference files\n  agent/live.go LiveSession → include/moonds/adk/live_session.h:LiveSession: agent/live.go is not one of the unit's reference files\nthe unit's reference files: internal/runner/runner.go",
-      "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uc77548bb9c",
-      "base_sha": "b96f8608913736e1a7d9dbea82dfe926f20aec39"
-    },
     "uffbe501e05": {
       "kind": "",
       "text": "",
       "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05",
       "base_sha": "186497c1c017640675edb87a50e238032227f643"
+    }
+  },
+  "passed_pushed": {
+    "uc77548bb9c": {
+      "pushed": "einsteinOS/dev-27ff3ec89e",
+      "sha": "e0d9d5db1e9f083130b8c6baf2d3cacb55e2e791",
+      "kernel": "executable a7692ebaf6ae",
+      "at": "2026-12-23T12:03:23.374675189Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "958ef82f-a86c-4726-a7cb-32f8d033de9e",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/verify/uc77548bb9c/build.sh",
+        ".einsteinOS/verify/uc77548bb9c/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/adk/event_model.h",
+        "include/moonds/adk/live_session_impl.h",
+        "include/moonds/adk/llm_agent.h",
+        "include/moonds/adk/runner/agent_node.h",
+        "include/moonds/adk/runner/app_runner.h",
+        "include/moonds/adk/runner/run_config.h",
+        "include/moonds/adk/runner/run_node.h",
+        "include/moonds/adk/runner/runner_entry_ext.h",
+        "tests/adk/event_model_behavior_test.cc",
+        "tests/adk/live_session_stream_test.cc",
+        "tests/adk/run_config_behavior_test.cc",
+        "tests/adk/runner_agent_node_body_test.cc",
+        "tests/adk/runner_entry_ext_test.cc",
+        "tests/adk/runner_entry_test.cc",
+        "tests/adk/runner_new_test.cc",
+        "tests/adk/runner_run_node_lifecycle_test.cc"
+      ]
     }
   },
   "infra_fails": 0,
