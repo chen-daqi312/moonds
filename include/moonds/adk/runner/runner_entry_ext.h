@@ -18,6 +18,47 @@ namespace runner {
 // (runner -> adk, agent; agent -> adk) is checked acyclic at compile time.
 constexpr bool Option1CutsCycle() noexcept { return LayeringAcyclic() && !Reaches(Pkg::kAgent, Pkg::kRunner); }
 
+// The import graph of this commit, edge by edge, including the separate
+// package option 1 proposes ("runner imports adk, agent. agent imports adk").
+enum class PkgNode { kAdk, kAgent, kRunner, kRunnerSep };
+constexpr PkgNode kAllPkgs[] = {PkgNode::kAdk, PkgNode::kAgent, PkgNode::kRunner, PkgNode::kRunnerSep};
+using ImportGraph = bool (*)(PkgNode, PkgNode);
+
+// Edges as the commit has them: runner -> adk, runner -> agent, agent -> adk.
+constexpr bool CommitImports(PkgNode a, PkgNode b) noexcept {
+  return (a == PkgNode::kRunner && (b == PkgNode::kAdk || b == PkgNode::kAgent)) ||
+         (a == PkgNode::kAgent && b == PkgNode::kAdk);
+}
+// Checking cfg against the concrete agent type inside agent's own import
+// graph needs agent -> runner on top of runner -> agent: that is the cycle.
+constexpr bool DirectCheckImports(PkgNode a, PkgNode b) noexcept {
+  return CommitImports(a, b) || (a == PkgNode::kAgent && b == PkgNode::kRunner);
+}
+// Option 1: runnerSep sits above both; agent imports only adk.
+constexpr bool Opt1Imports(PkgNode a, PkgNode b) noexcept {
+  return (a == PkgNode::kRunnerSep && (b == PkgNode::kAdk || b == PkgNode::kAgent)) ||
+         (a == PkgNode::kAgent && b == PkgNode::kAdk);
+}
+// importsStar: a direct edge, or one intermediate package.
+constexpr bool ImportsStar(ImportGraph g, PkgNode a, PkgNode b) noexcept {
+  if (g(a, b)) return true;
+  for (PkgNode m : kAllPkgs)
+    if (g(a, m) && g(m, b)) return true;
+  return false;
+}
+// hasCycle a b: a reaches b and b imports a back.
+constexpr bool HasCycle(ImportGraph g, PkgNode a, PkgNode b) noexcept { return ImportsStar(g, a, b) && g(b, a); }
+
+static_assert(CommitImports(PkgNode::kRunner, PkgNode::kAgent) && CommitImports(PkgNode::kAgent, PkgNode::kAdk) &&
+                  CommitImports(PkgNode::kRunner, PkgNode::kAdk),
+              "the commit's edges");
+static_assert(!CommitImports(PkgNode::kAdk, PkgNode::kRunner) && !CommitImports(PkgNode::kAdk, PkgNode::kAgent),
+              "adk imports nothing");
+static_assert(!HasCycle(CommitImports, PkgNode::kRunner, PkgNode::kAdk), "runner/adk: no cycle");
+static_assert(HasCycle(DirectCheckImports, PkgNode::kRunner, PkgNode::kAgent), "checking directly is circular");
+static_assert(Opt1Imports(PkgNode::kRunnerSep, PkgNode::kAgent) && !Opt1Imports(PkgNode::kAgent, PkgNode::kRunnerSep),
+              "option 1 cuts the cycle");
+
 // Option 2 ("require Agent.Validate"): the check lives with the agent.
 class Validator {
  public:
@@ -53,6 +94,29 @@ class LazyCheckedAgent final : public Agent {
   Agent* inner_;
   int checks_ = 0;
 };
+
+// The three ways out of the cycle, differing only in where the check runs.
+enum class ValidationOption { kSeparatePackage, kAgentValidate, kLazyAtRun };
+
+// What the runner does with cfg before running agent a under the chosen option:
+//   separatePackage - runner sits above agent and checks the concrete type itself;
+//   agentValidate   - runner asks the agent (Validate) without knowing its type;
+//   lazyAtRun       - runner checks nothing; the returned agent checks when Run is called.
+struct ValidationPlan {
+  Err Error;                                // an error the runner reports up front
+  std::shared_ptr<Agent> Lazy;              // set only for lazyAtRun
+};
+inline ValidationPlan PlanValidation(ValidationOption opt, Agent* a, const AgentRunConfig& cfg) {
+  switch (opt) {
+    case ValidationOption::kSeparatePackage:
+      return ValidationPlan{ValidateRunConfig(a, cfg), nullptr};
+    case ValidationOption::kAgentValidate:
+      return ValidationPlan{Option2Validate(a, cfg), nullptr};
+    case ValidationOption::kLazyAtRun:
+      return ValidationPlan{std::nullopt, std::make_shared<LazyCheckedAgent>(a)};
+  }
+  return ValidationPlan{};
+}
 
 // "TODO: setup tracer": a tracer attached to the run context before the
 // session is created. It records what happened on that context, in order.
@@ -91,6 +155,16 @@ inline Result<PlannedCtx> RunTraced(const Runner& r, const Context& ctx, std::sh
   if (!created.ok()) return Result<PlannedCtx>::Fail(*created.error());
   if (tc.Tracer) tc.Tracer->Spans.push_back("new_invocation_context");
   return Result<PlannedCtx>::Ok(MkCtx(tc.Ctx, created.value(), std::move(msg), std::move(cfg)));
+}
+
+// The stub as committed, with the planned steps behind it: Run panics
+// ("unimplemened") first, so the tracer is never attached, no session is
+// created and newInvocationContext is never reached.
+inline Result<PlannedCtx> RunStubTraced(Runner& r, Context& ctx, std::shared_ptr<Tracer> tracer,
+                                        const std::string& userID, const std::string& sessionID,
+                                        std::shared_ptr<genai::Content> msg, std::shared_ptr<AgentRunConfig> cfg) {
+  (void)r.Run(ctx, userID, sessionID, msg, cfg);
+  return RunTraced(r, ctx, std::move(tracer), userID, std::move(msg), std::move(cfg));
 }
 
 }  // namespace runner
