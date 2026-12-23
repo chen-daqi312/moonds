@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T18:31:30.647189271Z"
+    "renewed": "2026-12-23T18:43:22.932383858Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1471,6 +1471,14 @@
       "text": "merge einsteinOS/dev-27ff3ec89e-wip-uffbe501e05 into einsteinOS/dev-27ff3ec89e: both changed the same lines of CMakeLists.txt\n[THE FILES YOUR VERIFIED TREE AND einsteinOS/dev-27ff3ec89e BOTH CHANGED — this attempt continues from your tree with them as einsteinOS/dev-27ff3ec89e holds them]\n  CMakeLists.txt — changed on einsteinOS/dev-27ff3ec89e since your tree left it by:\n901abdd 12/23 18:07:05 unit u32558a27b2: ModelLLM.lean, ModelGemini.lean, GeminiContentStream.lean, GenaiModelTest.lean, LlmRequestResponse.lean, LLMSummarizer.l... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-23 18:05:48]\n    3f2d688 12/23 17:26:35 unit u468a200690: AdkContext.lean, AgentInvocationContext.lean, InvocationContext.lean, InvocationEndTest.lean, CallbackContext.lean, Call... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-23 17:24:44]\n    3c3827c 12/23 14:13:03 unit uf506b4edf5: AgentRegistry.lean, AgentRegistryClient.lean, AgentRegistryFactory.lean, AgentRegistryResolve.lean, AgentLoader.lean, Co... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-23 14:12:10]\n  your version, as a diff from einsteinOS/dev-27ff3ec89e's:\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex ca3bc0c..904a2fc 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -310,70 +310,26 @@ if(BUILD_TESTING)\n     add_test(NAME adk_${t}_test COMMAND adk_${t}_test)\n   endforeach()\n endif()\n-\n-# unit uf506b4edf5: agent registry (agentregistry/types.go, client.go,\n-# factory.go, resolve.go), agent/loader.go, agent/agent.go (New, callbacks,\n-# ICDelta), agent/llmagent/llmagent.go (Config, installTaskTools) and\n-# internal/configurable/configurable.go. Header-only; one test per module,\n-# one CHECK group per sentence of the module's semantics.\n-set(UF50_TESTS)\n-macro(uf50_test name)\n-  list(APPEND UF50_TESTS ${name})\n-  if(BUILD_TESTING)\n-    add_executable(adk_${name}_test tests/adk/${name}_test.cc)\n-    target_link_libraries(adk_${name}_test PRIVATE moonds_adk moonds_jsonschema)\n-    target_compile_options(adk_${name}_test PRIVATE -Wall -Wextra -Werror)\n-    add_test(NAME adk_${name}_test COMMAND adk_${name}_test)\n-  endif()\n-endmacro()\n-uf50_test(agentregistry_types)\n-uf50_test(agentregistry_factory)\n-uf50_test(agentregistry_resolve)\n-uf50_test(agent_loader)\n-\n-uf50_test(agent_new)\n-\n-uf50_test(llmagent_config)\n-\n-uf50_test(configurab\n…\n",
       "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05",
       "base_sha": "cbb046c5372523cbdbc4787472ebea340343bc14"
+    }
+  },
+  "in_progress": {
+    "uffbe501e05": {
+      "kind": "",
+      "text": "",
+      "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uffbe501e05-cont",
+      "base_sha": "c82d0e9669f117c1f447d97cc31d4441b90cd152"
     }
   },
   "infra_fails": 0,
