@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T17:29:13.643427525Z"
+    "renewed": "2026-12-23T17:29:52.357437349Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1056,6 +1056,11 @@
       "pass": true,
       "unit_id": "u89fc1fad63"
     },
+    "EventModel.lean": {
+      "hash": "e6c7477e4eb0",
+      "pass": true,
+      "unit_id": "u1e0c781c4c"
+    },
     "InternalAgentState.lean": {
       "hash": "6ffb208f4ee9",
       "pass": true,
@@ -1161,6 +1166,11 @@
       "pass": true,
       "unit_id": "u1b2e145d92"
     },
+    "LiveSession.lean": {
+      "hash": "ed69490f4cd6",
+      "pass": true,
+      "unit_id": "u1e0c781c4c"
+    },
     "LlmAgentRuntime.lean": {
       "hash": "9c2008d62e72",
       "pass": true,
@@ -1206,6 +1216,11 @@
       "pass": true,
       "unit_id": "ud5618255f4"
     },
+    "RunConfig.lean": {
+      "hash": "94a571965b2d",
+      "pass": true,
+      "unit_id": "u1e0c781c4c"
+    },
     "Runner.lean": {
       "hash": "72eac00653c0",
       "pass": true,
@@ -1225,6 +1240,11 @@
       "hash": "92e99bb0f556",
       "pass": true,
       "unit_id": "u644fec5566"
+    },
+    "RunnerRunNode.lean": {
+      "hash": "73b6f222a788",
+      "pass": true,
+      "unit_id": "u1e0c781c4c"
     },
     "SchemaReferenceResolution.lean": {
       "hash": "8adb4fe6e17c",
