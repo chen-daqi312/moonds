@@ -1,0 +1,107 @@
+[
+  {
+    "description": "uniqueItems validation",
+    "schema": {"$schema":"https://json-schema.org/draft/2020-12/schema","uniqueItems":true},
+    "tests": [
+      {"theorem": "g0_t0_unique_array_of_integers_is_valid", "description": "unique array of integers is valid", "data": [1,2], "valid": true},
+      {"theorem": "g0_t1_non_unique_array_of_integers_is_invalid", "description": "non-unique array of integers is invalid", "data": [1,1], "valid": false},
+      {"theorem": "g0_t2_non_unique_array_of_more_than_two_integers_is_invalid", "description": "non-unique array of more than two integers is invalid", "data": [1,2,1], "valid": false},
+      {"theorem": "g0_t3_numbers_are_unique_if_mathematically_unequal", "description": "numbers are unique if mathematically unequal", "data": [1.0,1.00,1], "valid": false},
+      {"theorem": "g0_t4_false_is_not_equal_to_zero", "description": "false is not equal to zero", "data": [0,false], "valid": true},
+      {"theorem": "g0_t5_true_is_not_equal_to_one", "description": "true is not equal to one", "data": [1,true], "valid": true},
+      {"theorem": "g0_t6_unique_array_of_strings_is_valid", "description": "unique array of strings is valid", "data": ["foo","bar","baz"], "valid": true},
+      {"theorem": "g0_t7_non_unique_array_of_strings_is_invalid", "description": "non-unique array of strings is invalid", "data": ["foo","bar","foo"], "valid": false},
+      {"theorem": "g0_t8_unique_array_of_objects_is_valid", "description": "unique array of objects is valid", "data": [{"foo":"bar"},{"foo":"baz"}], "valid": true},
+      {"theorem": "g0_t9_non_unique_array_of_objects_is_invalid", "description": "non-unique array of objects is invalid", "data": [{"foo":"bar"},{"foo":"bar"}], "valid": false},
+      {"theorem": "g0_t10_property_order_of_array_of_objects_is_ignored", "description": "property order of array of objects is ignored", "data": [{"foo":"bar","bar":"foo"},{"bar":"foo","foo":"bar"}], "valid": false},
+      {"theorem": "g0_t11_unique_array_of_nested_objects_is_valid", "description": "unique array of nested objects is valid", "data": [{"foo":{"bar":{"baz":true}}},{"foo":{"bar":{"baz":false}}}], "valid": true},
+      {"theorem": "g0_t12_non_unique_array_of_nested_objects_is_invalid", "description": "non-unique array of nested objects is invalid", "data": [{"foo":{"bar":{"baz":true}}},{"foo":{"bar":{"baz":true}}}], "valid": false},
+      {"theorem": "g0_t13_unique_array_of_arrays_is_valid", "description": "unique array of arrays is valid", "data": [["foo"],["bar"]], "valid": true},
+      {"theorem": "g0_t14_non_unique_array_of_arrays_is_invalid", "description": "non-unique array of arrays is invalid", "data": [["foo"],["foo"]], "valid": false},
+      {"theorem": "g0_t15_non_unique_array_of_more_than_two_arrays_is_invalid", "description": "non-unique array of more than two arrays is invalid", "data": [["foo"],["bar"],["foo"]], "valid": false},
+      {"theorem": "g0_t16_1_and_true_are_unique", "description": "1 and true are unique", "data": [1,true], "valid": true},
+      {"theorem": "g0_t17_0_and_false_are_unique", "description": "0 and false are unique", "data": [0,false], "valid": true},
+      {"theorem": "g0_t18_1_and_true_are_unique", "description": "[1] and [true] are unique", "data": [[1],[true]], "valid": true},
+      {"theorem": "g0_t19_0_and_false_are_unique", "description": "[0] and [false] are unique", "data": [[0],[false]], "valid": true},
+      {"theorem": "g0_t20_nested_1_and_true_are_unique", "description": "nested [1] and [true] are unique", "data": [[[1],"foo"],[[true],"foo"]], "valid": true},
+      {"theorem": "g0_t21_nested_0_and_false_are_unique", "description": "nested [0] and [false] are unique", "data": [[[0],"foo"],[[false],"foo"]], "valid": true},
+      {"theorem": "g0_t22_unique_heterogeneous_types_are_valid", "description": "unique heterogeneous types are valid", "data": [{},[1],true,null,1,"{}"], "valid": true},
+      {"theorem": "g0_t23_non_unique_heterogeneous_types_are_invalid", "description": "non-unique heterogeneous types are invalid", "data": [{},[1],true,null,{},1], "valid": false},
+      {"theorem": "g0_t24_different_objects_are_unique", "description": "different objects are unique", "data": [{"a":1,"b":2},{"a":2,"b":1}], "valid": true},
+      {"theorem": "g0_t25_objects_are_non_unique_despite_key_order", "description": "objects are non-unique despite key order", "data": [{"a":1,"b":2},{"b":2,"a":1}], "valid": false},
+      {"theorem": "g0_t26_a_false_and_a_0_are_unique", "description": "{\"a\": false} and {\"a\": 0} are unique", "data": [{"a":false},{"a":0}], "valid": true},
+      {"theorem": "g0_t27_a_true_and_a_1_are_unique", "description": "{\"a\": true} and {\"a\": 1} are unique", "data": [{"a":true},{"a":1}], "valid": true}
+    ]
+  },
+  {
+    "description": "uniqueItems with an array of items",
+    "schema": {"$schema":"https://json-schema.org/draft/2020-12/schema","prefixItems":[{"type":"boolean"},{"type":"boolean"}],"uniqueItems":true},
+    "tests": [
+      {"theorem": "g1_t0_false_true_from_items_array_is_valid", "description": "[false, true] from items array is valid", "data": [false,true], "valid": true},
+      {"theorem": "g1_t1_true_false_from_items_array_is_valid", "description": "[true, false] from items array is valid", "data": [true,false], "valid": true},
+      {"theorem": "g1_t2_false_false_from_items_array_is_not_valid", "description": "[false, false] from items array is not valid", "data": [false,false], "valid": false},
+      {"theorem": "g1_t3_true_true_from_items_array_is_not_valid", "description": "[true, true] from items array is not valid", "data": [true,true], "valid": false},
+      {"theorem": "g1_t4_unique_array_extended_from_false_true_is_valid", "description": "unique array extended from [false, true] is valid", "data": [false,true,"foo","bar"], "valid": true},
+      {"theorem": "g1_t5_unique_array_extended_from_true_false_is_valid", "description": "unique array extended from [true, false] is valid", "data": [true,false,"foo","bar"], "valid": true},
+      {"theorem": "g1_t6_non_unique_array_extended_from_false_true_is_not_valid", "description": "non-unique array extended from [false, true] is not valid", "data": [false,true,"foo","foo"], "valid": false},
+      {"theorem": "g1_t7_non_unique_array_extended_from_true_false_is_not_valid", "description": "non-unique array extended from [true, false] is not valid", "data": [true,false,"foo","foo"], "valid": false}
+    ]
+  },
+  {
+    "description": "uniqueItems with an array of items and additionalItems=false",
+    "schema": {"$schema":"https://json-schema.org/draft/2020-12/schema","prefixItems":[{"type":"boolean"},{"type":"boolean"}],"uniqueItems":true,"items":false},
+    "tests": [
+      {"theorem": "g2_t0_false_true_from_items_array_is_valid", "description": "[false, true] from items array is valid", "data": [false,true], "valid": true},
+      {"theorem": "g2_t1_true_false_from_items_array_is_valid", "description": "[true, false] from items array is valid", "data": [true,false], "valid": true},
+      {"theorem": "g2_t2_false_false_from_items_array_is_not_valid", "description": "[false, false] from items array is not valid", "data": [false,false], "valid": false},
+      {"theorem": "g2_t3_true_true_from_items_array_is_not_valid", "description": "[true, true] from items array is not valid", "data": [true,true], "valid": false},
+      {"theorem": "g2_t4_extra_items_are_invalid_even_if_unique", "description": "extra items are invalid even if unique", "data": [false,true,null], "valid": false}
+    ]
+  },
+  {
+    "description": "uniqueItems=false validation",
+    "schema": {"$schema":"https://json-schema.org/draft/2020-12/schema","uniqueItems":false},
+    "tests": [
+      {"theorem": "g3_t0_unique_array_of_integers_is_valid", "description": "unique array of integers is valid", "data": [1,2], "valid": true},
+      {"theorem": "g3_t1_non_unique_array_of_integers_is_valid", "description": "non-unique array of integers is valid", "data": [1,1], "valid": true},
+      {"theorem": "g3_t2_numbers_are_unique_if_mathematically_unequal", "description": "numbers are unique if mathematically unequal", "data": [1.0,1.00,1], "valid": true},
+      {"theorem": "g3_t3_false_is_not_equal_to_zero", "description": "false is not equal to zero", "data": [0,false], "valid": true},
+      {"theorem": "g3_t4_true_is_not_equal_to_one", "description": "true is not equal to one", "data": [1,true], "valid": true},
+      {"theorem": "g3_t5_unique_array_of_objects_is_valid", "description": "unique array of objects is valid", "data": [{"foo":"bar"},{"foo":"baz"}], "valid": true},
+      {"theorem": "g3_t6_non_unique_array_of_objects_is_valid", "description": "non-unique array of objects is valid", "data": [{"foo":"bar"},{"foo":"bar"}], "valid": true},
+      {"theorem": "g3_t7_unique_array_of_nested_objects_is_valid", "description": "unique array of nested objects is valid", "data": [{"foo":{"bar":{"baz":true}}},{"foo":{"bar":{"baz":false}}}], "valid": true},
+      {"theorem": "g3_t8_non_unique_array_of_nested_objects_is_valid", "description": "non-unique array of nested objects is valid", "data": [{"foo":{"bar":{"baz":true}}},{"foo":{"bar":{"baz":true}}}], "valid": true},
+      {"theorem": "g3_t9_unique_array_of_arrays_is_valid", "description": "unique array of arrays is valid", "data": [["foo"],["bar"]], "valid": true},
+      {"theorem": "g3_t10_non_unique_array_of_arrays_is_valid", "description": "non-unique array of arrays is valid", "data": [["foo"],["foo"]], "valid": true},
+      {"theorem": "g3_t11_1_and_true_are_unique", "description": "1 and true are unique", "data": [1,true], "valid": true},
+      {"theorem": "g3_t12_0_and_false_are_unique", "description": "0 and false are unique", "data": [0,false], "valid": true},
+      {"theorem": "g3_t13_unique_heterogeneous_types_are_valid", "description": "unique heterogeneous types are valid", "data": [{},[1],true,null,1], "valid": true},
+      {"theorem": "g3_t14_non_unique_heterogeneous_types_are_valid", "description": "non-unique heterogeneous types are valid", "data": [{},[1],true,null,{},1], "valid": true}
+    ]
+  },
+  {
+    "description": "uniqueItems=false with an array of items",
+    "schema": {"$schema":"https://json-schema.org/draft/2020-12/schema","prefixItems":[{"type":"boolean"},{"type":"boolean"}],"uniqueItems":false},
+    "tests": [
+      {"theorem": "g4_t0_false_true_from_items_array_is_valid", "description": "[false, true] from items array is valid", "data": [false,true], "valid": true},
+      {"theorem": "g4_t1_true_false_from_items_array_is_valid", "description": "[true, false] from items array is valid", "data": [true,false], "valid": true},
+      {"theorem": "g4_t2_false_false_from_items_array_is_valid", "description": "[false, false] from items array is valid", "data": [false,false], "valid": true},
+      {"theorem": "g4_t3_true_true_from_items_array_is_valid", "description": "[true, true] from items array is valid", "data": [true,true], "valid": true},
+      {"theorem": "g4_t4_unique_array_extended_from_false_true_is_valid", "description": "unique array extended from [false, true] is valid", "data": [false,true,"foo","bar"], "valid": true},
+      {"theorem": "g4_t5_unique_array_extended_from_true_false_is_valid", "description": "unique array extended from [true, false] is valid", "data": [true,false,"foo","bar"], "valid": true},
+      {"theorem": "g4_t6_non_unique_array_extended_from_false_true_is_valid", "description": "non-unique array extended from [false, true] is valid", "data": [false,true,"foo","foo"], "valid": true},
+      {"theorem": "g4_t7_non_unique_array_extended_from_true_false_is_valid", "description": "non-unique array extended from [true, false] is valid", "data": [true,false,"foo","foo"], "valid": true}
+    ]
+  },
+  {
+    "description": "uniqueItems=false with an array of items and additionalItems=false",
+    "schema": {"$schema":"https://json-schema.org/draft/2020-12/schema","prefixItems":[{"type":"boolean"},{"type":"boolean"}],"uniqueItems":false,"items":false},
+    "tests": [
+      {"theorem": "g5_t0_false_true_from_items_array_is_valid", "description": "[false, true] from items array is valid", "data": [false,true], "valid": true},
+      {"theorem": "g5_t1_true_false_from_items_array_is_valid", "description": "[true, false] from items array is valid", "data": [true,false], "valid": true},
+      {"theorem": "g5_t2_false_false_from_items_array_is_valid", "description": "[false, false] from items array is valid", "data": [false,false], "valid": true},
+      {"theorem": "g5_t3_true_true_from_items_array_is_valid", "description": "[true, true] from items array is valid", "data": [true,true], "valid": true},
+      {"theorem": "g5_t4_extra_items_are_invalid_even_if_unique", "description": "extra items are invalid even if unique", "data": [false,true,null], "valid": false}
+    ]
+  }
+]

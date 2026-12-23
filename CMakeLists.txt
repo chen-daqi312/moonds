@@ -64,6 +64,7 @@ target_compile_options(moonds_util PRIVATE -Wall -Wextra -Werror)
 add_library(moonds_jsonschema src/jsonschema/json.cc src/jsonschema/schema.cc
             src/jsonschema/resolve.cc src/jsonschema/validate.cc
             src/jsonschema/annotations.cc src/jsonschema/util.cc
+            src/jsonschema/go_value.cc
             src/jsonschema/json_pointer.cc
             src/jsonschema/infer.cc
             )
@@ -275,4 +276,26 @@ if(BUILD_TESTING)
     target_compile_options(adk_${t}_test PRIVATE -Wall -Wextra -Werror)
     add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
   endforeach()
+endif()
+
+# unit u188f399158: JsonValueEquality (util.go over Go values), UniqueItemsValidation
+if(BUILD_TESTING)
+  foreach(t go_value_equality)
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror -Wno-unused-function)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
+endif()
+# UniqueItemsValidation: every theorem gN_tK of the module is a test in
+# unique_items.json, run by name from one Register group per sentence.
+if(BUILD_TESTING)
+  add_executable(jsonschema_unique_items_validation_test
+                 tests/jsonschema/unique_items_validation_test.cc)
+  target_link_libraries(jsonschema_unique_items_validation_test PRIVATE moonds_jsonschema)
+  target_compile_options(jsonschema_unique_items_validation_test PRIVATE -Wall -Wextra -Werror -Wno-unused-function)
+  target_compile_definitions(jsonschema_unique_items_validation_test PRIVATE
+    UNIQUE_ITEMS_TESTDATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/jsonschema/unique_items.json")
+  add_test(NAME jsonschema_unique_items_validation_test
+           COMMAND jsonschema_unique_items_validation_test)
 endif()

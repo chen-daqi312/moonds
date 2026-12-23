@@ -1,0 +1,6 @@
+internal/jsonschema/util.go	Equal	src/jsonschema/util.cc	Equal
+internal/jsonschema/util.go	equalValue	src/jsonschema/util.cc	equalValue
+internal/jsonschema/util.go	hashValue	src/jsonschema/util.cc	hashValue
+internal/jsonschema/util.go	jsonNumber	src/jsonschema/util.cc	jsonNumber
+internal/jsonschema/util.go	jsonType	src/jsonschema/util.cc	jsonType
+internal/jsonschema/util.go	assert	src/jsonschema/util.cc	assert

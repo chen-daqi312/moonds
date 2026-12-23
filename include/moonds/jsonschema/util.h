@@ -4,6 +4,7 @@
 #pragma once
 #include <string>
 
+#include "moonds/jsonschema/go_value.h"
 #include "moonds/jsonschema/json.h"
 
 namespace moonds {
@@ -61,6 +62,47 @@ void hashValue(std::string* h, const Value& v);
 #undef assert
 #endif
 void assert(bool cond, const std::string& msg);
+
+
+// ---- Go-value forms (theory JsonValueEquality: JVal) ----
+// The Go functions take `any`; these overloads give them the Go kinds that a
+// parsed Value cannot carry (see go_value.h).
+
+// equalValue on Go values: reflect.DeepEqual except that numbers compare by
+// mathematical value. An invalid (nil) value equals only another invalid
+// value; values of different kinds are unequal; a nil slice (map) differs
+// from an empty one; slices compare element-wise, maps key-wise, and structs
+// must have the same type and compare their exported fields only.
+bool equalValue(const GoValue& x, const GoValue& y);
+bool Equal(const GoValue& x, const GoValue& y);
+
+// jsonNumber on Go values: succeeds (ok = true) for ints, uints, finite
+// floats and json.Numbers that parse; the result is the normalised rational.
+Rat jsonNumber(const GoValue& v, bool* ok = nullptr);
+
+// hashValue on Go values (theory hashV): writes Equal values identically —
+// numbers as their normalised rational (an unparseable json.Number as its
+// text, like a string), arrays and maps with a length prefix, maps in sorted
+// key order (each key then its value), and structs as the values of their
+// exported fields only. An invalid value writes byte 0, a bool byte 0 or 1.
+//
+// Kinds that are not JSON (theory equalOther / hashOther; a Go panic is a
+// std::logic_error): equalValue compares two functions only when both are nil
+// and of the same type — functions of different types are unequal, any other
+// pair of functions panics ("cannot compare functions") — and panics
+// ("unsupported kind") on two values of any other non-JSON kind; a non-JSON
+// value and a JSON value are of different kinds, so unequal. hashValue panics
+// on functions and channels ("unsupported kind") and on maps with non-string
+// keys ("map with non-string key"), and writes a complex number as its real
+// then its imaginary part.
+void hashValue(std::string* h, const GoValue& v);
+
+// jsonType on Go values: nil -> "null"; ints, uints and integral floats ->
+// "integer"; other floats -> "number"; bool/string -> "boolean"/"string" (a
+// json.Number has Go string kind, so "string"); slices and arrays (nil ones
+// too) -> "array"; maps and structs -> "object". Functions, channels and
+// complex numbers have no JSON type: "" with ok = false.
+std::string jsonType(const GoValue& v, bool* ok = nullptr);
 
 }  // namespace jsonschema
 }  // namespace moonds
