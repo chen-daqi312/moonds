@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 31455,
     "started": "2026-12-23T19:50:06.259737884Z",
-    "renewed": "2026-12-23T21:28:20.067985299Z"
+    "renewed": "2026-12-23T21:30:38.515655824Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -264,38 +264,7 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "p12367bd886": {
-      "pushed": "einsteinOS/dev-72dec66003",
-      "sha": "1eae024374da90aafd88596116c64dc2d70014b9",
-      "kernel": "executable b31f5f94fb34",
-      "at": "2026-12-23T21:27:42.652006991Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "5e1896e0-e464-446f-9291-fec4d41cb62f",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/p12367bd886.tsv",
-        ".einsteinOS/verify/p12367bd886/build.sh",
-        ".einsteinOS/verify/p12367bd886/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/colors.h",
-        "include/moonds/rtps_error_codes.h",
-        "include/moonds/version.h",
-        "tests/test_port_headers.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "p12367bd886": {
-      "compile": "pass",
-      "dev_conv": "5e1896e0-e464-446f-9291-fec4d41cb62f",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p12367bd886",
@@ -309,6 +278,9 @@
       ]
     }
   ],
+  "port_pass": {
+    "p12367bd886": true
+  },
   "verify_seen": {
     "p12367bd886": true,
     "u867244d152": true,
