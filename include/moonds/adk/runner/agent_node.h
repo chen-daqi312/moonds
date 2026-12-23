@@ -40,6 +40,9 @@ struct AgentNode {
   std::optional<bool> RerunOnResume;
 };
 
+// The mode an LLM agent body runs in (runLlmAgentBody is mode-aware).
+enum class LlmAgentMode { kChat, kTask, kSingleTurn };
+
 // newAgentNode wraps any agent as a dynamic workflow node named a.Name().
 inline AgentNode NewAgentNode(adk::Agent* a) {
   AgentNode n;
@@ -60,7 +63,8 @@ inline std::set<std::string> AnsweredInterrupts(const std::vector<std::shared_pt
   if (!session || !userContent) return {};
   std::vector<std::string> frIDs;
   for (const auto& p : userContent->Parts)
-    if (p && p->FunctionResponse) frIDs.push_back(p->FunctionResponse->id);
+    // A function response with an empty id can answer no recorded call: skipped.
+    if (p && p->FunctionResponse && !p->FunctionResponse->id.empty()) frIDs.push_back(p->FunctionResponse->id);
   if (frIDs.empty()) return {};
   std::set<std::string> longRunning;
   for (const auto& e : *session)
@@ -154,40 +158,86 @@ inline std::shared_ptr<NodeContent> InputToNodeContent(const NodeInput& in) {
 
 enum class AgentBodyKind { kLlm, kGeneric };
 
-// What runAgentNodeBody decided for one activation.
+// What one activation of an agent node decided, for callers and tests.
 struct AgentNodeActivation {
-  bool Resume = false;
   std::set<std::string> Resolved;
+  bool Resume = false;
   AgentBodyKind Body = AgentBodyKind::kGeneric;
+  LlmAgentMode Mode = LlmAgentMode::kChat;
   NodeInput NodeInputValue;
   NodeContext Context;
+  // Set while the stream is consumed: the body stopped at a human-in-the-loop
+  // interrupt (an event carrying long-running tool ids).
+  std::shared_ptr<bool> Interrupted = std::make_shared<bool>(false);
 };
 
-// The genai content the agent receives (text of each node part).
 inline std::shared_ptr<genai::Content> ToGenai(const std::shared_ptr<NodeContent>& c) {
   if (!c) return nullptr;
   auto g = std::make_shared<genai::Content>();
   g->role = c->Role;
-  for (const auto& p : c->Parts)
-    if (p) g->parts.push_back(p->FunctionResponse ? p->FunctionResponse->response : p->Text);
+  for (const auto& p : c->Parts) {
+    if (!p) continue;
+    if (p->FunctionResponse) g->parts.push_back(p->FunctionResponse->response);
+    else g->parts.push_back(p->Text);
+  }
   return g;
 }
 
-// runAgentNodeBody: resume when the user content answers a recorded
-// long-running call. On resume the original input is NOT fed again (that
-// would loop) and only the answering parts reach the agent. LLM agents take
-// the LLM body, every other agent the generic body, which forwards the
-// agent's events verbatim.
+inline bool IsInterrupt(const std::shared_ptr<Event>& e) { return e && !e->LongRunningToolIDs.empty(); }
+
+// runGenericAgentBody: the agent's events are forwarded verbatim; an event
+// that carries long-running tool ids is forwarded and then pauses the node
+// (HITL) until a later turn answers it.
+inline EventStream RunGenericAgentBody(EventStream in, std::shared_ptr<bool> interrupted) {
+  return [in = std::move(in), interrupted](const std::function<bool(std::shared_ptr<Event>, Err)>& yield) {
+    if (!in) return;
+    in([&](std::shared_ptr<Event> e, Err err) {
+      if (!yield(e, err)) return false;
+      if (!err && IsInterrupt(e)) {
+        if (interrupted) *interrupted = true;
+        return false;
+      }
+      return true;
+    });
+  };
+}
+
+// runLlmAgentBody, mode-aware:
+//   chat        - every model event is forwarded; the conversation goes on;
+//   task        - forwarded like the generic body: a long-running call pauses the task;
+//   single_turn - one model response only: the stream ends after the first event.
+inline EventStream RunLlmAgentBody(EventStream in, LlmAgentMode mode, std::shared_ptr<bool> interrupted) {
+  switch (mode) {
+    case LlmAgentMode::kChat:
+      return in;
+    case LlmAgentMode::kTask:
+      return RunGenericAgentBody(std::move(in), std::move(interrupted));
+    case LlmAgentMode::kSingleTurn:
+      return [in = std::move(in)](const std::function<bool(std::shared_ptr<Event>, Err)>& yield) {
+        if (!in) return;
+        in([&](std::shared_ptr<Event> e, Err err) {
+          yield(e, err);
+          return false;
+        });
+      };
+  }
+  return in;
+}
+
+// runAgentNodeBody: resume is detected from the current turn's function
+// responses; LLM agents take runLlmAgentBody, all others runGenericAgentBody.
 inline Result<EventStream> RunAgentNodeBody(Context& ctx, const AgentNode& node, const NodeContext& parent,
                                             const std::vector<std::shared_ptr<Event>>* session,
                                             const NodeContent* userContent, NodeInput input,
-                                            AgentNodeActivation* trace = nullptr) {
+                                            AgentNodeActivation* trace = nullptr, LlmAgentMode mode = LlmAgentMode::kChat) {
   AgentNodeActivation act;
   act.Resolved = AnsweredInterrupts(session, userContent);
   act.Resume = !act.Resolved.empty();
   act.Body = dynamic_cast<const LLMAgent*>(node.Agent) ? AgentBodyKind::kLlm : AgentBodyKind::kGeneric;
+  act.Mode = mode;
   std::shared_ptr<NodeContent> uc;
   if (act.Resume) {
+    // Re-feeding the original input would make the model call the tool again.
     act.NodeInputValue = std::monostate{};
     uc = ResumeUserContent(userContent, act.Resolved);
   } else {
@@ -200,6 +250,11 @@ inline Result<EventStream> RunAgentNodeBody(Context& ctx, const AgentNode& node,
   ic.Branch = node.Name;
   ic.UserContent = ToGenai(uc);
   auto out = node.Agent->Run(ctx, &ic);
+  if (out.ok()) {
+    EventStream body = act.Body == AgentBodyKind::kLlm ? RunLlmAgentBody(out.value(), mode, act.Interrupted)
+                                                       : RunGenericAgentBody(out.value(), act.Interrupted);
+    out = Result<EventStream>::Ok(std::move(body));
+  }
   if (trace) *trace = std::move(act);
   return out;
 }

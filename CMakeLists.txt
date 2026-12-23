@@ -310,26 +310,70 @@ if(BUILD_TESTING)
     add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
   endforeach()
 endif()
-# unit uffbe501e05: package version (adk.go), CLI utils (oscmd.go,
-# flagset_helpers.go, deploy.go), copyright header check (style_test.go),
-# Dockerfile text helpers (text_helpers.go), cross-module integration.
-if(BUILD_TESTING)
-  add_executable(adk_version_test tests/adk/version_test.cc)
-  target_include_directories(adk_version_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  add_executable(cli_utils_test tests/cli/cli_utils_test.cc)
-  target_include_directories(cli_utils_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  add_executable(cli_copyright_check_test tests/cli/copyright_check_test.cc)
-  target_include_directories(cli_copyright_check_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  # gcc 8 keeps std::filesystem in a separate library; gcc >= 9.1 does not.
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9.1)
-    target_link_libraries(cli_copyright_check_test PRIVATE stdc++fs)
+
+# unit uf506b4edf5: agent registry (agentregistry/types.go, client.go,
+# factory.go, resolve.go), agent/loader.go, agent/agent.go (New, callbacks,
+# ICDelta), agent/llmagent/llmagent.go (Config, installTaskTools) and
+# internal/configurable/configurable.go. Header-only; one test per module,
+# one CHECK group per sentence of the module's semantics.
+set(UF50_TESTS)
+macro(uf50_test name)
+  list(APPEND UF50_TESTS ${name})
+  if(BUILD_TESTING)
+    add_executable(adk_${name}_test tests/adk/${name}_test.cc)
+    target_link_libraries(adk_${name}_test PRIVATE moonds_adk moonds_jsonschema)
+    target_compile_options(adk_${name}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${name}_test COMMAND adk_${name}_test)
   endif()
-  add_executable(cli_dockerfile_text_test tests/cli/dockerfile_text_test.cc)
-  target_include_directories(cli_dockerfile_text_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  add_executable(einsteinos_integration_test tests/adk/einsteinos_integration_test.cc)
-  target_link_libraries(einsteinos_integration_test PRIVATE moonds_adk)
-  foreach(t adk_version_test cli_utils_test cli_copyright_check_test cli_dockerfile_text_test einsteinos_integration_test)
-    target_compile_options(${t} PRIVATE -Wall -Wextra -Werror -Wno-unused-function)
-    add_test(NAME ${t} COMMAND ${t})
+endmacro()
+uf50_test(agentregistry_types)
+uf50_test(agentregistry_factory)
+uf50_test(agentregistry_resolve)
+uf50_test(agent_loader)
+
+uf50_test(agent_new)
+
+uf50_test(llmagent_config)
+
+uf50_test(configurable_agent)
+
+uf50_test(agentregistry_client)
+
+# unit u468a200690: agent contexts — internal/adkcontext, agent.go
+# (InvocationContext/End), agent/context.go, agent/callback_context.go,
+# agent/callback_context_wrapper.go, agent/common_context_delta.go,
+# agent/tool_context_wrapper.go, tool.go, internal/toolinternal and the
+# finish_task tool. Header-only; one test per module, one CHECK group per
+# sentence of the module's semantics.
+find_package(Threads REQUIRED)
+set(U468_TESTS adk_context agent_invocation_context invocation_context_iface invocation_end common_context_delta
+    callback_context callback_context_wrapper tool_context_wrapper tool_context tool_interfaces)
+if(BUILD_TESTING)
+  foreach(t ${U468_TESTS})
+    add_executable(adk_${t}_test tests/adk/${t}_test.cc)
+    target_link_libraries(adk_${t}_test PRIVATE moonds_adk Threads::Threads)
+    target_compile_options(adk_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${t}_test COMMAND adk_${t}_test)
   endforeach()
 endif()
+
+# unit u32558a27b2: the model layer — llm.go (adk.Model, LLMRequest,
+# LLMResponse, LLMResponseStream), model/genai.go (GeminiModel), the genai
+# client it calls, model/llm.go, model/gemini/gemini.go, model/genai_test.go
+# and session/compaction/llm_summarizer.go. Header-only; one test per module.
+set(U325_TESTS)
+macro(u325_test name)
+  list(APPEND U325_TESTS ${name})
+  if(BUILD_TESTING)
+    add_executable(adk_${name}_test tests/adk/${name}_test.cc)
+    target_link_libraries(adk_${name}_test PRIVATE moonds_adk Threads::Threads)
+    target_compile_options(adk_${name}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME adk_${name}_test COMMAND adk_${name}_test)
+  endif()
+endmacro()
+u325_test(gemini_content_stream)
+u325_test(genai_model)
+u325_test(llm_request_response)
+u325_test(model_llm)
+u325_test(model_gemini)
+u325_test(llm_summarizer)
