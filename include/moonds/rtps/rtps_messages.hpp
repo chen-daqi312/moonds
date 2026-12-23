@@ -12,6 +12,19 @@ using octet = uint8_t;
 /// Byte order of a CDR message. In moonds, a set endianness flag means BIGEND.
 enum Endianness_t : octet { LITTLEEND = 0, BIGEND = 1 };
 
+/// The host's byte order: a payload already in this order is copied as is.
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+constexpr Endianness_t DEFAULT_ENDIAN = BIGEND;
+#else
+constexpr Endianness_t DEFAULT_ENDIAN = LITTLEEND;
+#endif
+
+/// octetsToInlineQos of a DATA submessage: the bytes from after this field to the inline QoS
+/// (readerId 4 + writerId 4 + writerSN 8).
+constexpr uint16_t RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG = 16;
+/// Parameter id that closes a parameter list.
+constexpr uint16_t PID_SENTINEL = 0x0001;
+
 struct ProtocolVersion_t { octet major = 2; octet minor = 1; };
 struct VendorId_t { std::array<octet, 2> v{{0, 0}}; };
 
@@ -90,6 +103,7 @@ struct SubmsgData_t {
     SequenceNumber_t writerSN;
     std::vector<Parameter_t> inlineQos;
     std::vector<octet> serializedPayload;
+    SubmsgData_t() { SubmessageHeader.submessageId = DATA; }
 };
 
 struct SubmsgHeartbeat_t {
@@ -115,6 +129,7 @@ struct SubmsgGap_t {
     EntityId_t readerId, writerId;
     SequenceNumber_t gapStart;
     SequenceNumberSet_t gapList;
+    SubmsgGap_t() { SubmessageHeader.submessageId = GAP; }
 };
 
 }  // namespace rtps

@@ -57,6 +57,14 @@ public:
     // ACKNACK
     static bool createSubmessageAcknack(CDRMessage_t* msg, SubmsgAcknack_t* SubM);
     static bool createMessageAcknack(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgAcknack_t* SubM);
+
+    // DATA
+    static bool createSubmessageData(CDRMessage_t* msg, SubmsgData_t* SubM);
+    static bool createMessageData(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgData_t* SubM);
+
+    // GAP
+    static bool createSubmessageGap(CDRMessage_t* msg, SubmsgGap_t* SubM);
+    static bool createMessageGap(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgGap_t* SubM);
 };
 
 }  // namespace rtps
