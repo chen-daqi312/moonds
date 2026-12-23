@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 31455,
     "started": "2026-12-23T19:50:06.259737884Z",
-    "renewed": "2026-12-23T21:12:34.492307715Z"
+    "renewed": "2026-12-23T21:12:59.784617769Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -213,6 +213,14 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "in_progress": {
+    "uaae5eb680e": {
+      "kind": "port_incomplete",
+      "text": "port_incomplete: 1 of the 8 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  src/cpp/MessageReceiver.cpp func MessageReceiver::~MessageReceiver → src/rtps/MessageReceiver.cpp:MessageReceiver::~MessageReceiver: only declared there — a function's counterpart is its definition, with its body, in the file the row names",
+      "base_ref": "einsteinOS/dev-72dec66003-wip-uaae5eb680e",
+      "base_sha": "2704f279fb7087f706f18d7056a2c0945142cf12"
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
