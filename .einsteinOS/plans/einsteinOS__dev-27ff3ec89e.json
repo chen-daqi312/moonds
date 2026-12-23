@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T14:14:18.200311786Z"
+    "renewed": "2026-12-23T14:25:40.713815349Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -926,6 +926,36 @@
       "pass": true,
       "unit_id": "u1b2e145d92"
     },
+    "AgentLoader.lean": {
+      "hash": "2159034918ad",
+      "pass": true,
+      "unit_id": "uf506b4edf5"
+    },
+    "AgentNew.lean": {
+      "hash": "e76f25e11269",
+      "pass": true,
+      "unit_id": "uf506b4edf5"
+    },
+    "AgentRegistry.lean": {
+      "hash": "2a793168c516",
+      "pass": true,
+      "unit_id": "uf506b4edf5"
+    },
+    "AgentRegistryClient.lean": {
+      "hash": "e0a037df8d2c",
+      "pass": true,
+      "unit_id": "uf506b4edf5"
+    },
+    "AgentRegistryFactory.lean": {
+      "hash": "136dc55007ca",
+      "pass": true,
+      "unit_id": "uf506b4edf5"
+    },
+    "AgentRegistryResolve.lean": {
+      "hash": "0d98f4fd0765",
+      "pass": true,
+      "unit_id": "uf506b4edf5"
+    },
     "AgentTransferTool.lean": {
       "hash": "3af0740780bc",
       "pass": true,
@@ -955,6 +985,11 @@
       "hash": "299117d5636e",
       "pass": true,
       "unit_id": "ua02faba829"
+    },
+    "ConfigurableAgent.lean": {
+      "hash": "3ae087515a1f",
+      "pass": true,
+      "unit_id": "uf506b4edf5"
     },
     "ConstEquality.lean": {
       "hash": "3516598ad39e",
@@ -1080,6 +1115,11 @@
       "hash": "ca7383cba538",
       "pass": true,
       "unit_id": "u188f399158"
+    },
+    "LLMAgentConfig.lean": {
+      "hash": "d1008c587fac",
+      "pass": true,
+      "unit_id": "uf506b4edf5"
     },
     "LLMAgentWrapper.lean": {
       "hash": "11c976ccfa8c",
@@ -1241,50 +1281,7 @@
       "base_sha": "6a227ef296649d40aeadc8c4c8165459338b5cbc"
     }
   },
-  "passed_pushed": {
-    "uf506b4edf5": {
-      "pushed": "einsteinOS/dev-27ff3ec89e",
-      "sha": "3c3827c14c1297b56c98caf4dc4762916826ca5e",
-      "kernel": "executable a7692ebaf6ae",
-      "at": "2026-12-23T14:12:10.56540368Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "a1581b56-2699-4a00-b2f5-ab616fe006a6",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/uf506b4edf5.tsv",
-        ".einsteinOS/verify/uf506b4edf5/build.sh",
-        ".einsteinOS/verify/uf506b4edf5/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/adk/agent_loader.h",
-        "include/moonds/adk/agent_new.h",
-        "include/moonds/adk/agentregistry/client.h",
-        "include/moonds/adk/agentregistry/factory.h",
-        "include/moonds/adk/agentregistry/resolve.h",
-        "include/moonds/adk/agentregistry/types.h",
-        "include/moonds/adk/configurable/configurable.h",
-        "include/moonds/adk/llmagent/llmagent.h",
-        "tests/adk/agent_loader_test.cc",
-        "tests/adk/agent_new_test.cc",
-        "tests/adk/agentregistry_client_test.cc",
-        "tests/adk/agentregistry_factory_test.cc",
-        "tests/adk/agentregistry_resolve_test.cc",
-        "tests/adk/agentregistry_types_test.cc",
-        "tests/adk/configurable_agent_test.cc",
-        "tests/adk/llmagent_config_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "uf506b4edf5": {
-      "compile": "pass",
-      "dev_conv": "a1581b56-2699-4a00-b2f5-ab616fe006a6",
-      "smoke": "pass"
-    }
-  },
   "verify_seen": {
     "u89fc1fad63": true,
     "uc77548bb9c": true,
