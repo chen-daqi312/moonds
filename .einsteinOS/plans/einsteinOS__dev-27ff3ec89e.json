@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 6869,
     "started": "2026-12-23T07:03:13.027077363Z",
-    "renewed": "2026-12-23T13:19:50.430985281Z"
+    "renewed": "2026-12-23T13:21:08.897259492Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -1233,6 +1233,12 @@
     }
   },
   "in_progress": {
+    "uf506b4edf5": {
+      "kind": "compile_fail",
+      "text": "-- The CXX compiler identification is GNU 9.4.0\n-- Detecting CXX compiler ABI info\n-- Detecting CXX compiler ABI info - done\n-- Check for working CXX compiler: /usr/bin/g++ - skipped\n-- Detecting CXX compile features\n-- Detecting CXX compile features - done\n-- Configuring done\nCMake Error at CMakeLists.txt:323 (add_executable):\n  Cannot find source file:\n\n    tests/adk/agent_new_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\nCall Stack (most recent call first):\n  CMakeLists.txt:334 (uf50_test)\n\n\nCMake Error at CMakeLists.txt:323 (add_executable):\n  Cannot find source file:\n\n    tests/adk/llmagent_config_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\nCall Stack (most recent call first):\n  CMakeLists.txt:336 (uf50_test)\n\n\nCMake Error at CMakeLists.txt:323 (add_executable):\n  Cannot find source file:\n\n    tests/adk/configurable_agent_test.cc\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\nCall Stack (most recent call first):\n  CMakeLists.txt:338 (uf50_test)\n\n\nCMake Error at CMakeLists.txt:323 (add_executable):\n  No SOURCES given to target: adk_agent_new_test\nCall Stack (most recent call first):\n  CMakeLists.txt:334 (uf50_test)\n\n\nCMake Error at CMakeLists.txt:323 (add_executable):\n  No SOURCES given to target: adk_llmagent_config_test\nCall Stack (most recent call first):\n  CMakeLists.txt:336 (uf50_test)\n\n\nCMake Error at CMakeLists.txt:323 (add_executable):\n  No SOURCES given to target: adk_configurable_agent_test\nCall Stack (most recent call first):\n  CMakeLists.txt:338 (uf50_test)\n\n\nCMake Generate step failed.  Build files cannot be regenerated correctly.",
+      "base_ref": "einsteinOS/dev-27ff3ec89e-wip-uf506b4edf5",
+      "base_sha": "336fb911c296b072fe54fc5c60c8f0c408f3f041"
+    },
     "uffbe501e05": {
       "kind": "",
       "text": "",
