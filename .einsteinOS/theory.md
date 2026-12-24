@@ -1,4 +1,928 @@
 
+## FILE: /mnt/user-data/outputs/AckNackSubmessage.lean
+/-!
+# MODULE: acknack_submessage
+SOURCES: src/cpp/submessages/AckNackMsg.hpp, include/eprosimartps/CDRMessageCreator.h
+Construction of an RTPS ACKNACK submessage (`createSubmessageAcknack`) and of a complete RTPS
+message holding one acknack (`createMessageAcknack`).
+
+## Source semantics
+* The body is serialized into a fresh temporary before any flag is looked at: readerId (4),
+  writerId (4), readerSNState (SN-set: base 8, numBits 4, 4 per bitmap word), count (4), in the
+  temporary's initial endianness; the flags never change the body bytes.
+* The flags octet is reset to 0 and then, in a loop executed 8 times, bit 0 is set when
+  endiannessFlag holds and bit 1 when finalFlag holds; the temporary's endianness becomes
+  BIGEND when endiannessFlag holds, LITTLEEND otherwise. One pass equals eight passes.
+* The computed flags are stored back into the caller's submessage header.
+* A submessage header (id as given by the caller, flags, body length) and the body are
+  written to the output, whose length is set to its position; the result is always true.
+* `createMessageAcknack` writes a default RTPS header (protocol version, vendor unknown) with
+  the GUID prefix, builds the submessage in a fresh big-endian temporary, appends it and sets
+  the length to the position.
+
+## Form template identifiers
+SubmsgAcknack_t → AckNack; SequenceNumberSet_t → SNSet; readerSNState → readerSNState;
+the `for(i=7..0)` loop → flagLoop / flagStep; createSubmessageAcknack → createSubmessage;
+createMessageAcknack → createMessage; CDRMessage_t output → Out; initial temporary endianness → e0.
+-/
+
+namespace MoonDDS.AckNackSubmessage
+
+-- § Encodings
+
+/-- Endianness. -/
+inductive Endian where
+  | big
+  | little
+  deriving DecidableEq, Repr
+
+/-- 16-bit encoding. -/
+def enc16 : Endian → Nat → List Nat
+  | .big, n => [n / 256 % 256, n % 256]
+  | .little, n => [n % 256, n / 256 % 256]
+
+/-- 32-bit encoding. -/
+def enc32 : Endian → Nat → List Nat
+  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
+  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
+
+/-- 32-bit decoding. -/
+def dec32 : Endian → List Nat → Nat
+  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
+  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
+  | _, _ => 0
+
+/-- A 32-bit field is four octets. -/
+theorem enc32_length (e : Endian) (n : Nat) : (enc32 e n).length = 4 := by cases e <;> rfl
+/-- A 16-bit field is two octets. -/
+theorem enc16_length (e : Endian) (n : Nat) : (enc16 e n).length = 2 := by cases e <;> rfl
+
+/-- Sequence number (high, low as 32-bit patterns). -/
+structure SeqNum where
+  high : Nat
+  low : Nat
+  deriving DecidableEq, Repr
+
+/-- Sequence number bytes: high then low. -/
+def snBytes (e : Endian) (s : SeqNum) : List Nat := enc32 e s.high ++ enc32 e s.low
+
+/-- A sequence number is eight octets. -/
+theorem snBytes_length (e : Endian) (s : SeqNum) : (snBytes e s).length = 8 := by
+  simp [snBytes, enc32_length]
+
+/-- Sequence-number set: bitmap base, number of bits, 32-bit bitmap words (RTPS layout). -/
+structure SNSet where
+  base : SeqNum
+  numBits : Nat
+  bitmap : List Nat
+
+/-- Bytes of a sequence-number set. -/
+def snsetBytes (e : Endian) (s : SNSet) : List Nat :=
+  snBytes e s.base ++ enc32 e s.numBits ++ s.bitmap.flatMap (enc32 e)
+
+/-- An SN-set occupies 12 octets plus 4 per bitmap word. -/
+theorem snsetBytes_length (e : Endian) (s : SNSet) :
+    (snsetBytes e s).length = 12 + 4 * s.bitmap.length := by
+  simp only [snsetBytes, List.length_append, snBytes_length, enc32_length]
+  have : ∀ l : List Nat, (l.flatMap (enc32 e)).length = 4 * l.length := by
+    intro l; induction l with
+    | nil => rfl
+    | cons x xs ih => simp [List.flatMap_cons, enc32_length, ih]; omega
+  rw [this]
+
+-- § AckNack record and flags
+
+/-- `SubmsgAcknack_t` (header id/flags inlined). -/
+structure AckNack where
+  submessageId : Nat
+  flags : Nat
+  endiannessFlag : Bool
+  finalFlag : Bool
+  readerId : List Nat
+  writerId : List Nat
+  readerSNState : SNSet
+  count : Nat
+
+/-- One pass of the flag loop. -/
+def flagStep (h : AckNack) (st : Nat × Endian) : Nat × Endian :=
+  let p : Nat × Endian := if h.endiannessFlag then (st.1 ||| 1, .big) else (st.1, .little)
+  let f := if h.finalFlag then p.1 ||| 2 else p.1
+  (f, p.2)
+
+/-- The loop run k times. -/
+def flagLoop (h : AckNack) : Nat → Nat × Endian → Nat × Endian
+  | 0, st => st
+  | k + 1, st => flagLoop h k (flagStep h st)
+
+/-- Expected flags octet. -/
+def flagValue (h : AckNack) : Nat :=
+  (if h.endiannessFlag then 1 else 0) + (if h.finalFlag then 2 else 0)
+
+/-- Expected temporary endianness. -/
+def endianOf (h : AckNack) : Endian := if h.endiannessFlag then .big else .little
+
+/-- One pass from zero flags yields the expected flags and endianness. -/
+theorem flagStep_zero (h : AckNack) (e : Endian) : flagStep h (0, e) = (flagValue h, endianOf h) := by
+  unfold flagStep flagValue endianOf
+  cases h.endiannessFlag <;> cases h.finalFlag <;> cases e <;> decide
+
+/-- A further pass changes nothing. -/
+theorem flagStep_fix (h : AckNack) (e : Endian) :
+    flagStep h (flagValue h, e) = (flagValue h, endianOf h) := by
+  unfold flagStep flagValue endianOf
+  cases h.endiannessFlag <;> cases h.finalFlag <;> cases e <;> decide
+
+/-- Once reached, the expected state is stable under the loop. -/
+theorem flagLoop_fix (h : AckNack) (k : Nat) :
+    flagLoop h k (flagValue h, endianOf h) = (flagValue h, endianOf h) := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [flagLoop, flagStep_fix, ih]
+
+/-- Any positive number of passes from zero gives the expected state (loop idempotence). -/
+theorem flagLoop_pos (h : AckNack) (k : Nat) (e : Endian) :
+    flagLoop h (k + 1) (0, e) = (flagValue h, endianOf h) := by
+  simp only [flagLoop, flagStep_zero, flagLoop_fix]
+
+/-- The eight-pass loop of the source gives the expected state. -/
+theorem flagLoop_eight (h : AckNack) (e : Endian) :
+    flagLoop h 8 (0, e) = (flagValue h, endianOf h) := flagLoop_pos h 7 e
+
+/-- Bit 0 of the flags is set exactly when endiannessFlag holds. -/
+theorem bit0_iff (h : AckNack) : flagValue h % 2 = 1 ↔ h.endiannessFlag = true := by
+  unfold flagValue; cases h.endiannessFlag <;> cases h.finalFlag <;> decide
+
+/-- Bit 1 of the flags is set exactly when finalFlag holds. -/
+theorem bit1_iff (h : AckNack) : flagValue h / 2 % 2 = 1 ↔ h.finalFlag = true := by
+  unfold flagValue; cases h.endiannessFlag <;> cases h.finalFlag <;> decide
+
+/-- No other flag bit is ever set (in particular no liveliness bit). -/
+theorem flags_lt_4 (h : AckNack) : flagValue h < 4 := by
+  unfold flagValue; cases h.endiannessFlag <;> cases h.finalFlag <;> decide
+
+/-- The temporary becomes big-endian exactly when endiannessFlag holds. -/
+theorem endian_big_iff (h : AckNack) : endianOf h = .big ↔ h.endiannessFlag = true := by
+  unfold endianOf; cases h.endiannessFlag <;> decide
+
+-- § Body
+
+/-- Body bytes, serialized in the temporary's initial endianness `e0`. -/
+def body (e0 : Endian) (h : AckNack) : List Nat :=
+  h.readerId ++ h.writerId ++ snsetBytes e0 h.readerSNState ++ enc32 e0 h.count
+
+/-- The body does not depend on any flag nor on the previous flags octet. -/
+theorem body_flag_independent (e0 : Endian) (h : AckNack) (a b : Bool) (x : Nat) :
+    body e0 { h with endiannessFlag := a, finalFlag := b, flags := x } = body e0 h := rfl
+
+/-- With 4-octet entity ids the body is 24 octets plus 4 per bitmap word. -/
+theorem body_length (e0 : Endian) (h : AckNack) (hr : h.readerId.length = 4)
+    (hw : h.writerId.length = 4) :
+    (body e0 h).length = 24 + 4 * h.readerSNState.bitmap.length := by
+  simp [body, snsetBytes_length, enc32_length, hr, hw]; omega
+
+/-- The body begins with the reader id. -/
+theorem body_ids (e0 : Endian) (h : AckNack) (hr : h.readerId.length = 4) :
+    (body e0 h).take 4 = h.readerId := by
+  simp [body, List.append_assoc, hr]
+
+/-- The count is the last four octets and decodes back. -/
+theorem body_count (e0 : Endian) (h : AckNack) (hc : h.count < 4294967296) :
+    dec32 e0 ((body e0 h).drop ((body e0 h).length - 4)) = h.count := by
+  show dec32 e0 ((h.readerId ++ h.writerId ++ snsetBytes e0 h.readerSNState ++
+      enc32 e0 h.count).drop ((h.readerId ++ h.writerId ++ snsetBytes e0 h.readerSNState ++
+      enc32 e0 h.count).length - 4)) = h.count
+  rw [List.length_append, enc32_length, Nat.add_sub_cancel, List.drop_left]
+  cases e0 <;> simp only [enc32, dec32] <;> omega
+
+-- § Submessage and message
+
+/-- Output message: written bytes, endianness, length field. -/
+structure Out where
+  buf : List Nat
+  endian : Endian
+  length : Nat
+
+/-- `createSubmessageAcknack`: (result, output, updated record, temporary endianness). -/
+def createSubmessage (out : Out) (e0 : Endian) (h : AckNack) : Bool × Out × AckNack × Endian :=
+  let st := flagLoop h 8 (0, e0)
+  let h' := { h with flags := st.1 }
+  let b := body e0 h
+  let buf := out.buf ++ [h'.submessageId, h'.flags] ++ enc16 out.endian b.length ++ b
+  (true, { out with buf := buf, length := buf.length }, h', st.2)
+
+/-- createSubmessageAcknack always returns true. -/
+theorem createSubmessage_ok (o : Out) (e0 : Endian) (h : AckNack) :
+    (createSubmessage o e0 h).1 = true := rfl
+
+/-- The computed flags are stored back into the caller's record; nothing else changes there. -/
+theorem createSubmessage_record (o : Out) (e0 : Endian) (h : AckNack) :
+    (createSubmessage o e0 h).2.2.1 = { h with flags := flagValue h } := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- The temporary ends big-endian iff endiannessFlag (after the body was written). -/
+theorem createSubmessage_endian (o : Out) (e0 : Endian) (h : AckNack) :
+    (createSubmessage o e0 h).2.2.2 = endianOf h := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- Output layout: previous bytes, id, flags, body length, body. -/
+theorem createSubmessage_bytes (o : Out) (e0 : Endian) (h : AckNack) :
+    (createSubmessage o e0 h).2.1.buf =
+      o.buf ++ [h.submessageId, flagValue h] ++ enc16 o.endian (body e0 h).length ++ body e0 h := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- The submessage id is copied from the caller's header, not forced to ACKNACK. -/
+theorem createSubmessage_id (o : Out) (e0 : Endian) (h : AckNack) :
+    (createSubmessage o e0 h).2.1.buf.getD o.buf.length 0 = h.submessageId := by
+  rw [createSubmessage_bytes]; simp [List.getD_eq_getElem?_getD, List.append_assoc]
+
+/-- The output length field equals the output position. -/
+theorem createSubmessage_length (o : Out) (e0 : Endian) (h : AckNack) :
+    (createSubmessage o e0 h).2.1.length = (createSubmessage o e0 h).2.1.buf.length := rfl
+
+/-- The submessage adds 4 header octets plus the body. -/
+theorem createSubmessage_size (o : Out) (e0 : Endian) (h : AckNack) (hr : h.readerId.length = 4)
+    (hw : h.writerId.length = 4) :
+    (createSubmessage o e0 h).2.1.buf.length = o.buf.length + 28 + 4 * h.readerSNState.bitmap.length := by
+  rw [createSubmessage_bytes]; simp [body_length e0 h hr hw, enc16_length]; omega
+
+/-- RTPS header bytes with vendor unknown (0,0). -/
+def headerBytes (vMajor vMinor : Nat) (guid : List Nat) : List Nat :=
+  [82, 84, 80, 83, vMajor, vMinor, 0, 0] ++ guid
+
+/-- `createMessageAcknack`: header, then the submessage built in a fresh big-endian temporary. -/
+def createMessage (vMajor vMinor : Nat) (guid : List Nat) (e0 : Endian) (out : Out) (h : AckNack) :
+    Bool × Out × AckNack :=
+  let r := createSubmessage { buf := [], endian := .big, length := 0 } e0 h
+  let buf := out.buf ++ headerBytes vMajor vMinor guid ++ r.2.1.buf
+  (true, { out with buf := buf, length := buf.length }, r.2.2.1)
+
+/-- createMessageAcknack always returns true. -/
+theorem createMessage_ok a b g e0 o h : (createMessage a b g e0 o h).1 = true := rfl
+
+/-- The message is the header followed by the submessage (big-endian length field). -/
+theorem createMessage_bytes a b g e0 (o : Out) h :
+    (createMessage a b g e0 o h).2.1.buf =
+      o.buf ++ headerBytes a b g ++ ([h.submessageId, flagValue h] ++
+        enc16 .big (body e0 h).length ++ body e0 h) := by
+  simp [createMessage, createSubmessage, flagLoop_eight]
+
+/-- On an empty output the message starts with "RTPS" and is 48 + 4·words octets long. -/
+theorem createMessage_shape a b (g : List Nat) e0 (h : AckNack) (hg : g.length = 12)
+    (hr : h.readerId.length = 4) (hw : h.writerId.length = 4) :
+    let r := (createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1
+    r.buf.take 4 = [82, 84, 80, 83] ∧ r.buf.length = 48 + 4 * h.readerSNState.bitmap.length ∧
+      r.length = r.buf.length := by
+  simp [createMessage, createSubmessage, headerBytes, body_length e0 h hr hw, enc16_length, hg]
+  omega
+
+/-- The GUID prefix is carried in octets 8..19 of the header. -/
+theorem createMessage_guid a b (g : List Nat) e0 (h : AckNack) (hg : g.length = 12) :
+    (((createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1.buf.drop 8).take 12) = g := by
+  simp [createMessage, headerBytes, hg]
+
+/-- The record returned by createMessageAcknack carries the computed flags. -/
+theorem createMessage_record a b g e0 o (h : AckNack) :
+    (createMessage a b g e0 o h).2.2 = { h with flags := flagValue h } := by
+  simp [createMessage, createSubmessage, flagLoop_eight]
+
+end MoonDDS.AckNackSubmessage
+
+
+## FILE: /mnt/user-data/outputs/CdrMessageReader.lean
+/-!
+# MODULE: cdr_message_reader
+SOURCES: src/cpp/MessageReceiver.cpp, include/eprosimartps/MessageReceiver.h
+The deserialization primitives of `MessageReceiver`: header magic check, entity id, raw and
+reversed data, 16/32-bit integers, sequence numbers, octets and the inline parameter list.
+
+## Source semantics
+* Bounded reads fail (return false, position unchanged) when `pos + n >= max_size`; with the
+  non-strict comparison the final n bytes of a message can never be read.
+* `readData` copies n bytes from pos without a bound check and without advancing;
+  `readDataReversed` copies them in reverse order.
+* `readInt32`/`readUInt32`/`readInt16` copy in order when the message endianness equals the
+  host endianness (DEFAULT_ENDIAN) and reversed otherwise: the value obtained is the bytes
+  decoded in the message endianness, whatever the host; they advance by 4/4/2.
+* `readEntityId` copies four octets verbatim and advances by 4.
+* `readSequenceNumber` checks 8 bytes, then reads high (int32) and low (uint32): advance 8.
+* `readOctet` reads one octet and advances by 1.
+* `readParameterList` repeatedly reads an id; on PID_SENTINEL (0x0001) it skips the
+  sentinel's 2-octet length and stops; otherwise reads a length, copies that many value
+  octets, appends the parameter in order and skips the value.
+* `extractHeader` checks the absolute octets 0..3 against 'R','T','P','S' and returns false on
+  mismatch; otherwise returns true without filling the header.
+
+## Form template identifiers
+CDRMessage_t → RMsg; DEFAULT_ENDIAN → host (parameter); readData → readData;
+readDataReversed → readDataReversed; readInt32 → readInt32; readUInt32 → readUInt32;
+readInt16 → readInt16; readEntityId → readEntityId; readSequenceNumber → readSequenceNumber;
+readOctet → readOctet; readParameterList → readParamList (with loop fuel);
+Parameter_t → Param; PID_SENTINEL → pidSentinel; extractHeader → extractHeader.
+-/
+
+namespace MoonDDS.CdrMessageReader
+
+-- § Encodings
+
+/-- Endianness. -/
+inductive Endian where
+  | big
+  | little
+  deriving DecidableEq, Repr
+
+/-- 16-bit decoding in an endianness. -/
+def dec16 : Endian → List Nat → Nat
+  | .big, [a, b] => a * 256 + b
+  | .little, [a, b] => b * 256 + a
+  | _, _ => 0
+
+/-- 32-bit decoding in an endianness. -/
+def dec32 : Endian → List Nat → Nat
+  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
+  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
+  | _, _ => 0
+
+/-- Decoding reversed bytes in one endianness equals decoding the bytes in the other. -/
+theorem dec32_rev (a b c d : Nat) :
+    dec32 .big [d, c, b, a] = dec32 .little [a, b, c, d] ∧
+    dec32 .little [d, c, b, a] = dec32 .big [a, b, c, d] := by
+  simp [dec32]
+
+-- § Message view
+
+/-- Incoming message: bytes, read position, max_size, endianness. -/
+structure RMsg where
+  buf : List Nat
+  pos : Nat
+  maxSize : Nat
+  endian : Endian
+  deriving DecidableEq, Repr
+
+/-- Octet at an absolute index (0 past the end of the given bytes). -/
+def byteAt (m : RMsg) (i : Nat) : Nat := m.buf.getD i 0
+
+/-- `readData`: n octets from pos, no bound check, no advance. -/
+def readData (m : RMsg) (n : Nat) : List Nat := (List.range n).map (fun i => byteAt m (m.pos + i))
+
+/-- `readDataReversed`: the same octets in reverse order. -/
+def readDataReversed (m : RMsg) (n : Nat) : List Nat := (readData m n).reverse
+
+/-- readData always yields exactly n octets. -/
+theorem readData_length (m : RMsg) (n : Nat) : (readData m n).length = n := by simp [readData]
+
+/-- readData copies the octets starting at the current position in order. -/
+theorem readData_four (m : RMsg) :
+    readData m 4 = [byteAt m m.pos, byteAt m (m.pos + 1), byteAt m (m.pos + 2), byteAt m (m.pos + 3)] := by
+  simp [readData, List.range_succ]
+
+/-- readDataReversed copies the octets in reverse order. -/
+theorem readDataReversed_four (m : RMsg) :
+    readDataReversed m 4 =
+      [byteAt m (m.pos + 3), byteAt m (m.pos + 2), byteAt m (m.pos + 1), byteAt m m.pos] := by
+  simp [readDataReversed, readData_four]
+
+/-- readData does not depend on max_size: it performs no bound check. -/
+theorem readData_unbounded (m : RMsg) (n k : Nat) : readData { m with maxSize := k } n = readData m n := rfl
+
+-- § Fixed-width reads
+
+/-- `readOctet`. -/
+def readOctet (m : RMsg) : Option (Nat × RMsg) :=
+  if m.pos + 1 ≥ m.maxSize then none else some (byteAt m m.pos, { m with pos := m.pos + 1 })
+
+/-- `readEntityId`: four octets verbatim. -/
+def readEntityId (m : RMsg) : Option (List Nat × RMsg) :=
+  if m.pos + 4 ≥ m.maxSize then none else some (readData m 4, { m with pos := m.pos + 4 })
+
+/-- `readInt32` with host endianness `host`. -/
+def readInt32 (host : Endian) (m : RMsg) : Option (Nat × RMsg) :=
+  if m.pos + 4 ≥ m.maxSize then none
+  else
+    let raw := if m.endian = host then readData m 4 else readDataReversed m 4
+    some (dec32 host raw, { m with pos := m.pos + 4 })
+
+/-- `readUInt32` (same bytes as readInt32; value is the 32-bit pattern). -/
+def readUInt32 (host : Endian) (m : RMsg) : Option (Nat × RMsg) :=
+  if m.pos + 4 ≥ m.maxSize then none
+  else
+    let raw := if m.endian = host then readData m 4 else readDataReversed m 4
+    some (dec32 host raw, { m with pos := m.pos + 4 })
+
+/-- `readInt16`. -/
+def readInt16 (host : Endian) (m : RMsg) : Option (Nat × RMsg) :=
+  if m.pos + 2 ≥ m.maxSize then none
+  else
+    let raw := if m.endian = host then [byteAt m m.pos, byteAt m (m.pos + 1)]
+               else [byteAt m (m.pos + 1), byteAt m m.pos]
+    some (dec16 host raw, { m with pos := m.pos + 2 })
+
+/-- readOctet reads the octet at pos and advances by one. -/
+theorem readOctet_spec (m : RMsg) (h : m.pos + 1 < m.maxSize) :
+    readOctet m = some (byteAt m m.pos, { m with pos := m.pos + 1 }) := by
+  simp [readOctet]; omega
+
+/-- The last octet of a message is never readable (non-strict bound). -/
+theorem readOctet_last (m : RMsg) (h : m.pos + 1 = m.maxSize) : readOctet m = none := by
+  simp [readOctet]; omega
+
+/-- readEntityId copies four octets verbatim, independent of endianness. -/
+theorem readEntityId_spec (m : RMsg) (h : m.pos + 4 < m.maxSize) :
+    readEntityId m = some (readData m 4, { m with pos := m.pos + 4 }) := by
+  simp [readEntityId]; omega
+
+/-- readInt32 yields the bytes decoded in the message endianness, for any host endianness. -/
+theorem readInt32_spec (host : Endian) (m : RMsg) :
+    readInt32 host m = if m.pos + 4 ≥ m.maxSize then none
+      else some (dec32 m.endian (readData m 4), { m with pos := m.pos + 4 }) := by
+  unfold readInt32
+  split
+  · rfl
+  · rw [readData_four, readDataReversed_four]
+    cases host <;> cases he : m.endian <;> simp [dec32]
+
+/-- A bounded 32-bit read fails exactly when pos + 4 ≥ max_size. -/
+theorem readInt32_fail (host : Endian) (m : RMsg) : readInt32 host m = none ↔ m.pos + 4 ≥ m.maxSize := by
+  rw [readInt32_spec]; split <;> simp_all
+
+/-- When exactly four octets remain they cannot be read. -/
+theorem readInt32_tail (host : Endian) (m : RMsg) (h : m.pos + 4 = m.maxSize) : readInt32 host m = none :=
+  (readInt32_fail host m).2 (by omega)
+
+/-- readUInt32 and readInt32 read the same bit pattern. -/
+theorem readUInt32_eq (host : Endian) (m : RMsg) : readUInt32 host m = readInt32 host m := rfl
+
+/-- readInt16 yields the two bytes decoded in the message endianness, for any host. -/
+theorem readInt16_spec (host : Endian) (m : RMsg) :
+    readInt16 host m = if m.pos + 2 ≥ m.maxSize then none
+      else some (dec16 m.endian [byteAt m m.pos, byteAt m (m.pos + 1)], { m with pos := m.pos + 2 }) := by
+  unfold readInt16
+  split
+  · rfl
+  · cases host <;> cases he : m.endian <;> simp [dec16]
+
+/-- `readSequenceNumber`: bound check on 8, then high and low. -/
+def readSequenceNumber (host : Endian) (m : RMsg) : Option ((Nat × Nat) × RMsg) :=
+  if m.pos + 8 ≥ m.maxSize then none
+  else
+    match readInt32 host m with
+    | none => none
+    | some (hi, m1) =>
+      match readUInt32 host m1 with
+      | none => none
+      | some (lo, m2) => some ((hi, lo), m2)
+
+/-- readSequenceNumber reads high then low in message endianness and advances by eight. -/
+theorem readSequenceNumber_spec (host : Endian) (m : RMsg) (h : m.pos + 8 < m.maxSize) :
+    readSequenceNumber host m =
+      some ((dec32 m.endian (readData m 4), dec32 m.endian (readData { m with pos := m.pos + 4 } 4)),
+            { m with pos := m.pos + 8 }) := by
+  have h1 : ¬ (m.pos + 8 ≥ m.maxSize) := by omega
+  have h2 : ¬ (m.pos + 4 ≥ m.maxSize) := by omega
+  have h3 : ¬ (m.pos + 4 + 4 ≥ m.maxSize) := by omega
+  simp only [readSequenceNumber, h1, ite_false, readUInt32_eq, readInt32_spec, h2]
+
+/-- readSequenceNumber fails exactly when fewer than nine octets lie before max_size. -/
+theorem readSequenceNumber_fail (host : Endian) (m : RMsg) (h : m.pos + 8 ≥ m.maxSize) :
+    readSequenceNumber host m = none := by
+  simp [readSequenceNumber, h]
+
+-- § Parameter list
+
+/-- An inline parameter. -/
+structure Param where
+  parameterId : Nat
+  length : Nat
+  value : List Nat
+  deriving DecidableEq, Repr
+
+/-- PID_SENTINEL (RTPS value 0x0001). -/
+def pidSentinel : Nat := 1
+
+/-- `readParameterList`, with `fuel` bounding the loop. A failed bounded read aborts (none). -/
+def readParamList (host : Endian) : Nat → RMsg → List Param → Option (List Param × RMsg)
+  | 0, _, _ => none
+  | fuel + 1, m, acc =>
+    match readInt16 host m with
+    | none => none
+    | some (pid, m1) =>
+      if pid = pidSentinel then some (acc, { m1 with pos := m1.pos + 2 })
+      else
+        match readInt16 host m1 with
+        | none => none
+        | some (len, m2) =>
+          readParamList host fuel { m2 with pos := m2.pos + len }
+            (acc ++ [{ parameterId := pid, length := len, value := readData m2 len }])
+
+/-- A sentinel id ends the list and skips its 2-octet length field. -/
+theorem paramList_sentinel (host : Endian) (fuel : Nat) (m m1 : RMsg) (acc : List Param)
+    (h : readInt16 host m = some (pidSentinel, m1)) :
+    readParamList host (fuel + 1) m acc = some (acc, { m1 with pos := m1.pos + 2 }) := by
+  simp [readParamList, h]
+
+/-- A non-sentinel id reads a length, records the value octets and skips them. -/
+theorem paramList_step (host : Endian) (fuel : Nat) (m m1 m2 : RMsg) (acc : List Param) (pid len : Nat)
+    (h1 : readInt16 host m = some (pid, m1)) (hp : pid ≠ pidSentinel)
+    (h3 : readInt16 host m1 = some (len, m2)) :
+    readParamList host (fuel + 1) m acc =
+      readParamList host fuel { m2 with pos := m2.pos + len }
+        (acc ++ [{ parameterId := pid, length := len, value := readData m2 len }]) := by
+  simp [readParamList, h1, hp, h3]
+
+/-- Each recorded parameter value has exactly the announced length. -/
+theorem param_value_length (m2 : RMsg) (pid len : Nat) :
+    ({ parameterId := pid, length := len, value := readData m2 len } : Param).value.length = len :=
+  readData_length m2 len
+
+/-- A failed id read aborts the list. -/
+theorem paramList_fail (host : Endian) (fuel : Nat) (m : RMsg) (acc : List Param)
+    (h : readInt16 host m = none) : readParamList host (fuel + 1) m acc = none := by
+  simp [readParamList, h]
+
+/-- Parameters are kept in reading order: the result extends what was already read. -/
+theorem paramList_prefix (host : Endian) (fuel : Nat) :
+    ∀ (m : RMsg) (acc l : List Param) (m' : RMsg),
+      readParamList host fuel m acc = some (l, m') → ∃ rest, l = acc ++ rest := by
+  induction fuel with
+  | zero => intro m acc l m' h; simp [readParamList] at h
+  | succ f ih =>
+    intro m acc l m' h
+    simp only [readParamList] at h
+    split at h
+    · cases h
+    · split at h
+      · cases h; exact ⟨[], by simp⟩
+      · split at h
+        · cases h
+        · obtain ⟨rest, hr⟩ := ih _ _ _ _ h
+          exact ⟨_, by rw [hr, List.append_assoc]⟩
+
+-- § Header magic
+
+/-- `extractHeader`: compares absolute octets 0..3 with 'R','T','P','S'; no field is parsed. -/
+def extractHeader (m : RMsg) : Bool :=
+  byteAt m 0 == 82 && byteAt m 1 == 84 && byteAt m 2 == 80 && byteAt m 3 == 83
+
+/-- extractHeader succeeds exactly when the message starts with "RTPS". -/
+theorem extractHeader_iff (m : RMsg) :
+    extractHeader m = true ↔
+      byteAt m 0 = 82 ∧ byteAt m 1 = 84 ∧ byteAt m 2 = 80 ∧ byteAt m 3 = 83 := by
+  simp [extractHeader, Bool.and_eq_true, and_assoc]
+
+/-- extractHeader uses absolute offsets: the read position is irrelevant. -/
+theorem extractHeader_pos (m : RMsg) (p : Nat) : extractHeader { m with pos := p } = extractHeader m := rfl
+
+/-- A message beginning with "RTPS" passes, whatever follows. -/
+theorem extractHeader_magic (rest : List Nat) (p k : Nat) (e : Endian) :
+    extractHeader { buf := [82, 84, 80, 83] ++ rest, pos := p, maxSize := k, endian := e } = true := rfl
+
+end MoonDDS.CdrMessageReader
+
+
+## FILE: /mnt/user-data/outputs/CdrMessageWriter.lean
+/-!
+# MODULE: cdr_message_writer
+SOURCES: include/eprosimartps/CDRMessageCreator.h
+The serialization primitives of `CDRMessageCreator`: initialising a message buffer, appending
+raw / reversed bytes, octets, 16/32/64-bit integers, entity ids, parameters, sequence numbers,
+sequence-number sets, whole messages, the RTPS header and a submessage header.
+
+## Source semantics
+* Every `add*` appends at the current write position and returns true, or returns false and
+  leaves the message unchanged when the bytes would exceed `max_size`.
+* `initCDRMsg(msg, size)` empties the message and sets its capacity to `size`;
+  `initCDRMsg(msg)` uses the default capacity RTPSMESSAGE_MAX_SIZE.
+* `addDataReversed` appends the given bytes in reverse order.
+* Multi-octet integers are written in the message endianness; big and little layouts are
+  reverses of each other, and decoding in the same endianness returns the value.
+* `addEntityId` writes the four entity octets verbatim; `addSequenceNumber` writes high then
+  low; `addParameter` writes id, length, then the value octets; `addSequenceNumberSet` writes
+  the bitmap base, numBits and the 32-bit bitmap words (RTPS SequenceNumberSet layout).
+* `appendMsg` appends the written bytes of the second message to the first.
+* `createHeader` writes 'R','T','P','S', version (2 octets), vendor (2 octets), GUID prefix (12):
+  20 octets. `createSubmessageHeader` writes id, flags and a 16-bit length: 4 octets.
+
+## Form template identifiers
+CDRMessageCreator → (namespace); CDRMessage_t → Msg (buf = written bytes, pos = buf.length);
+initCDRMsg → initMsg / initMsgDefault; addData → addData; addDataReversed → addDataReversed;
+addOctet → addOctet; addUInt16 → addUInt16; addInt32 → addInt32; addUInt32 → addUInt32;
+addInt64 → addInt64; addEntityId → addEntityId; addParameter → addParameter;
+addSequenceNumber → addSequenceNumber; addSequenceNumberSet → addSequenceNumberSet;
+appendMsg → appendMsg; createHeader → createHeader; createSubmessageHeader → createSubmessageHeader;
+RTPSMESSAGE_MAX_SIZE → maxDefault (parameter).
+-/
+
+namespace MoonDDS.CdrMessageWriter
+
+-- § Byte encodings
+
+/-- Message endianness. -/
+inductive Endian where
+  | big
+  | little
+  deriving DecidableEq, Repr
+
+/-- 16-bit encoding in the given endianness. -/
+def enc16 : Endian → Nat → List Nat
+  | .big, n => [n / 256 % 256, n % 256]
+  | .little, n => [n % 256, n / 256 % 256]
+
+/-- 32-bit encoding in the given endianness. -/
+def enc32 : Endian → Nat → List Nat
+  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
+  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
+
+/-- 64-bit encoding in the given endianness. -/
+def enc64 : Endian → Nat → List Nat
+  | .big, n => enc32 .big (n / 4294967296 % 4294967296) ++ enc32 .big (n % 4294967296)
+  | .little, n => enc32 .little (n % 4294967296) ++ enc32 .little (n / 4294967296 % 4294967296)
+
+/-- 16-bit decoding. -/
+def dec16 : Endian → List Nat → Nat
+  | .big, [a, b] => a * 256 + b
+  | .little, [a, b] => b * 256 + a
+  | _, _ => 0
+
+/-- 32-bit decoding. -/
+def dec32 : Endian → List Nat → Nat
+  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
+  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
+  | _, _ => 0
+
+/-- Two's-complement 32-bit pattern of a signed value. -/
+def toU32 (i : Int) : Nat := (i % 4294967296).toNat
+
+/-- A 16-bit value occupies two octets. -/
+theorem enc16_length (e : Endian) (n : Nat) : (enc16 e n).length = 2 := by cases e <;> rfl
+/-- A 32-bit value occupies four octets. -/
+theorem enc32_length (e : Endian) (n : Nat) : (enc32 e n).length = 4 := by cases e <;> rfl
+/-- A 64-bit value occupies eight octets. -/
+theorem enc64_length (e : Endian) (n : Nat) : (enc64 e n).length = 8 := by cases e <;> rfl
+
+/-- Little-endian 16-bit layout is the reverse of big-endian. -/
+theorem enc16_little_rev (n : Nat) : enc16 .little n = (enc16 .big n).reverse := rfl
+/-- Little-endian 32-bit layout is the reverse of big-endian. -/
+theorem enc32_little_rev (n : Nat) : enc32 .little n = (enc32 .big n).reverse := rfl
+/-- Little-endian 64-bit layout is the reverse of big-endian. -/
+theorem enc64_little_rev (n : Nat) : enc64 .little n = (enc64 .big n).reverse := rfl
+
+/-- 16-bit decoding inverts encoding in the same endianness. -/
+theorem dec16_enc16 (e : Endian) (n : Nat) (h : n < 65536) : dec16 e (enc16 e n) = n := by
+  cases e <;> simp only [enc16, dec16] <;> omega
+
+/-- 32-bit decoding inverts encoding in the same endianness. -/
+theorem dec32_enc32 (e : Endian) (n : Nat) (h : n < 4294967296) : dec32 e (enc32 e n) = n := by
+  cases e <;> simp only [enc32, dec32] <;> omega
+
+/-- Every encoded octet is below 256. -/
+theorem enc32_octets (e : Endian) (n : Nat) : ∀ x ∈ enc32 e n, x < 256 := by
+  cases e <;> simp [enc32] <;> omega
+
+/-- A non-negative int32 has the same pattern as the equal uint32. -/
+theorem toU32_of_nonneg (i : Int) (h0 : 0 ≤ i) (h : i < 4294967296) : toU32 i = i.toNat := by
+  unfold toU32; omega
+
+/-- -1 is written as 0xFFFFFFFF. -/
+theorem toU32_neg_one : toU32 (-1) = 4294967295 := by decide
+
+-- § Message and capacity check
+
+/-- A CDR message under construction: written bytes, capacity, endianness, length field. -/
+structure Msg where
+  buf : List Nat
+  maxSize : Nat
+  endian : Endian
+  length : Nat
+  deriving DecidableEq, Repr
+
+/-- Current write position = number of bytes written. -/
+def Msg.pos (m : Msg) : Nat := m.buf.length
+
+/-- `addData`: append bytes if they fit, otherwise fail. -/
+def addData (m : Msg) (bs : List Nat) : Option Msg :=
+  if m.pos + bs.length ≤ m.maxSize then some { m with buf := m.buf ++ bs } else none
+
+/-- A successful append places the bytes right after the existing ones. -/
+theorem addData_buf {m m' : Msg} {bs : List Nat} (h : addData m bs = some m') :
+    m'.buf = m.buf ++ bs := by
+  unfold addData at h; split at h
+  · cases h; rfl
+  · cases h
+
+/-- A successful append advances the position by the number of bytes. -/
+theorem addData_pos {m m' : Msg} {bs : List Nat} (h : addData m bs = some m') :
+    m'.pos = m.pos + bs.length := by
+  simp [Msg.pos, addData_buf h]
+
+/-- An append keeps capacity, endianness and length field. -/
+theorem addData_keeps {m m' : Msg} {bs : List Nat} (h : addData m bs = some m') :
+    m'.maxSize = m.maxSize ∧ m'.endian = m.endian ∧ m'.length = m.length := by
+  unfold addData at h; split at h
+  · cases h; exact ⟨rfl, rfl, rfl⟩
+  · cases h
+
+/-- An append fails exactly when it would exceed the capacity. -/
+theorem addData_none_iff (m : Msg) (bs : List Nat) :
+    addData m bs = none ↔ m.maxSize < m.pos + bs.length := by
+  unfold addData; split <;> simp <;> omega
+
+/-- An append that fits succeeds. -/
+theorem addData_some (m : Msg) (bs : List Nat) (h : m.pos + bs.length ≤ m.maxSize) :
+    addData m bs = some { m with buf := m.buf ++ bs } := by
+  simp [addData, h]
+
+/-- Written bytes never exceed the capacity after a successful append. -/
+theorem addData_within {m m' : Msg} {bs : List Nat} (h : addData m bs = some m') :
+    m'.pos ≤ m'.maxSize := by
+  have hp := addData_pos h
+  have hk := (addData_keeps h).1
+  unfold addData at h; split at h
+  · omega
+  · cases h
+
+-- § initCDRMsg
+
+/-- `initCDRMsg(msg, size)`: empty message of capacity `size`. -/
+def initMsg (m : Msg) (size : Nat) : Msg := { m with buf := [], maxSize := size }
+
+/-- `initCDRMsg(msg)`: default capacity. -/
+def initMsgDefault (maxDefault : Nat) (m : Msg) : Msg := initMsg m maxDefault
+
+/-- Initialisation resets the position to 0. -/
+theorem initMsg_pos (m : Msg) (s : Nat) : (initMsg m s).pos = 0 := rfl
+/-- Initialisation sets the capacity to the given size. -/
+theorem initMsg_size (m : Msg) (s : Nat) : (initMsg m s).maxSize = s := rfl
+/-- Default initialisation uses RTPSMESSAGE_MAX_SIZE. -/
+theorem initMsgDefault_size (d : Nat) (m : Msg) : (initMsgDefault d m).maxSize = d := rfl
+
+-- § Raw data
+
+/-- `addDataReversed`: append the bytes in reverse order. -/
+def addDataReversed (m : Msg) (bs : List Nat) : Option Msg := addData m bs.reverse
+
+/-- Reversed append writes the reversed bytes. -/
+theorem addDataReversed_buf {m m' : Msg} {bs : List Nat} (h : addDataReversed m bs = some m') :
+    m'.buf = m.buf ++ bs.reverse := addData_buf h
+
+/-- Reversed append advances the position by the same count as a plain append. -/
+theorem addDataReversed_pos {m m' : Msg} {bs : List Nat} (h : addDataReversed m bs = some m') :
+    m'.pos = m.pos + bs.length := by
+  have := addData_pos h; simpa using this
+
+/-- `addOctet`: one byte. -/
+def addOctet (m : Msg) (o : Nat) : Option Msg := addData m [o]
+
+/-- Adding an octet advances by one and writes that octet last. -/
+theorem addOctet_spec {m m' : Msg} {o : Nat} (h : addOctet m o = some m') :
+    m'.pos = m.pos + 1 ∧ m'.buf = m.buf ++ [o] :=
+  ⟨addData_pos h, addData_buf h⟩
+
+-- § Integers
+
+/-- `addUInt16`: two octets in message endianness. -/
+def addUInt16 (m : Msg) (n : Nat) : Option Msg := addData m (enc16 m.endian n)
+/-- `addInt32`: four octets, two's-complement pattern. -/
+def addInt32 (m : Msg) (i : Int) : Option Msg := addData m (enc32 m.endian (toU32 i))
+/-- `addUInt32`: four octets. -/
+def addUInt32 (m : Msg) (n : Nat) : Option Msg := addData m (enc32 m.endian n)
+/-- `addInt64`: eight octets, two's-complement pattern. -/
+def addInt64 (m : Msg) (i : Int) : Option Msg :=
+  addData m (enc64 m.endian (i % 18446744073709551616).toNat)
+
+/-- addUInt16 advances by two and the value decodes back. -/
+theorem addUInt16_spec {m m' : Msg} {n : Nat} (hn : n < 65536) (h : addUInt16 m n = some m') :
+    m'.pos = m.pos + 2 ∧ dec16 m.endian (m'.buf.drop m.pos) = n := by
+  refine ⟨by simpa [enc16_length] using addData_pos h, ?_⟩
+  rw [addData_buf h]; simp [Msg.pos, dec16_enc16 _ _ hn]
+
+/-- addUInt32 advances by four and the value decodes back. -/
+theorem addUInt32_spec {m m' : Msg} {n : Nat} (hn : n < 4294967296) (h : addUInt32 m n = some m') :
+    m'.pos = m.pos + 4 ∧ dec32 m.endian (m'.buf.drop m.pos) = n := by
+  refine ⟨by simpa [enc32_length] using addData_pos h, ?_⟩
+  rw [addData_buf h]; simp [Msg.pos, dec32_enc32 _ _ hn]
+
+/-- addInt32 advances by four. -/
+theorem addInt32_pos {m m' : Msg} {i : Int} (h : addInt32 m i = some m') : m'.pos = m.pos + 4 := by
+  simpa [enc32_length] using addData_pos h
+
+/-- addInt32 of a non-negative value writes the same bytes as addUInt32. -/
+theorem addInt32_eq_addUInt32 (m : Msg) (i : Int) (h0 : 0 ≤ i) (h : i < 4294967296) :
+    addInt32 m i = addUInt32 m i.toNat := by
+  simp [addInt32, addUInt32, toU32_of_nonneg i h0 h]
+
+/-- addInt64 advances by eight. -/
+theorem addInt64_pos {m m' : Msg} {i : Int} (h : addInt64 m i = some m') : m'.pos = m.pos + 8 := by
+  simpa [enc64_length] using addData_pos h
+
+-- § Protocol elements
+
+/-- `addEntityId`: four entity octets verbatim. -/
+def addEntityId (m : Msg) (eid : List Nat) : Option Msg := addData m eid
+
+/-- An entity id is copied verbatim, independent of endianness. -/
+theorem addEntityId_spec {m m' : Msg} {eid : List Nat} (hl : eid.length = 4)
+    (h : addEntityId m eid = some m') : m'.pos = m.pos + 4 ∧ m'.buf = m.buf ++ eid :=
+  ⟨by simpa [hl] using addData_pos h, addData_buf h⟩
+
+/-- `addSequenceNumber`: high word then low word. -/
+def addSequenceNumber (m : Msg) (high : Int) (low : Nat) : Option Msg :=
+  addData m (enc32 m.endian (toU32 high) ++ enc32 m.endian low)
+
+/-- A sequence number is eight octets, high word first. -/
+theorem addSequenceNumber_spec {m m' : Msg} {hi : Int} {lo : Nat}
+    (h : addSequenceNumber m hi lo = some m') :
+    m'.pos = m.pos + 8 ∧ (m'.buf.drop m.pos).take 4 = enc32 m.endian (toU32 hi) := by
+  refine ⟨by simpa [enc32_length] using addData_pos h, ?_⟩
+  rw [addData_buf h]
+  have h4 := enc32_length m.endian (toU32 hi)
+  simp only [Msg.pos, List.drop_left]
+  rw [List.take_append_of_le_length (by omega), ← h4, List.take_length]
+
+/-- `addParameter`: id, length, value. -/
+def addParameter (m : Msg) (pid : Nat) (value : List Nat) : Option Msg :=
+  addData m (enc16 m.endian pid ++ enc16 m.endian value.length ++ value)
+
+/-- A parameter occupies 4 + value-length octets. -/
+theorem addParameter_pos {m m' : Msg} {pid : Nat} {v : List Nat}
+    (h : addParameter m pid v = some m') : m'.pos = m.pos + 4 + v.length := by
+  have := addData_pos h; simp [enc16_length] at this; omega
+
+/-- Sequence-number set: base, number of bits, 32-bit bitmap words. -/
+structure SNSet where
+  baseHigh : Int
+  baseLow : Nat
+  numBits : Nat
+  bitmap : List Nat
+
+/-- Byte layout of a sequence-number set. -/
+def snsetBytes (e : Endian) (s : SNSet) : List Nat :=
+  enc32 e (toU32 s.baseHigh) ++ enc32 e s.baseLow ++ enc32 e s.numBits ++
+    s.bitmap.flatMap (enc32 e)
+
+/-- `addSequenceNumberSet`. -/
+def addSequenceNumberSet (m : Msg) (s : SNSet) : Option Msg := addData m (snsetBytes m.endian s)
+
+/-- An SN-set occupies 12 octets plus 4 per bitmap word. -/
+theorem snsetBytes_length (e : Endian) (s : SNSet) :
+    (snsetBytes e s).length = 12 + 4 * s.bitmap.length := by
+  simp only [snsetBytes, List.length_append, enc32_length]
+  have : ∀ l : List Nat, (l.flatMap (enc32 e)).length = 4 * l.length := by
+    intro l; induction l with
+    | nil => rfl
+    | cons x xs ih => simp [List.flatMap_cons, enc32_length, ih]; omega
+  rw [this]
+
+-- § Message composition
+
+/-- `appendMsg`: append the bytes written in the second message. -/
+def appendMsg (m1 m2 : Msg) : Option Msg := addData m1 m2.buf
+
+/-- Appending a message concatenates the written bytes. -/
+theorem appendMsg_buf {m1 m2 m' : Msg} (h : appendMsg m1 m2 = some m') :
+    m'.buf = m1.buf ++ m2.buf := addData_buf h
+
+/-- Appending a message advances by the second message's position. -/
+theorem appendMsg_pos {m1 m2 m' : Msg} (h : appendMsg m1 m2 = some m') :
+    m'.pos = m1.pos + m2.pos := addData_pos h
+
+/-- The magic 'R','T','P','S'. -/
+def magic : List Nat := [82, 84, 80, 83]
+
+/-- Bytes of an RTPS header. -/
+def headerBytes (vMajor vMinor ven0 ven1 : Nat) (guid : List Nat) : List Nat :=
+  magic ++ [vMajor, vMinor, ven0, ven1] ++ guid
+
+/-- `createHeader`. -/
+def createHeader (m : Msg) (vMajor vMinor ven0 ven1 : Nat) (guid : List Nat) : Option Msg :=
+  addData m (headerBytes vMajor vMinor ven0 ven1 guid)
+
+/-- A header with a 12-octet GUID prefix is 20 octets. -/
+theorem headerBytes_length (a b c d : Nat) (g : List Nat) (hg : g.length = 12) :
+    (headerBytes a b c d g).length = 20 := by
+  simp [headerBytes, magic, hg]
+
+/-- A header starts with the RTPS magic. -/
+theorem headerBytes_magic (a b c d : Nat) (g : List Nat) :
+    (headerBytes a b c d g).take 4 = magic := by
+  simp [headerBytes, magic]
+
+/-- The GUID prefix occupies octets 8 onwards of the header. -/
+theorem headerBytes_guid (a b c d : Nat) (g : List Nat) : (headerBytes a b c d g).drop 8 = g := by
+  simp [headerBytes, magic]
+
+/-- `createSubmessageHeader`: id, flags, 16-bit length in message endianness. -/
+def createSubmessageHeader (m : Msg) (kind flags len : Nat) : Option Msg :=
+  addData m ([kind, flags] ++ enc16 m.endian len)
+
+/-- A submessage header is four octets: id first, flags second. -/
+theorem createSubmessageHeader_spec {m m' : Msg} {k f l : Nat}
+    (h : createSubmessageHeader m k f l = some m') :
+    m'.pos = m.pos + 4 ∧ m'.buf = m.buf ++ [k, f] ++ enc16 m.endian l := by
+  refine ⟨by simpa [enc16_length] using addData_pos h, ?_⟩
+  rw [addData_buf h]; simp
+
+end MoonDDS.CdrMessageWriter
+
+
 ## FILE: /mnt/user-data/outputs/DataSubmessageSerialization.lean
 /-!
 # MODULE: data_submessage_serialization
@@ -728,6 +1652,798 @@ theorem sentence_statement_17 : (type_of% @other_goal_empty) := @other_goal_empt
 end MoonDDS.DebugMakefile
 
 
+## FILE: /mnt/user-data/outputs/GapSubmessage.lean
+/-!
+# MODULE: gap_submessage
+SOURCES: src/cpp/submessages/GapMsg.hpp, include/eprosimartps/CDRMessageCreator.h
+Construction of an RTPS GAP submessage (`createSubmessageGap`) and of a complete RTPS message
+holding one gap (`createMessageGap`).
+
+## Source semantics
+* The body is serialized into a fresh temporary before any flag is looked at: readerId (4),
+  writerId (4), gapStart (8), gapList (SN-set: base 8, numBits 4, 4 per bitmap word), in the
+  temporary's initial endianness; there is no count field, and the flag never changes the body.
+* The flags octet is reset to 0 and then, in a loop executed 8 times, bit 0 is set when
+  endiannessFlag holds; the temporary's endianness becomes BIGEND when endiannessFlag holds,
+  LITTLEEND otherwise. One pass equals eight passes. No other flag bit exists.
+* The computed flags are stored back into the caller's submessage header.
+* A submessage header (id as given by the caller, flags, body length) and the body are
+  written to the output, whose length is set to its position; the result is always true.
+* `createMessageGap` writes a default RTPS header (protocol version, vendor unknown) with the
+  GUID prefix, builds the submessage in a fresh big-endian temporary, appends it and sets the
+  length to the position.
+
+## Form template identifiers
+SubmsgGap_t → Gap; SequenceNumberSet_t → SNSet; gapStart → gapStart; gapList → gapList;
+the `for(i=7..0)` loop → flagLoop / flagStep; createSubmessageGap → createSubmessage;
+createMessageGap → createMessage; CDRMessage_t output → Out; initial temporary endianness → e0.
+-/
+
+namespace MoonDDS.GapSubmessage
+
+-- § Encodings
+
+/-- Endianness. -/
+inductive Endian where
+  | big
+  | little
+  deriving DecidableEq, Repr
+
+/-- 16-bit encoding. -/
+def enc16 : Endian → Nat → List Nat
+  | .big, n => [n / 256 % 256, n % 256]
+  | .little, n => [n % 256, n / 256 % 256]
+
+/-- 32-bit encoding. -/
+def enc32 : Endian → Nat → List Nat
+  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
+  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
+
+/-- 32-bit decoding. -/
+def dec32 : Endian → List Nat → Nat
+  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
+  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
+  | _, _ => 0
+
+/-- A 32-bit field is four octets. -/
+theorem enc32_length (e : Endian) (n : Nat) : (enc32 e n).length = 4 := by cases e <;> rfl
+/-- A 16-bit field is two octets. -/
+theorem enc16_length (e : Endian) (n : Nat) : (enc16 e n).length = 2 := by cases e <;> rfl
+
+/-- Sequence number (high, low as 32-bit patterns). -/
+structure SeqNum where
+  high : Nat
+  low : Nat
+  deriving DecidableEq, Repr
+
+/-- Sequence number bytes: high then low. -/
+def snBytes (e : Endian) (s : SeqNum) : List Nat := enc32 e s.high ++ enc32 e s.low
+
+/-- A sequence number is eight octets. -/
+theorem snBytes_length (e : Endian) (s : SeqNum) : (snBytes e s).length = 8 := by
+  simp [snBytes, enc32_length]
+
+/-- Sequence-number set: bitmap base, number of bits, 32-bit bitmap words (RTPS layout). -/
+structure SNSet where
+  base : SeqNum
+  numBits : Nat
+  bitmap : List Nat
+
+/-- Bytes of a sequence-number set. -/
+def snsetBytes (e : Endian) (s : SNSet) : List Nat :=
+  snBytes e s.base ++ enc32 e s.numBits ++ s.bitmap.flatMap (enc32 e)
+
+/-- An SN-set occupies 12 octets plus 4 per bitmap word. -/
+theorem snsetBytes_length (e : Endian) (s : SNSet) :
+    (snsetBytes e s).length = 12 + 4 * s.bitmap.length := by
+  simp only [snsetBytes, List.length_append, snBytes_length, enc32_length]
+  have : ∀ l : List Nat, (l.flatMap (enc32 e)).length = 4 * l.length := by
+    intro l; induction l with
+    | nil => rfl
+    | cons x xs ih => simp [List.flatMap_cons, enc32_length, ih]; omega
+  rw [this]
+
+-- § Gap record and flags
+
+/-- `SubmsgGap_t` (header id/flags inlined). -/
+structure Gap where
+  submessageId : Nat
+  flags : Nat
+  endiannessFlag : Bool
+  readerId : List Nat
+  writerId : List Nat
+  gapStart : SeqNum
+  gapList : SNSet
+
+/-- One pass of the flag loop. -/
+def flagStep (h : Gap) (st : Nat × Endian) : Nat × Endian :=
+  if h.endiannessFlag then (st.1 ||| 1, .big) else (st.1, .little)
+
+/-- The loop run k times. -/
+def flagLoop (h : Gap) : Nat → Nat × Endian → Nat × Endian
+  | 0, st => st
+  | k + 1, st => flagLoop h k (flagStep h st)
+
+/-- Expected flags octet. -/
+def flagValue (h : Gap) : Nat := if h.endiannessFlag then 1 else 0
+
+/-- Expected temporary endianness. -/
+def endianOf (h : Gap) : Endian := if h.endiannessFlag then .big else .little
+
+/-- One pass from zero flags yields the expected flags and endianness. -/
+theorem flagStep_zero (h : Gap) (e : Endian) : flagStep h (0, e) = (flagValue h, endianOf h) := by
+  unfold flagStep flagValue endianOf
+  cases h.endiannessFlag <;> cases e <;> decide
+
+/-- A further pass changes nothing. -/
+theorem flagStep_fix (h : Gap) (e : Endian) :
+    flagStep h (flagValue h, e) = (flagValue h, endianOf h) := by
+  unfold flagStep flagValue endianOf
+  cases h.endiannessFlag <;> cases e <;> decide
+
+/-- Once reached, the expected state is stable under the loop. -/
+theorem flagLoop_fix (h : Gap) (k : Nat) :
+    flagLoop h k (flagValue h, endianOf h) = (flagValue h, endianOf h) := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [flagLoop, flagStep_fix, ih]
+
+/-- Any positive number of passes from zero gives the expected state (loop idempotence). -/
+theorem flagLoop_pos (h : Gap) (k : Nat) (e : Endian) :
+    flagLoop h (k + 1) (0, e) = (flagValue h, endianOf h) := by
+  simp only [flagLoop, flagStep_zero, flagLoop_fix]
+
+/-- The eight-pass loop of the source gives the expected state. -/
+theorem flagLoop_eight (h : Gap) (e : Endian) :
+    flagLoop h 8 (0, e) = (flagValue h, endianOf h) := flagLoop_pos h 7 e
+
+/-- Bit 0 of the flags is set exactly when endiannessFlag holds. -/
+theorem bit0_iff (h : Gap) : flagValue h % 2 = 1 ↔ h.endiannessFlag = true := by
+  unfold flagValue; cases h.endiannessFlag <;> decide
+
+/-- No other flag bit is ever set. -/
+theorem flags_lt_2 (h : Gap) : flagValue h < 2 := by
+  unfold flagValue; cases h.endiannessFlag <;> decide
+
+/-- The temporary becomes big-endian exactly when endiannessFlag holds. -/
+theorem endian_big_iff (h : Gap) : endianOf h = .big ↔ h.endiannessFlag = true := by
+  unfold endianOf; cases h.endiannessFlag <;> decide
+
+-- § Body
+
+/-- Body bytes, serialized in the temporary's initial endianness `e0`. -/
+def body (e0 : Endian) (h : Gap) : List Nat :=
+  h.readerId ++ h.writerId ++ snBytes e0 h.gapStart ++ snsetBytes e0 h.gapList
+
+/-- The body does not depend on the flag nor on the previous flags octet. -/
+theorem body_flag_independent (e0 : Endian) (h : Gap) (a : Bool) (x : Nat) :
+    body e0 { h with endiannessFlag := a, flags := x } = body e0 h := rfl
+
+/-- With 4-octet entity ids the body is 28 octets plus 4 per bitmap word. -/
+theorem body_length (e0 : Endian) (h : Gap) (hr : h.readerId.length = 4)
+    (hw : h.writerId.length = 4) :
+    (body e0 h).length = 28 + 4 * h.gapList.bitmap.length := by
+  simp [body, snsetBytes_length, snBytes_length, hr, hw]; omega
+
+/-- The body begins with the reader id. -/
+theorem body_ids (e0 : Endian) (h : Gap) (hr : h.readerId.length = 4) :
+    (body e0 h).take 4 = h.readerId := by
+  simp [body, List.append_assoc, hr]
+
+/-- The gap start follows the two entity ids (octets 8..15) and decodes back. -/
+theorem body_gapStart (e0 : Endian) (h : Gap) (hr : h.readerId.length = 4)
+    (hw : h.writerId.length = 4) :
+    ((body e0 h).drop 8).take 8 = snBytes e0 h.gapStart := by
+  have h8 : (h.readerId ++ h.writerId).length = 8 := by simp [hr, hw]
+  show ((h.readerId ++ h.writerId ++ snBytes e0 h.gapStart ++ snsetBytes e0 h.gapList).drop 8).take 8 = _
+  rw [List.append_assoc (h.readerId ++ h.writerId), ← h8, List.drop_left, h8,
+    List.take_append_of_le_length (by simp [snBytes_length])]
+  rw [← snBytes_length e0 h.gapStart, List.take_length]
+
+-- § Submessage and message
+
+/-- Output message: written bytes, endianness, length field. -/
+structure Out where
+  buf : List Nat
+  endian : Endian
+  length : Nat
+
+/-- `createSubmessageGap`: (result, output, updated record, temporary endianness). -/
+def createSubmessage (out : Out) (e0 : Endian) (h : Gap) : Bool × Out × Gap × Endian :=
+  let st := flagLoop h 8 (0, e0)
+  let h' := { h with flags := st.1 }
+  let b := body e0 h
+  let buf := out.buf ++ [h'.submessageId, h'.flags] ++ enc16 out.endian b.length ++ b
+  (true, { out with buf := buf, length := buf.length }, h', st.2)
+
+/-- createSubmessageGap always returns true. -/
+theorem createSubmessage_ok (o : Out) (e0 : Endian) (h : Gap) :
+    (createSubmessage o e0 h).1 = true := rfl
+
+/-- The computed flags are stored back into the caller's record; nothing else changes there. -/
+theorem createSubmessage_record (o : Out) (e0 : Endian) (h : Gap) :
+    (createSubmessage o e0 h).2.2.1 = { h with flags := flagValue h } := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- The temporary ends big-endian iff endiannessFlag (after the body was written). -/
+theorem createSubmessage_endian (o : Out) (e0 : Endian) (h : Gap) :
+    (createSubmessage o e0 h).2.2.2 = endianOf h := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- Output layout: previous bytes, id, flags, body length, body. -/
+theorem createSubmessage_bytes (o : Out) (e0 : Endian) (h : Gap) :
+    (createSubmessage o e0 h).2.1.buf =
+      o.buf ++ [h.submessageId, flagValue h] ++ enc16 o.endian (body e0 h).length ++ body e0 h := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- The submessage id is copied from the caller's header, not forced to GAP. -/
+theorem createSubmessage_id (o : Out) (e0 : Endian) (h : Gap) :
+    (createSubmessage o e0 h).2.1.buf.getD o.buf.length 0 = h.submessageId := by
+  rw [createSubmessage_bytes]; simp [List.getD_eq_getElem?_getD, List.append_assoc]
+
+/-- The output length field equals the output position. -/
+theorem createSubmessage_length (o : Out) (e0 : Endian) (h : Gap) :
+    (createSubmessage o e0 h).2.1.length = (createSubmessage o e0 h).2.1.buf.length := rfl
+
+/-- The submessage adds 4 header octets plus the body. -/
+theorem createSubmessage_size (o : Out) (e0 : Endian) (h : Gap) (hr : h.readerId.length = 4)
+    (hw : h.writerId.length = 4) :
+    (createSubmessage o e0 h).2.1.buf.length = o.buf.length + 32 + 4 * h.gapList.bitmap.length := by
+  rw [createSubmessage_bytes]; simp [body_length e0 h hr hw, enc16_length]; omega
+
+/-- RTPS header bytes with vendor unknown (0,0). -/
+def headerBytes (vMajor vMinor : Nat) (guid : List Nat) : List Nat :=
+  [82, 84, 80, 83, vMajor, vMinor, 0, 0] ++ guid
+
+/-- `createMessageGap`: header, then the submessage built in a fresh big-endian temporary. -/
+def createMessage (vMajor vMinor : Nat) (guid : List Nat) (e0 : Endian) (out : Out) (h : Gap) :
+    Bool × Out × Gap :=
+  let r := createSubmessage { buf := [], endian := .big, length := 0 } e0 h
+  let buf := out.buf ++ headerBytes vMajor vMinor guid ++ r.2.1.buf
+  (true, { out with buf := buf, length := buf.length }, r.2.2.1)
+
+/-- createMessageGap always returns true. -/
+theorem createMessage_ok a b g e0 o h : (createMessage a b g e0 o h).1 = true := rfl
+
+/-- The message is the header followed by the submessage (big-endian length field). -/
+theorem createMessage_bytes a b g e0 (o : Out) h :
+    (createMessage a b g e0 o h).2.1.buf =
+      o.buf ++ headerBytes a b g ++ ([h.submessageId, flagValue h] ++
+        enc16 .big (body e0 h).length ++ body e0 h) := by
+  simp [createMessage, createSubmessage, flagLoop_eight]
+
+/-- On an empty output the message starts with "RTPS" and is 52 + 4·words octets long. -/
+theorem createMessage_shape a b (g : List Nat) e0 (h : Gap) (hg : g.length = 12)
+    (hr : h.readerId.length = 4) (hw : h.writerId.length = 4) :
+    let r := (createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1
+    r.buf.take 4 = [82, 84, 80, 83] ∧ r.buf.length = 52 + 4 * h.gapList.bitmap.length ∧
+      r.length = r.buf.length := by
+  simp [createMessage, createSubmessage, headerBytes, body_length e0 h hr hw, enc16_length, hg]
+  omega
+
+/-- The GUID prefix is carried in octets 8..19 of the header. -/
+theorem createMessage_guid a b (g : List Nat) e0 (h : Gap) (hg : g.length = 12) :
+    (((createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1.buf.drop 8).take 12) = g := by
+  simp [createMessage, headerBytes, hg]
+
+/-- The record returned by createMessageGap carries the computed flags. -/
+theorem createMessage_record a b g e0 o (h : Gap) :
+    (createMessage a b g e0 o h).2.2 = { h with flags := flagValue h } := by
+  simp [createMessage, createSubmessage, flagLoop_eight]
+
+end MoonDDS.GapSubmessage
+
+
+## FILE: /mnt/user-data/outputs/HeartbeatSubmessage.lean
+/-!
+# MODULE: heartbeat_submessage
+SOURCES: src/cpp/submessages/HeartbeatMsg.hpp, include/eprosimartps/CDRMessageCreator.h
+Construction of an RTPS HEARTBEAT submessage (`createSubmessageHeartbeat`) and of a complete
+RTPS message holding one heartbeat (`createMessageHeartbeat`).
+
+## Source semantics
+* The submessage body is serialized into a fresh temporary message before any flag is
+  looked at: readerId (4), writerId (4), firstSN (8), lastSN (8), count (4) = 28 octets, in
+  the temporary's initial endianness; the flags therefore never change the body bytes.
+* The flags octet is reset to 0 and then, in a loop executed 8 times, bit 0 is set when
+  endiannessFlag holds, bit 1 when finalFlag holds and bit 2 when livelinessFlag holds; the
+  temporary's endianness becomes BIGEND when endiannessFlag holds, LITTLEEND otherwise.
+  The loop is idempotent: one pass gives the same result as eight.
+* The computed flags are stored back into the caller's submessage header.
+* Then a submessage header (id taken from the caller's header as given, flags, body length)
+  is written to the output, followed by the body; the output length is set to its position.
+  The function always returns true (the `catch(int)` path is unreachable).
+* `createMessageHeartbeat` writes a default RTPS header (protocol version, vendor unknown)
+  carrying the given GUID prefix, builds the submessage in a fresh (big-endian) temporary,
+  appends it and sets the length to the position.
+
+## Form template identifiers
+SubmsgHeartbeat_t → Heartbeat; SubmessageHeader.flags → Heartbeat.flags;
+SubmessageHeader.submessageId → Heartbeat.submessageId; the `for(i=7..0)` loop → flagLoop / flagStep;
+createSubmessageHeartbeat → createSubmessage; createMessageHeartbeat → createMessage;
+CDRMessage_t output → Out; initial temporary endianness → e0; BIT(k) → 2^k.
+-/
+
+namespace MoonDDS.HeartbeatSubmessage
+
+-- § Encodings
+
+/-- Endianness. -/
+inductive Endian where
+  | big
+  | little
+  deriving DecidableEq, Repr
+
+/-- 16-bit encoding. -/
+def enc16 : Endian → Nat → List Nat
+  | .big, n => [n / 256 % 256, n % 256]
+  | .little, n => [n % 256, n / 256 % 256]
+
+/-- 32-bit encoding. -/
+def enc32 : Endian → Nat → List Nat
+  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
+  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
+
+/-- 32-bit decoding. -/
+def dec32 : Endian → List Nat → Nat
+  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
+  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
+  | _, _ => 0
+
+/-- A 32-bit field is four octets. -/
+theorem enc32_length (e : Endian) (n : Nat) : (enc32 e n).length = 4 := by cases e <;> rfl
+/-- A 16-bit field is two octets. -/
+theorem enc16_length (e : Endian) (n : Nat) : (enc16 e n).length = 2 := by cases e <;> rfl
+
+/-- Sequence number (high, low as 32-bit patterns). -/
+structure SeqNum where
+  high : Nat
+  low : Nat
+  deriving DecidableEq, Repr
+
+/-- Sequence number bytes: high then low. -/
+def snBytes (e : Endian) (s : SeqNum) : List Nat := enc32 e s.high ++ enc32 e s.low
+
+/-- A sequence number is eight octets. -/
+theorem snBytes_length (e : Endian) (s : SeqNum) : (snBytes e s).length = 8 := by
+  simp [snBytes, enc32_length]
+
+-- § Heartbeat record and flags
+
+/-- `SubmsgHeartbeat_t` (header id/flags inlined). -/
+structure Heartbeat where
+  submessageId : Nat
+  flags : Nat
+  endiannessFlag : Bool
+  finalFlag : Bool
+  livelinessFlag : Bool
+  readerId : List Nat
+  writerId : List Nat
+  firstSN : SeqNum
+  lastSN : SeqNum
+  count : Nat
+
+/-- One pass of the flag loop: (flags, temporary endianness) ↦ updated pair. -/
+def flagStep (h : Heartbeat) (st : Nat × Endian) : Nat × Endian :=
+  let p : Nat × Endian := if h.endiannessFlag then (st.1 ||| 1, .big) else (st.1, .little)
+  let f := if h.finalFlag then p.1 ||| 2 else p.1
+  let f := if h.livelinessFlag then f ||| 4 else f
+  (f, p.2)
+
+/-- The loop run k times. -/
+def flagLoop (h : Heartbeat) : Nat → Nat × Endian → Nat × Endian
+  | 0, st => st
+  | k + 1, st => flagLoop h k (flagStep h st)
+
+/-- Expected flags octet. -/
+def flagValue (h : Heartbeat) : Nat :=
+  (if h.endiannessFlag then 1 else 0) + (if h.finalFlag then 2 else 0) +
+    (if h.livelinessFlag then 4 else 0)
+
+/-- Expected temporary endianness. -/
+def endianOf (h : Heartbeat) : Endian := if h.endiannessFlag then .big else .little
+
+/-- One pass from zero flags yields the expected flags and endianness. -/
+theorem flagStep_zero (h : Heartbeat) (e : Endian) : flagStep h (0, e) = (flagValue h, endianOf h) := by
+  unfold flagStep flagValue endianOf
+  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> cases e <;> decide
+
+/-- A further pass changes nothing. -/
+theorem flagStep_fix (h : Heartbeat) (e : Endian) :
+    flagStep h (flagValue h, e) = (flagValue h, endianOf h) := by
+  unfold flagStep flagValue endianOf
+  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> cases e <;> decide
+
+/-- Once reached, the expected state is stable under the loop. -/
+theorem flagLoop_fix (h : Heartbeat) (k : Nat) :
+    flagLoop h k (flagValue h, endianOf h) = (flagValue h, endianOf h) := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [flagLoop, flagStep_fix, ih]
+
+/-- Any positive number of passes from zero gives the expected state (loop idempotence). -/
+theorem flagLoop_pos (h : Heartbeat) (k : Nat) (e : Endian) :
+    flagLoop h (k + 1) (0, e) = (flagValue h, endianOf h) := by
+  simp only [flagLoop, flagStep_zero, flagLoop_fix]
+
+/-- The eight-pass loop of the source gives the expected state. -/
+theorem flagLoop_eight (h : Heartbeat) (e : Endian) :
+    flagLoop h 8 (0, e) = (flagValue h, endianOf h) := flagLoop_pos h 7 e
+
+/-- Bit 0 of the flags is set exactly when endiannessFlag holds. -/
+theorem bit0_iff (h : Heartbeat) : flagValue h % 2 = 1 ↔ h.endiannessFlag = true := by
+  unfold flagValue
+  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> decide
+
+/-- Bit 1 of the flags is set exactly when finalFlag holds. -/
+theorem bit1_iff (h : Heartbeat) : flagValue h / 2 % 2 = 1 ↔ h.finalFlag = true := by
+  unfold flagValue
+  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> decide
+
+/-- Bit 2 of the flags is set exactly when livelinessFlag holds. -/
+theorem bit2_iff (h : Heartbeat) : flagValue h / 4 % 2 = 1 ↔ h.livelinessFlag = true := by
+  unfold flagValue
+  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> decide
+
+/-- No other flag bit is ever set. -/
+theorem flags_lt_8 (h : Heartbeat) : flagValue h < 8 := by
+  unfold flagValue
+  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> decide
+
+/-- The temporary becomes big-endian exactly when endiannessFlag holds. -/
+theorem endian_big_iff (h : Heartbeat) : endianOf h = .big ↔ h.endiannessFlag = true := by
+  unfold endianOf; cases h.endiannessFlag <;> decide
+
+-- § Body
+
+/-- Body bytes, serialized in the temporary's initial endianness `e0`. -/
+def body (e0 : Endian) (h : Heartbeat) : List Nat :=
+  h.readerId ++ h.writerId ++ snBytes e0 h.firstSN ++ snBytes e0 h.lastSN ++ enc32 e0 h.count
+
+/-- The body does not depend on any flag nor on the previous flags octet. -/
+theorem body_flag_independent (e0 : Endian) (h : Heartbeat) (a b c : Bool) (x : Nat) :
+    body e0 { h with endiannessFlag := a, finalFlag := b, livelinessFlag := c, flags := x } =
+      body e0 h := rfl
+
+/-- With 4-octet entity ids the body is 28 octets. -/
+theorem body_length (e0 : Endian) (h : Heartbeat) (hr : h.readerId.length = 4)
+    (hw : h.writerId.length = 4) : (body e0 h).length = 28 := by
+  simp [body, snBytes_length, enc32_length, hr, hw]
+
+/-- The body begins with the reader id followed by the writer id. -/
+theorem body_ids (e0 : Endian) (h : Heartbeat) (hr : h.readerId.length = 4) :
+    (body e0 h).take 4 = h.readerId := by
+  simp [body, List.append_assoc, hr]
+
+/-- The count is the last four octets and decodes back. -/
+theorem body_count (e0 : Endian) (h : Heartbeat) (hc : h.count < 4294967296) :
+    dec32 e0 ((body e0 h).drop ((body e0 h).length - 4)) = h.count := by
+  show dec32 e0 ((h.readerId ++ h.writerId ++ snBytes e0 h.firstSN ++ snBytes e0 h.lastSN ++
+      enc32 e0 h.count).drop ((h.readerId ++ h.writerId ++ snBytes e0 h.firstSN ++
+      snBytes e0 h.lastSN ++ enc32 e0 h.count).length - 4)) = h.count
+  rw [List.length_append, enc32_length, Nat.add_sub_cancel, List.drop_left]
+  cases e0 <;> simp only [enc32, dec32] <;> omega
+
+-- § Submessage and message
+
+/-- Output message: written bytes, endianness, length field. -/
+structure Out where
+  buf : List Nat
+  endian : Endian
+  length : Nat
+
+/-- `createSubmessageHeartbeat`: (result, output, updated record, temporary endianness). -/
+def createSubmessage (out : Out) (e0 : Endian) (h : Heartbeat) : Bool × Out × Heartbeat × Endian :=
+  let st := flagLoop h 8 (0, e0)
+  let h' := { h with flags := st.1 }
+  let b := body e0 h
+  let buf := out.buf ++ [h'.submessageId, h'.flags] ++ enc16 out.endian b.length ++ b
+  (true, { out with buf := buf, length := buf.length }, h', st.2)
+
+/-- createSubmessageHeartbeat always returns true. -/
+theorem createSubmessage_ok (o : Out) (e0 : Endian) (h : Heartbeat) :
+    (createSubmessage o e0 h).1 = true := rfl
+
+/-- The computed flags are stored back into the caller's record; nothing else changes there. -/
+theorem createSubmessage_record (o : Out) (e0 : Endian) (h : Heartbeat) :
+    (createSubmessage o e0 h).2.2.1 = { h with flags := flagValue h } := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- The temporary ends big-endian iff endiannessFlag (after the body was written). -/
+theorem createSubmessage_endian (o : Out) (e0 : Endian) (h : Heartbeat) :
+    (createSubmessage o e0 h).2.2.2 = endianOf h := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- Output layout: previous bytes, id, flags, body length, body. -/
+theorem createSubmessage_bytes (o : Out) (e0 : Endian) (h : Heartbeat) :
+    (createSubmessage o e0 h).2.1.buf =
+      o.buf ++ [h.submessageId, flagValue h] ++ enc16 o.endian (body e0 h).length ++ body e0 h := by
+  simp [createSubmessage, flagLoop_eight]
+
+/-- The submessage id is copied from the caller's header, not forced to HEARTBEAT. -/
+theorem createSubmessage_id (o : Out) (e0 : Endian) (h : Heartbeat) :
+    (createSubmessage o e0 h).2.1.buf.getD o.buf.length 0 = h.submessageId := by
+  rw [createSubmessage_bytes]; simp [List.getD_eq_getElem?_getD, List.append_assoc]
+
+/-- The output length field equals the output position. -/
+theorem createSubmessage_length (o : Out) (e0 : Endian) (h : Heartbeat) :
+    (createSubmessage o e0 h).2.1.length = (createSubmessage o e0 h).2.1.buf.length := rfl
+
+/-- The submessage adds 32 octets (4 header + 28 body). -/
+theorem createSubmessage_size (o : Out) (e0 : Endian) (h : Heartbeat) (hr : h.readerId.length = 4)
+    (hw : h.writerId.length = 4) :
+    (createSubmessage o e0 h).2.1.buf.length = o.buf.length + 32 := by
+  rw [createSubmessage_bytes]; simp [body_length e0 h hr hw, enc16_length]
+
+/-- RTPS header bytes with vendor unknown (0,0). -/
+def headerBytes (vMajor vMinor : Nat) (guid : List Nat) : List Nat :=
+  [82, 84, 80, 83, vMajor, vMinor, 0, 0] ++ guid
+
+/-- `createMessageHeartbeat`: header, then the submessage built in a fresh big-endian temporary. -/
+def createMessage (vMajor vMinor : Nat) (guid : List Nat) (e0 : Endian) (out : Out) (h : Heartbeat) :
+    Bool × Out × Heartbeat :=
+  let r := createSubmessage { buf := [], endian := .big, length := 0 } e0 h
+  let buf := out.buf ++ headerBytes vMajor vMinor guid ++ r.2.1.buf
+  (true, { out with buf := buf, length := buf.length }, r.2.2.1)
+
+/-- createMessageHeartbeat always returns true. -/
+theorem createMessage_ok a b g e0 o h : (createMessage a b g e0 o h).1 = true := rfl
+
+/-- The message is the header followed by the submessage (big-endian length field). -/
+theorem createMessage_bytes a b g e0 (o : Out) h :
+    (createMessage a b g e0 o h).2.1.buf =
+      o.buf ++ headerBytes a b g ++ ([h.submessageId, flagValue h] ++
+        enc16 .big (body e0 h).length ++ body e0 h) := by
+  simp [createMessage, createSubmessage, flagLoop_eight]
+
+/-- On an empty output the message starts with "RTPS" and is 52 octets long. -/
+theorem createMessage_shape a b (g : List Nat) e0 (h : Heartbeat) (hg : g.length = 12)
+    (hr : h.readerId.length = 4) (hw : h.writerId.length = 4) :
+    let r := (createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1
+    r.buf.take 4 = [82, 84, 80, 83] ∧ r.buf.length = 52 ∧ r.length = 52 := by
+  simp [createMessage, createSubmessage, headerBytes, body_length e0 h hr hw, enc16_length, hg]
+
+/-- The GUID prefix is carried in octets 8..19 of the header. -/
+theorem createMessage_guid a b (g : List Nat) e0 (h : Heartbeat) (hg : g.length = 12) :
+    (((createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1.buf.drop 8).take 12) = g := by
+  simp [createMessage, headerBytes, hg]
+
+/-- The record returned by createMessageHeartbeat carries the computed flags. -/
+theorem createMessage_record a b g e0 o (h : Heartbeat) :
+    (createMessage a b g e0 o h).2.2 = { h with flags := flagValue h } := by
+  simp [createMessage, createSubmessage, flagLoop_eight]
+
+end MoonDDS.HeartbeatSubmessage
+
+
+## FILE: /mnt/user-data/outputs/MessageReceiverState.lean
+/-!
+# MODULE: message_receiver_state
+SOURCES: include/eprosimartps/MessageReceiver.h, src/cpp/MessageReceiver.cpp
+The receiving-side interpretation state of `MessageReceiver` (source version, vendor, source
+and destination GUID prefixes, reply locator lists, timestamp) and the behaviour of its
+constructor, `reset()` and `processMsg()` at this commit.
+
+## Source semantics
+* The constructor sets sourceVersion to the protocol version, sourceVendorId to unknown,
+  sourceGuidPrefix to unknown (assigned twice), haveTimestamp to false, timestamp to invalid
+  and empties both reply-locator lists; destGuidPrefix is not initialised.
+* `reset()` evaluates `MessageReceiver();`, which only builds and discards a temporary, so no
+  field is restored; it then appends one default locator (kind UDPv4, invalid address,
+  invalid port) to each reply-locator list, so the lists grow by one per call.
+* `processMsg(prefix, address, data, length)` calls `reset()`, sets destGuidPrefix to the
+  participant prefix, copies the 16 address octets into the first unicast reply locator,
+  points the message buffer at the data, stores `length` (a `short`) into the uint16
+  max_size and sets pos to 0. Nothing is parsed yet: no other field changes.
+
+## Form template identifiers
+MessageReceiver → Receiver; MessageReceiver() → Receiver.init; reset → Receiver.reset;
+processMsg → Receiver.processMsg; Locator_t → Locator; LOCATOR_KIND_UDPv4 → kindUDPv4;
+LOCATOR_PORT_INVALID → portInvalid; LOCATOR_ADDRESS_INVALID → addressInvalid;
+CDRMessage_t (receiver copy) → InMsg; sourceVersion/sourceVendorId/sourceGuidPrefix/destGuidPrefix,
+unicastReplyLocatorList/multicastReplyLocatorList, haveTimestamp/timestamp → same names in camelCase.
+-/
+
+namespace MoonDDS.MessageReceiverState
+
+-- § Locators
+
+/-- A locator: kind, 16 address octets, port. -/
+structure Locator where
+  kind : Nat
+  address : List Nat
+  port : Nat
+  deriving DecidableEq, Repr
+
+/-- LOCATOR_KIND_UDPv4 (RTPS value 1). -/
+def kindUDPv4 : Nat := 1
+/-- LOCATOR_PORT_INVALID (RTPS value 0). -/
+def portInvalid : Nat := 0
+/-- LOCATOR_ADDRESS_INVALID: sixteen zero octets. -/
+def addressInvalid : List Nat := List.replicate 16 0
+
+/-- The default reply locator appended by `reset()`. -/
+def defLocator : Locator := { kind := kindUDPv4, address := addressInvalid, port := portInvalid }
+
+/-- The default reply locator is a UDPv4 locator. -/
+theorem defLocator_kind : defLocator.kind = 1 := rfl
+/-- The default reply locator has an invalid (all-zero, 16-octet) address. -/
+theorem defLocator_address : defLocator.address = List.replicate 16 0 ∧
+    defLocator.address.length = 16 := ⟨rfl, rfl⟩
+/-- The default reply locator has an invalid port. -/
+theorem defLocator_port : defLocator.port = 0 := rfl
+
+-- § Receiver state
+
+/-- Endianness of the attached message. -/
+inductive Endian where
+  | big
+  | little
+  deriving DecidableEq, Repr
+
+/-- The receiver's view of the incoming message. -/
+structure InMsg where
+  buf : List Nat
+  pos : Nat
+  maxSize : Nat
+  endian : Endian
+  deriving DecidableEq, Repr
+
+/-- The `MessageReceiver` fields. Versions/vendors/prefixes are opaque values of type `α`. -/
+structure Receiver (α : Type) where
+  msg : InMsg
+  sourceVersion : α
+  sourceVendorId : α
+  sourceGuidPrefix : α
+  destGuidPrefix : α
+  unicast : List Locator
+  multicast : List Locator
+  haveTimestamp : Bool
+  timestamp : α
+
+/-- Constants the constructor uses: protocol version, unknown vendor, unknown prefix, invalid time. -/
+structure Consts (α : Type) where
+  protocolVersion : α
+  vendorUnknown : α
+  guidUnknown : α
+  timeInvalid : α
+
+/-- The constructor. `dest0`/`msg0` are the uninitialised destination prefix and default message. -/
+def Receiver.init {α : Type} (c : Consts α) (dest0 : α) (msg0 : InMsg) : Receiver α :=
+  { msg := msg0, sourceVersion := c.protocolVersion, sourceVendorId := c.vendorUnknown,
+    sourceGuidPrefix := c.guidUnknown, destGuidPrefix := dest0, unicast := [], multicast := [],
+    haveTimestamp := false, timestamp := c.timeInvalid }
+
+/-- The constructor sets the source version to the protocol version. -/
+theorem init_version {α} (c : Consts α) d m : (Receiver.init c d m).sourceVersion = c.protocolVersion := rfl
+/-- The constructor sets the source vendor to unknown. -/
+theorem init_vendor {α} (c : Consts α) d m : (Receiver.init c d m).sourceVendorId = c.vendorUnknown := rfl
+/-- The constructor sets the source GUID prefix to unknown. -/
+theorem init_srcGuid {α} (c : Consts α) d m : (Receiver.init c d m).sourceGuidPrefix = c.guidUnknown := rfl
+/-- The constructor does not initialise the destination GUID prefix. -/
+theorem init_destGuid {α} (c : Consts α) d m : (Receiver.init c d m).destGuidPrefix = d := rfl
+/-- The constructor clears the timestamp flag and invalidates the timestamp. -/
+theorem init_timestamp {α} (c : Consts α) d m :
+    (Receiver.init c d m).haveTimestamp = false ∧ (Receiver.init c d m).timestamp = c.timeInvalid :=
+  ⟨rfl, rfl⟩
+/-- The constructor empties both reply-locator lists. -/
+theorem init_lists {α} (c : Consts α) d m :
+    (Receiver.init c d m).unicast = [] ∧ (Receiver.init c d m).multicast = [] := ⟨rfl, rfl⟩
+
+-- § reset()
+
+/-- `reset()`: the temporary constructor restores nothing; a default locator is appended to each list. -/
+def Receiver.reset {α : Type} (r : Receiver α) : Receiver α :=
+  { r with unicast := r.unicast ++ [defLocator], multicast := r.multicast ++ [defLocator] }
+
+/-- reset() does not restore the source fields, timestamp or message. -/
+theorem reset_keeps {α} (r : Receiver α) :
+    r.reset.sourceVersion = r.sourceVersion ∧ r.reset.sourceVendorId = r.sourceVendorId ∧
+    r.reset.sourceGuidPrefix = r.sourceGuidPrefix ∧ r.reset.destGuidPrefix = r.destGuidPrefix ∧
+    r.reset.haveTimestamp = r.haveTimestamp ∧ r.reset.timestamp = r.timestamp ∧
+    r.reset.msg = r.msg := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- reset() grows each reply-locator list by exactly one. -/
+theorem reset_lengths {α} (r : Receiver α) :
+    r.reset.unicast.length = r.unicast.length + 1 ∧
+    r.reset.multicast.length = r.multicast.length + 1 := by
+  simp [Receiver.reset]
+
+/-- reset() appends the default locator at the end of each list. -/
+theorem reset_last {α} (r : Receiver α) :
+    r.reset.unicast.getLast? = some defLocator ∧ r.reset.multicast.getLast? = some defLocator := by
+  simp [Receiver.reset]
+
+/-- reset() keeps the existing locators as a prefix. -/
+theorem reset_prefix {α} (r : Receiver α) :
+    r.reset.unicast.take r.unicast.length = r.unicast := by
+  simp [Receiver.reset]
+
+/-- Applying reset() n times. -/
+def resetN {α : Type} : Nat → Receiver α → Receiver α
+  | 0, r => r
+  | n + 1, r => resetN n r.reset
+
+/-- n resets add n default locators to each list. -/
+theorem reset_iter_length {α} (n : Nat) (r : Receiver α) :
+    (resetN n r).unicast.length = r.unicast.length + n := by
+  induction n generalizing r with
+  | zero => rfl
+  | succ k ih =>
+    simp only [resetN]; rw [ih]; simp [Receiver.reset]; omega
+
+-- § processMsg()
+
+/-- Overwrite the address of the first locator with the first 16 given octets. -/
+def setFirstAddress (l : List Locator) (addr : List Nat) : List Locator :=
+  match l with
+  | [] => []
+  | x :: xs => { x with address := addr.take 16 } :: xs
+
+/-- `short` length stored into the uint16 max_size. -/
+def shortToU16 (len : Int) : Nat := (len % 65536).toNat
+
+/-- `processMsg(participantguidprefix, address, data, length)`. -/
+def Receiver.processMsg {α : Type} (r : Receiver α) (prefix_ : α) (address : List Nat)
+    (data : List Nat) (length : Int) : Receiver α :=
+  let r1 := r.reset
+  { r1 with destGuidPrefix := prefix_, unicast := setFirstAddress r1.unicast address,
+            msg := { r1.msg with buf := data, maxSize := shortToU16 length, pos := 0 } }
+
+/-- processMsg sets the destination GUID prefix to the participant's prefix. -/
+theorem process_dest {α} (r : Receiver α) p a d l : (r.processMsg p a d l).destGuidPrefix = p := rfl
+
+/-- processMsg attaches the data as the message buffer and rewinds to position 0. -/
+theorem process_msg {α} (r : Receiver α) p a d l :
+    (r.processMsg p a d l).msg.buf = d ∧ (r.processMsg p a d l).msg.pos = 0 := ⟨rfl, rfl⟩
+
+/-- A non-negative `short` length is stored unchanged as max_size. -/
+theorem process_maxSize {α} (r : Receiver α) p a d (l : Int) (h0 : 0 ≤ l) (h : l < 32768) :
+    (r.processMsg p a d l).msg.maxSize = l.toNat := by
+  simp [Receiver.processMsg, shortToU16]; omega
+
+/-- A negative `short` length wraps to a value ≥ 32768 in the uint16 max_size. -/
+theorem process_maxSize_neg {α} (r : Receiver α) p a d (l : Int) (h0 : -32768 ≤ l) (h : l < 0) :
+    32768 ≤ (r.processMsg p a d l).msg.maxSize := by
+  simp [Receiver.processMsg, shortToU16]; omega
+
+/-- processMsg keeps the message endianness. -/
+theorem process_endian {α} (r : Receiver α) p a d l :
+    (r.processMsg p a d l).msg.endian = r.msg.endian := rfl
+
+/-- On a fresh receiver the first unicast reply locator gets the sender address (16 octets). -/
+theorem process_first_unicast {α} (r : Receiver α) p a d l (h : r.unicast = []) :
+    (r.processMsg p a d l).unicast =
+      [{ kind := kindUDPv4, address := a.take 16, port := portInvalid }] := by
+  simp [Receiver.processMsg, Receiver.reset, h, setFirstAddress, defLocator]
+
+/-- When locators accumulated from earlier calls, only the first one (index 0) is overwritten. -/
+theorem process_overwrites_index0 {α} (r : Receiver α) p a d l (x : Locator) (xs : List Locator)
+    (h : r.unicast = x :: xs) :
+    (r.processMsg p a d l).unicast = { x with address := a.take 16 } :: (xs ++ [defLocator]) := by
+  simp [Receiver.processMsg, Receiver.reset, h, setFirstAddress]
+
+/-- processMsg grows the multicast list by one default locator. -/
+theorem process_multicast {α} (r : Receiver α) p a d l :
+    (r.processMsg p a d l).multicast = r.multicast ++ [defLocator] := rfl
+
+/-- processMsg parses nothing: the source fields and timestamp are left as they were. -/
+theorem process_no_parse {α} (r : Receiver α) p a d l :
+    (r.processMsg p a d l).sourceVersion = r.sourceVersion ∧
+    (r.processMsg p a d l).sourceVendorId = r.sourceVendorId ∧
+    (r.processMsg p a d l).sourceGuidPrefix = r.sourceGuidPrefix ∧
+    (r.processMsg p a d l).haveTimestamp = r.haveTimestamp ∧
+    (r.processMsg p a d l).timestamp = r.timestamp := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The unicast list length grows by one per processMsg call. -/
+theorem process_unicast_length {α} (r : Receiver α) p a d l :
+    (r.processMsg p a d l).unicast.length = r.unicast.length + 1 := by
+  simp only [Receiver.processMsg, Receiver.reset]
+  cases r.unicast <;> simp [setFirstAddress]
+
+end MoonDDS.MessageReceiverState
+
+
 ## FILE: /mnt/user-data/outputs/ReleaseBuildMakefile.lean
 /-!
 # MODULE: release_build_makefile
@@ -1057,8 +2773,6 @@ theorem sentence_statement_17 : (type_of% @other_goal_empty) := @other_goal_empt
 end MoonDDS.ReleaseMakefile
 
 
-
-
 ## FILE: /mnt/user-data/outputs/RtpsMessageTypes.lean
 /-!
 # MODULE: rtps_message_types
@@ -1385,1792 +3099,3 @@ theorem release_keeps (c : CdrMessage) :
 
 end MoonDDS.RtpsMessageTypes
 
-
-
-## FILE: /mnt/user-data/outputs/CdrMessageWriter.lean
-/-!
-# MODULE: cdr_message_writer
-SOURCES: include/eprosimartps/CDRMessageCreator.h
-The serialization primitives of `CDRMessageCreator`: initialising a message buffer, appending
-raw / reversed bytes, octets, 16/32/64-bit integers, entity ids, parameters, sequence numbers,
-sequence-number sets, whole messages, the RTPS header and a submessage header.
-
-## Source semantics
-* Every `add*` appends at the current write position and returns true, or returns false and
-  leaves the message unchanged when the bytes would exceed `max_size`.
-* `initCDRMsg(msg, size)` empties the message and sets its capacity to `size`;
-  `initCDRMsg(msg)` uses the default capacity RTPSMESSAGE_MAX_SIZE.
-* `addDataReversed` appends the given bytes in reverse order.
-* Multi-octet integers are written in the message endianness; big and little layouts are
-  reverses of each other, and decoding in the same endianness returns the value.
-* `addEntityId` writes the four entity octets verbatim; `addSequenceNumber` writes high then
-  low; `addParameter` writes id, length, then the value octets; `addSequenceNumberSet` writes
-  the bitmap base, numBits and the 32-bit bitmap words (RTPS SequenceNumberSet layout).
-* `appendMsg` appends the written bytes of the second message to the first.
-* `createHeader` writes 'R','T','P','S', version (2 octets), vendor (2 octets), GUID prefix (12):
-  20 octets. `createSubmessageHeader` writes id, flags and a 16-bit length: 4 octets.
-
-## Form template identifiers
-CDRMessageCreator → (namespace); CDRMessage_t → Msg (buf = written bytes, pos = buf.length);
-initCDRMsg → initMsg / initMsgDefault; addData → addData; addDataReversed → addDataReversed;
-addOctet → addOctet; addUInt16 → addUInt16; addInt32 → addInt32; addUInt32 → addUInt32;
-addInt64 → addInt64; addEntityId → addEntityId; addParameter → addParameter;
-addSequenceNumber → addSequenceNumber; addSequenceNumberSet → addSequenceNumberSet;
-appendMsg → appendMsg; createHeader → createHeader; createSubmessageHeader → createSubmessageHeader;
-RTPSMESSAGE_MAX_SIZE → maxDefault (parameter).
--/
-
-namespace MoonDDS.CdrMessageWriter
-
--- § Byte encodings
-
-/-- Message endianness. -/
-inductive Endian where
-  | big
-  | little
-  deriving DecidableEq, Repr
-
-/-- 16-bit encoding in the given endianness. -/
-def enc16 : Endian → Nat → List Nat
-  | .big, n => [n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256]
-
-/-- 32-bit encoding in the given endianness. -/
-def enc32 : Endian → Nat → List Nat
-  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
-
-/-- 64-bit encoding in the given endianness. -/
-def enc64 : Endian → Nat → List Nat
-  | .big, n => enc32 .big (n / 4294967296 % 4294967296) ++ enc32 .big (n % 4294967296)
-  | .little, n => enc32 .little (n % 4294967296) ++ enc32 .little (n / 4294967296 % 4294967296)
-
-/-- 16-bit decoding. -/
-def dec16 : Endian → List Nat → Nat
-  | .big, [a, b] => a * 256 + b
-  | .little, [a, b] => b * 256 + a
-  | _, _ => 0
-
-/-- 32-bit decoding. -/
-def dec32 : Endian → List Nat → Nat
-  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
-  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
-  | _, _ => 0
-
-/-- Two's-complement 32-bit pattern of a signed value. -/
-def toU32 (i : Int) : Nat := (i % 4294967296).toNat
-
-/-- A 16-bit value occupies two octets. -/
-theorem enc16_length (e : Endian) (n : Nat) : (enc16 e n).length = 2 := by cases e <;> rfl
-/-- A 32-bit value occupies four octets. -/
-theorem enc32_length (e : Endian) (n : Nat) : (enc32 e n).length = 4 := by cases e <;> rfl
-/-- A 64-bit value occupies eight octets. -/
-theorem enc64_length (e : Endian) (n : Nat) : (enc64 e n).length = 8 := by cases e <;> rfl
-
-/-- Little-endian 16-bit layout is the reverse of big-endian. -/
-theorem enc16_little_rev (n : Nat) : enc16 .little n = (enc16 .big n).reverse := rfl
-/-- Little-endian 32-bit layout is the reverse of big-endian. -/
-theorem enc32_little_rev (n : Nat) : enc32 .little n = (enc32 .big n).reverse := rfl
-/-- Little-endian 64-bit layout is the reverse of big-endian. -/
-theorem enc64_little_rev (n : Nat) : enc64 .little n = (enc64 .big n).reverse := rfl
-
-/-- 16-bit decoding inverts encoding in the same endianness. -/
-theorem dec16_enc16 (e : Endian) (n : Nat) (h : n < 65536) : dec16 e (enc16 e n) = n := by
-  cases e <;> simp only [enc16, dec16] <;> omega
-
-/-- 32-bit decoding inverts encoding in the same endianness. -/
-theorem dec32_enc32 (e : Endian) (n : Nat) (h : n < 4294967296) : dec32 e (enc32 e n) = n := by
-  cases e <;> simp only [enc32, dec32] <;> omega
-
-/-- Every encoded octet is below 256. -/
-theorem enc32_octets (e : Endian) (n : Nat) : ∀ x ∈ enc32 e n, x < 256 := by
-  cases e <;> simp [enc32] <;> omega
-
-/-- A non-negative int32 has the same pattern as the equal uint32. -/
-theorem toU32_of_nonneg (i : Int) (h0 : 0 ≤ i) (h : i < 4294967296) : toU32 i = i.toNat := by
-  unfold toU32; omega
-
-/-- -1 is written as 0xFFFFFFFF. -/
-theorem toU32_neg_one : toU32 (-1) = 4294967295 := by decide
-
--- § Message and capacity check
-
-/-- A CDR message under construction: written bytes, capacity, endianness, length field. -/
-structure Msg where
-  buf : List Nat
-  maxSize : Nat
-  endian : Endian
-  length : Nat
-  deriving DecidableEq, Repr
-
-/-- Current write position = number of bytes written. -/
-def Msg.pos (m : Msg) : Nat := m.buf.length
-
-/-- `addData`: append bytes if they fit, otherwise fail. -/
-def addData (m : Msg) (bs : List Nat) : Option Msg :=
-  if m.pos + bs.length ≤ m.maxSize then some { m with buf := m.buf ++ bs } else none
-
-/-- A successful append places the bytes right after the existing ones. -/
-theorem addData_buf {m m' : Msg} {bs : List Nat} (h : addData m bs = some m') :
-    m'.buf = m.buf ++ bs := by
-  unfold addData at h; split at h
-  · cases h; rfl
-  · cases h
-
-/-- A successful append advances the position by the number of bytes. -/
-theorem addData_pos {m m' : Msg} {bs : List Nat} (h : addData m bs = some m') :
-    m'.pos = m.pos + bs.length := by
-  simp [Msg.pos, addData_buf h]
-
-/-- An append keeps capacity, endianness and length field. -/
-theorem addData_keeps {m m' : Msg} {bs : List Nat} (h : addData m bs = some m') :
-    m'.maxSize = m.maxSize ∧ m'.endian = m.endian ∧ m'.length = m.length := by
-  unfold addData at h; split at h
-  · cases h; exact ⟨rfl, rfl, rfl⟩
-  · cases h
-
-/-- An append fails exactly when it would exceed the capacity. -/
-theorem addData_none_iff (m : Msg) (bs : List Nat) :
-    addData m bs = none ↔ m.maxSize < m.pos + bs.length := by
-  unfold addData; split <;> simp <;> omega
-
-/-- An append that fits succeeds. -/
-theorem addData_some (m : Msg) (bs : List Nat) (h : m.pos + bs.length ≤ m.maxSize) :
-    addData m bs = some { m with buf := m.buf ++ bs } := by
-  simp [addData, h]
-
-/-- Written bytes never exceed the capacity after a successful append. -/
-theorem addData_within {m m' : Msg} {bs : List Nat} (h : addData m bs = some m') :
-    m'.pos ≤ m'.maxSize := by
-  have hp := addData_pos h
-  have hk := (addData_keeps h).1
-  unfold addData at h; split at h
-  · omega
-  · cases h
-
--- § initCDRMsg
-
-/-- `initCDRMsg(msg, size)`: empty message of capacity `size`. -/
-def initMsg (m : Msg) (size : Nat) : Msg := { m with buf := [], maxSize := size }
-
-/-- `initCDRMsg(msg)`: default capacity. -/
-def initMsgDefault (maxDefault : Nat) (m : Msg) : Msg := initMsg m maxDefault
-
-/-- Initialisation resets the position to 0. -/
-theorem initMsg_pos (m : Msg) (s : Nat) : (initMsg m s).pos = 0 := rfl
-/-- Initialisation sets the capacity to the given size. -/
-theorem initMsg_size (m : Msg) (s : Nat) : (initMsg m s).maxSize = s := rfl
-/-- Default initialisation uses RTPSMESSAGE_MAX_SIZE. -/
-theorem initMsgDefault_size (d : Nat) (m : Msg) : (initMsgDefault d m).maxSize = d := rfl
-
--- § Raw data
-
-/-- `addDataReversed`: append the bytes in reverse order. -/
-def addDataReversed (m : Msg) (bs : List Nat) : Option Msg := addData m bs.reverse
-
-/-- Reversed append writes the reversed bytes. -/
-theorem addDataReversed_buf {m m' : Msg} {bs : List Nat} (h : addDataReversed m bs = some m') :
-    m'.buf = m.buf ++ bs.reverse := addData_buf h
-
-/-- Reversed append advances the position by the same count as a plain append. -/
-theorem addDataReversed_pos {m m' : Msg} {bs : List Nat} (h : addDataReversed m bs = some m') :
-    m'.pos = m.pos + bs.length := by
-  have := addData_pos h; simpa using this
-
-/-- `addOctet`: one byte. -/
-def addOctet (m : Msg) (o : Nat) : Option Msg := addData m [o]
-
-/-- Adding an octet advances by one and writes that octet last. -/
-theorem addOctet_spec {m m' : Msg} {o : Nat} (h : addOctet m o = some m') :
-    m'.pos = m.pos + 1 ∧ m'.buf = m.buf ++ [o] :=
-  ⟨addData_pos h, addData_buf h⟩
-
--- § Integers
-
-/-- `addUInt16`: two octets in message endianness. -/
-def addUInt16 (m : Msg) (n : Nat) : Option Msg := addData m (enc16 m.endian n)
-/-- `addInt32`: four octets, two's-complement pattern. -/
-def addInt32 (m : Msg) (i : Int) : Option Msg := addData m (enc32 m.endian (toU32 i))
-/-- `addUInt32`: four octets. -/
-def addUInt32 (m : Msg) (n : Nat) : Option Msg := addData m (enc32 m.endian n)
-/-- `addInt64`: eight octets, two's-complement pattern. -/
-def addInt64 (m : Msg) (i : Int) : Option Msg :=
-  addData m (enc64 m.endian (i % 18446744073709551616).toNat)
-
-/-- addUInt16 advances by two and the value decodes back. -/
-theorem addUInt16_spec {m m' : Msg} {n : Nat} (hn : n < 65536) (h : addUInt16 m n = some m') :
-    m'.pos = m.pos + 2 ∧ dec16 m.endian (m'.buf.drop m.pos) = n := by
-  refine ⟨by simpa [enc16_length] using addData_pos h, ?_⟩
-  rw [addData_buf h]; simp [Msg.pos, dec16_enc16 _ _ hn]
-
-/-- addUInt32 advances by four and the value decodes back. -/
-theorem addUInt32_spec {m m' : Msg} {n : Nat} (hn : n < 4294967296) (h : addUInt32 m n = some m') :
-    m'.pos = m.pos + 4 ∧ dec32 m.endian (m'.buf.drop m.pos) = n := by
-  refine ⟨by simpa [enc32_length] using addData_pos h, ?_⟩
-  rw [addData_buf h]; simp [Msg.pos, dec32_enc32 _ _ hn]
-
-/-- addInt32 advances by four. -/
-theorem addInt32_pos {m m' : Msg} {i : Int} (h : addInt32 m i = some m') : m'.pos = m.pos + 4 := by
-  simpa [enc32_length] using addData_pos h
-
-/-- addInt32 of a non-negative value writes the same bytes as addUInt32. -/
-theorem addInt32_eq_addUInt32 (m : Msg) (i : Int) (h0 : 0 ≤ i) (h : i < 4294967296) :
-    addInt32 m i = addUInt32 m i.toNat := by
-  simp [addInt32, addUInt32, toU32_of_nonneg i h0 h]
-
-/-- addInt64 advances by eight. -/
-theorem addInt64_pos {m m' : Msg} {i : Int} (h : addInt64 m i = some m') : m'.pos = m.pos + 8 := by
-  simpa [enc64_length] using addData_pos h
-
--- § Protocol elements
-
-/-- `addEntityId`: four entity octets verbatim. -/
-def addEntityId (m : Msg) (eid : List Nat) : Option Msg := addData m eid
-
-/-- An entity id is copied verbatim, independent of endianness. -/
-theorem addEntityId_spec {m m' : Msg} {eid : List Nat} (hl : eid.length = 4)
-    (h : addEntityId m eid = some m') : m'.pos = m.pos + 4 ∧ m'.buf = m.buf ++ eid :=
-  ⟨by simpa [hl] using addData_pos h, addData_buf h⟩
-
-/-- `addSequenceNumber`: high word then low word. -/
-def addSequenceNumber (m : Msg) (high : Int) (low : Nat) : Option Msg :=
-  addData m (enc32 m.endian (toU32 high) ++ enc32 m.endian low)
-
-/-- A sequence number is eight octets, high word first. -/
-theorem addSequenceNumber_spec {m m' : Msg} {hi : Int} {lo : Nat}
-    (h : addSequenceNumber m hi lo = some m') :
-    m'.pos = m.pos + 8 ∧ (m'.buf.drop m.pos).take 4 = enc32 m.endian (toU32 hi) := by
-  refine ⟨by simpa [enc32_length] using addData_pos h, ?_⟩
-  rw [addData_buf h]
-  have h4 := enc32_length m.endian (toU32 hi)
-  simp only [Msg.pos, List.drop_left]
-  rw [List.take_append_of_le_length (by omega), ← h4, List.take_length]
-
-/-- `addParameter`: id, length, value. -/
-def addParameter (m : Msg) (pid : Nat) (value : List Nat) : Option Msg :=
-  addData m (enc16 m.endian pid ++ enc16 m.endian value.length ++ value)
-
-/-- A parameter occupies 4 + value-length octets. -/
-theorem addParameter_pos {m m' : Msg} {pid : Nat} {v : List Nat}
-    (h : addParameter m pid v = some m') : m'.pos = m.pos + 4 + v.length := by
-  have := addData_pos h; simp [enc16_length] at this; omega
-
-/-- Sequence-number set: base, number of bits, 32-bit bitmap words. -/
-structure SNSet where
-  baseHigh : Int
-  baseLow : Nat
-  numBits : Nat
-  bitmap : List Nat
-
-/-- Byte layout of a sequence-number set. -/
-def snsetBytes (e : Endian) (s : SNSet) : List Nat :=
-  enc32 e (toU32 s.baseHigh) ++ enc32 e s.baseLow ++ enc32 e s.numBits ++
-    s.bitmap.flatMap (enc32 e)
-
-/-- `addSequenceNumberSet`. -/
-def addSequenceNumberSet (m : Msg) (s : SNSet) : Option Msg := addData m (snsetBytes m.endian s)
-
-/-- An SN-set occupies 12 octets plus 4 per bitmap word. -/
-theorem snsetBytes_length (e : Endian) (s : SNSet) :
-    (snsetBytes e s).length = 12 + 4 * s.bitmap.length := by
-  simp only [snsetBytes, List.length_append, enc32_length]
-  have : ∀ l : List Nat, (l.flatMap (enc32 e)).length = 4 * l.length := by
-    intro l; induction l with
-    | nil => rfl
-    | cons x xs ih => simp [List.flatMap_cons, enc32_length, ih]; omega
-  rw [this]
-
--- § Message composition
-
-/-- `appendMsg`: append the bytes written in the second message. -/
-def appendMsg (m1 m2 : Msg) : Option Msg := addData m1 m2.buf
-
-/-- Appending a message concatenates the written bytes. -/
-theorem appendMsg_buf {m1 m2 m' : Msg} (h : appendMsg m1 m2 = some m') :
-    m'.buf = m1.buf ++ m2.buf := addData_buf h
-
-/-- Appending a message advances by the second message's position. -/
-theorem appendMsg_pos {m1 m2 m' : Msg} (h : appendMsg m1 m2 = some m') :
-    m'.pos = m1.pos + m2.pos := addData_pos h
-
-/-- The magic 'R','T','P','S'. -/
-def magic : List Nat := [82, 84, 80, 83]
-
-/-- Bytes of an RTPS header. -/
-def headerBytes (vMajor vMinor ven0 ven1 : Nat) (guid : List Nat) : List Nat :=
-  magic ++ [vMajor, vMinor, ven0, ven1] ++ guid
-
-/-- `createHeader`. -/
-def createHeader (m : Msg) (vMajor vMinor ven0 ven1 : Nat) (guid : List Nat) : Option Msg :=
-  addData m (headerBytes vMajor vMinor ven0 ven1 guid)
-
-/-- A header with a 12-octet GUID prefix is 20 octets. -/
-theorem headerBytes_length (a b c d : Nat) (g : List Nat) (hg : g.length = 12) :
-    (headerBytes a b c d g).length = 20 := by
-  simp [headerBytes, magic, hg]
-
-/-- A header starts with the RTPS magic. -/
-theorem headerBytes_magic (a b c d : Nat) (g : List Nat) :
-    (headerBytes a b c d g).take 4 = magic := by
-  simp [headerBytes, magic]
-
-/-- The GUID prefix occupies octets 8 onwards of the header. -/
-theorem headerBytes_guid (a b c d : Nat) (g : List Nat) : (headerBytes a b c d g).drop 8 = g := by
-  simp [headerBytes, magic]
-
-/-- `createSubmessageHeader`: id, flags, 16-bit length in message endianness. -/
-def createSubmessageHeader (m : Msg) (kind flags len : Nat) : Option Msg :=
-  addData m ([kind, flags] ++ enc16 m.endian len)
-
-/-- A submessage header is four octets: id first, flags second. -/
-theorem createSubmessageHeader_spec {m m' : Msg} {k f l : Nat}
-    (h : createSubmessageHeader m k f l = some m') :
-    m'.pos = m.pos + 4 ∧ m'.buf = m.buf ++ [k, f] ++ enc16 m.endian l := by
-  refine ⟨by simpa [enc16_length] using addData_pos h, ?_⟩
-  rw [addData_buf h]; simp
-
-end MoonDDS.CdrMessageWriter
-
-
-
-## FILE: /mnt/user-data/outputs/MessageReceiverState.lean
-/-!
-# MODULE: message_receiver_state
-SOURCES: include/eprosimartps/MessageReceiver.h, src/cpp/MessageReceiver.cpp
-The receiving-side interpretation state of `MessageReceiver` (source version, vendor, source
-and destination GUID prefixes, reply locator lists, timestamp) and the behaviour of its
-constructor, `reset()` and `processMsg()` at this commit.
-
-## Source semantics
-* The constructor sets sourceVersion to the protocol version, sourceVendorId to unknown,
-  sourceGuidPrefix to unknown (assigned twice), haveTimestamp to false, timestamp to invalid
-  and empties both reply-locator lists; destGuidPrefix is not initialised.
-* `reset()` evaluates `MessageReceiver();`, which only builds and discards a temporary, so no
-  field is restored; it then appends one default locator (kind UDPv4, invalid address,
-  invalid port) to each reply-locator list, so the lists grow by one per call.
-* `processMsg(prefix, address, data, length)` calls `reset()`, sets destGuidPrefix to the
-  participant prefix, copies the 16 address octets into the first unicast reply locator,
-  points the message buffer at the data, stores `length` (a `short`) into the uint16
-  max_size and sets pos to 0. Nothing is parsed yet: no other field changes.
-
-## Form template identifiers
-MessageReceiver → Receiver; MessageReceiver() → Receiver.init; reset → Receiver.reset;
-processMsg → Receiver.processMsg; Locator_t → Locator; LOCATOR_KIND_UDPv4 → kindUDPv4;
-LOCATOR_PORT_INVALID → portInvalid; LOCATOR_ADDRESS_INVALID → addressInvalid;
-CDRMessage_t (receiver copy) → InMsg; sourceVersion/sourceVendorId/sourceGuidPrefix/destGuidPrefix,
-unicastReplyLocatorList/multicastReplyLocatorList, haveTimestamp/timestamp → same names in camelCase.
--/
-
-namespace MoonDDS.MessageReceiverState
-
--- § Locators
-
-/-- A locator: kind, 16 address octets, port. -/
-structure Locator where
-  kind : Nat
-  address : List Nat
-  port : Nat
-  deriving DecidableEq, Repr
-
-/-- LOCATOR_KIND_UDPv4 (RTPS value 1). -/
-def kindUDPv4 : Nat := 1
-/-- LOCATOR_PORT_INVALID (RTPS value 0). -/
-def portInvalid : Nat := 0
-/-- LOCATOR_ADDRESS_INVALID: sixteen zero octets. -/
-def addressInvalid : List Nat := List.replicate 16 0
-
-/-- The default reply locator appended by `reset()`. -/
-def defLocator : Locator := { kind := kindUDPv4, address := addressInvalid, port := portInvalid }
-
-/-- The default reply locator is a UDPv4 locator. -/
-theorem defLocator_kind : defLocator.kind = 1 := rfl
-/-- The default reply locator has an invalid (all-zero, 16-octet) address. -/
-theorem defLocator_address : defLocator.address = List.replicate 16 0 ∧
-    defLocator.address.length = 16 := ⟨rfl, rfl⟩
-/-- The default reply locator has an invalid port. -/
-theorem defLocator_port : defLocator.port = 0 := rfl
-
--- § Receiver state
-
-/-- Endianness of the attached message. -/
-inductive Endian where
-  | big
-  | little
-  deriving DecidableEq, Repr
-
-/-- The receiver's view of the incoming message. -/
-structure InMsg where
-  buf : List Nat
-  pos : Nat
-  maxSize : Nat
-  endian : Endian
-  deriving DecidableEq, Repr
-
-/-- The `MessageReceiver` fields. Versions/vendors/prefixes are opaque values of type `α`. -/
-structure Receiver (α : Type) where
-  msg : InMsg
-  sourceVersion : α
-  sourceVendorId : α
-  sourceGuidPrefix : α
-  destGuidPrefix : α
-  unicast : List Locator
-  multicast : List Locator
-  haveTimestamp : Bool
-  timestamp : α
-
-/-- Constants the constructor uses: protocol version, unknown vendor, unknown prefix, invalid time. -/
-structure Consts (α : Type) where
-  protocolVersion : α
-  vendorUnknown : α
-  guidUnknown : α
-  timeInvalid : α
-
-/-- The constructor. `dest0`/`msg0` are the uninitialised destination prefix and default message. -/
-def Receiver.init {α : Type} (c : Consts α) (dest0 : α) (msg0 : InMsg) : Receiver α :=
-  { msg := msg0, sourceVersion := c.protocolVersion, sourceVendorId := c.vendorUnknown,
-    sourceGuidPrefix := c.guidUnknown, destGuidPrefix := dest0, unicast := [], multicast := [],
-    haveTimestamp := false, timestamp := c.timeInvalid }
-
-/-- The constructor sets the source version to the protocol version. -/
-theorem init_version {α} (c : Consts α) d m : (Receiver.init c d m).sourceVersion = c.protocolVersion := rfl
-/-- The constructor sets the source vendor to unknown. -/
-theorem init_vendor {α} (c : Consts α) d m : (Receiver.init c d m).sourceVendorId = c.vendorUnknown := rfl
-/-- The constructor sets the source GUID prefix to unknown. -/
-theorem init_srcGuid {α} (c : Consts α) d m : (Receiver.init c d m).sourceGuidPrefix = c.guidUnknown := rfl
-/-- The constructor does not initialise the destination GUID prefix. -/
-theorem init_destGuid {α} (c : Consts α) d m : (Receiver.init c d m).destGuidPrefix = d := rfl
-/-- The constructor clears the timestamp flag and invalidates the timestamp. -/
-theorem init_timestamp {α} (c : Consts α) d m :
-    (Receiver.init c d m).haveTimestamp = false ∧ (Receiver.init c d m).timestamp = c.timeInvalid :=
-  ⟨rfl, rfl⟩
-/-- The constructor empties both reply-locator lists. -/
-theorem init_lists {α} (c : Consts α) d m :
-    (Receiver.init c d m).unicast = [] ∧ (Receiver.init c d m).multicast = [] := ⟨rfl, rfl⟩
-
--- § reset()
-
-/-- `reset()`: the temporary constructor restores nothing; a default locator is appended to each list. -/
-def Receiver.reset {α : Type} (r : Receiver α) : Receiver α :=
-  { r with unicast := r.unicast ++ [defLocator], multicast := r.multicast ++ [defLocator] }
-
-/-- reset() does not restore the source fields, timestamp or message. -/
-theorem reset_keeps {α} (r : Receiver α) :
-    r.reset.sourceVersion = r.sourceVersion ∧ r.reset.sourceVendorId = r.sourceVendorId ∧
-    r.reset.sourceGuidPrefix = r.sourceGuidPrefix ∧ r.reset.destGuidPrefix = r.destGuidPrefix ∧
-    r.reset.haveTimestamp = r.haveTimestamp ∧ r.reset.timestamp = r.timestamp ∧
-    r.reset.msg = r.msg := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- reset() grows each reply-locator list by exactly one. -/
-theorem reset_lengths {α} (r : Receiver α) :
-    r.reset.unicast.length = r.unicast.length + 1 ∧
-    r.reset.multicast.length = r.multicast.length + 1 := by
-  simp [Receiver.reset]
-
-/-- reset() appends the default locator at the end of each list. -/
-theorem reset_last {α} (r : Receiver α) :
-    r.reset.unicast.getLast? = some defLocator ∧ r.reset.multicast.getLast? = some defLocator := by
-  simp [Receiver.reset]
-
-/-- reset() keeps the existing locators as a prefix. -/
-theorem reset_prefix {α} (r : Receiver α) :
-    r.reset.unicast.take r.unicast.length = r.unicast := by
-  simp [Receiver.reset]
-
-/-- Applying reset() n times. -/
-def resetN {α : Type} : Nat → Receiver α → Receiver α
-  | 0, r => r
-  | n + 1, r => resetN n r.reset
-
-/-- n resets add n default locators to each list. -/
-theorem reset_iter_length {α} (n : Nat) (r : Receiver α) :
-    (resetN n r).unicast.length = r.unicast.length + n := by
-  induction n generalizing r with
-  | zero => rfl
-  | succ k ih =>
-    simp only [resetN]; rw [ih]; simp [Receiver.reset]; omega
-
--- § processMsg()
-
-/-- Overwrite the address of the first locator with the first 16 given octets. -/
-def setFirstAddress (l : List Locator) (addr : List Nat) : List Locator :=
-  match l with
-  | [] => []
-  | x :: xs => { x with address := addr.take 16 } :: xs
-
-/-- `short` length stored into the uint16 max_size. -/
-def shortToU16 (len : Int) : Nat := (len % 65536).toNat
-
-/-- `processMsg(participantguidprefix, address, data, length)`. -/
-def Receiver.processMsg {α : Type} (r : Receiver α) (prefix_ : α) (address : List Nat)
-    (data : List Nat) (length : Int) : Receiver α :=
-  let r1 := r.reset
-  { r1 with destGuidPrefix := prefix_, unicast := setFirstAddress r1.unicast address,
-            msg := { r1.msg with buf := data, maxSize := shortToU16 length, pos := 0 } }
-
-/-- processMsg sets the destination GUID prefix to the participant's prefix. -/
-theorem process_dest {α} (r : Receiver α) p a d l : (r.processMsg p a d l).destGuidPrefix = p := rfl
-
-/-- processMsg attaches the data as the message buffer and rewinds to position 0. -/
-theorem process_msg {α} (r : Receiver α) p a d l :
-    (r.processMsg p a d l).msg.buf = d ∧ (r.processMsg p a d l).msg.pos = 0 := ⟨rfl, rfl⟩
-
-/-- A non-negative `short` length is stored unchanged as max_size. -/
-theorem process_maxSize {α} (r : Receiver α) p a d (l : Int) (h0 : 0 ≤ l) (h : l < 32768) :
-    (r.processMsg p a d l).msg.maxSize = l.toNat := by
-  simp [Receiver.processMsg, shortToU16]; omega
-
-/-- A negative `short` length wraps to a value ≥ 32768 in the uint16 max_size. -/
-theorem process_maxSize_neg {α} (r : Receiver α) p a d (l : Int) (h0 : -32768 ≤ l) (h : l < 0) :
-    32768 ≤ (r.processMsg p a d l).msg.maxSize := by
-  simp [Receiver.processMsg, shortToU16]; omega
-
-/-- processMsg keeps the message endianness. -/
-theorem process_endian {α} (r : Receiver α) p a d l :
-    (r.processMsg p a d l).msg.endian = r.msg.endian := rfl
-
-/-- On a fresh receiver the first unicast reply locator gets the sender address (16 octets). -/
-theorem process_first_unicast {α} (r : Receiver α) p a d l (h : r.unicast = []) :
-    (r.processMsg p a d l).unicast =
-      [{ kind := kindUDPv4, address := a.take 16, port := portInvalid }] := by
-  simp [Receiver.processMsg, Receiver.reset, h, setFirstAddress, defLocator]
-
-/-- When locators accumulated from earlier calls, only the first one (index 0) is overwritten. -/
-theorem process_overwrites_index0 {α} (r : Receiver α) p a d l (x : Locator) (xs : List Locator)
-    (h : r.unicast = x :: xs) :
-    (r.processMsg p a d l).unicast = { x with address := a.take 16 } :: (xs ++ [defLocator]) := by
-  simp [Receiver.processMsg, Receiver.reset, h, setFirstAddress]
-
-/-- processMsg grows the multicast list by one default locator. -/
-theorem process_multicast {α} (r : Receiver α) p a d l :
-    (r.processMsg p a d l).multicast = r.multicast ++ [defLocator] := rfl
-
-/-- processMsg parses nothing: the source fields and timestamp are left as they were. -/
-theorem process_no_parse {α} (r : Receiver α) p a d l :
-    (r.processMsg p a d l).sourceVersion = r.sourceVersion ∧
-    (r.processMsg p a d l).sourceVendorId = r.sourceVendorId ∧
-    (r.processMsg p a d l).sourceGuidPrefix = r.sourceGuidPrefix ∧
-    (r.processMsg p a d l).haveTimestamp = r.haveTimestamp ∧
-    (r.processMsg p a d l).timestamp = r.timestamp := ⟨rfl, rfl, rfl, rfl, rfl⟩
-
-/-- The unicast list length grows by one per processMsg call. -/
-theorem process_unicast_length {α} (r : Receiver α) p a d l :
-    (r.processMsg p a d l).unicast.length = r.unicast.length + 1 := by
-  simp only [Receiver.processMsg, Receiver.reset]
-  cases r.unicast <;> simp [setFirstAddress]
-
-end MoonDDS.MessageReceiverState
-
-
-
-## FILE: /mnt/user-data/outputs/CdrMessageReader.lean
-/-!
-# MODULE: cdr_message_reader
-SOURCES: src/cpp/MessageReceiver.cpp, include/eprosimartps/MessageReceiver.h
-The deserialization primitives of `MessageReceiver`: header magic check, entity id, raw and
-reversed data, 16/32-bit integers, sequence numbers, octets and the inline parameter list.
-
-## Source semantics
-* Bounded reads fail (return false, position unchanged) when `pos + n >= max_size`; with the
-  non-strict comparison the final n bytes of a message can never be read.
-* `readData` copies n bytes from pos without a bound check and without advancing;
-  `readDataReversed` copies them in reverse order.
-* `readInt32`/`readUInt32`/`readInt16` copy in order when the message endianness equals the
-  host endianness (DEFAULT_ENDIAN) and reversed otherwise: the value obtained is the bytes
-  decoded in the message endianness, whatever the host; they advance by 4/4/2.
-* `readEntityId` copies four octets verbatim and advances by 4.
-* `readSequenceNumber` checks 8 bytes, then reads high (int32) and low (uint32): advance 8.
-* `readOctet` reads one octet and advances by 1.
-* `readParameterList` repeatedly reads an id; on PID_SENTINEL (0x0001) it skips the
-  sentinel's 2-octet length and stops; otherwise reads a length, copies that many value
-  octets, appends the parameter in order and skips the value.
-* `extractHeader` checks the absolute octets 0..3 against 'R','T','P','S' and returns false on
-  mismatch; otherwise returns true without filling the header.
-
-## Form template identifiers
-CDRMessage_t → RMsg; DEFAULT_ENDIAN → host (parameter); readData → readData;
-readDataReversed → readDataReversed; readInt32 → readInt32; readUInt32 → readUInt32;
-readInt16 → readInt16; readEntityId → readEntityId; readSequenceNumber → readSequenceNumber;
-readOctet → readOctet; readParameterList → readParamList (with loop fuel);
-Parameter_t → Param; PID_SENTINEL → pidSentinel; extractHeader → extractHeader.
--/
-
-namespace MoonDDS.CdrMessageReader
-
--- § Encodings
-
-/-- Endianness. -/
-inductive Endian where
-  | big
-  | little
-  deriving DecidableEq, Repr
-
-/-- 16-bit decoding in an endianness. -/
-def dec16 : Endian → List Nat → Nat
-  | .big, [a, b] => a * 256 + b
-  | .little, [a, b] => b * 256 + a
-  | _, _ => 0
-
-/-- 32-bit decoding in an endianness. -/
-def dec32 : Endian → List Nat → Nat
-  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
-  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
-  | _, _ => 0
-
-/-- Decoding reversed bytes in one endianness equals decoding the bytes in the other. -/
-theorem dec32_rev (a b c d : Nat) :
-    dec32 .big [d, c, b, a] = dec32 .little [a, b, c, d] ∧
-    dec32 .little [d, c, b, a] = dec32 .big [a, b, c, d] := by
-  simp [dec32]
-
--- § Message view
-
-/-- Incoming message: bytes, read position, max_size, endianness. -/
-structure RMsg where
-  buf : List Nat
-  pos : Nat
-  maxSize : Nat
-  endian : Endian
-  deriving DecidableEq, Repr
-
-/-- Octet at an absolute index (0 past the end of the given bytes). -/
-def byteAt (m : RMsg) (i : Nat) : Nat := m.buf.getD i 0
-
-/-- `readData`: n octets from pos, no bound check, no advance. -/
-def readData (m : RMsg) (n : Nat) : List Nat := (List.range n).map (fun i => byteAt m (m.pos + i))
-
-/-- `readDataReversed`: the same octets in reverse order. -/
-def readDataReversed (m : RMsg) (n : Nat) : List Nat := (readData m n).reverse
-
-/-- readData always yields exactly n octets. -/
-theorem readData_length (m : RMsg) (n : Nat) : (readData m n).length = n := by simp [readData]
-
-/-- readData copies the octets starting at the current position in order. -/
-theorem readData_four (m : RMsg) :
-    readData m 4 = [byteAt m m.pos, byteAt m (m.pos + 1), byteAt m (m.pos + 2), byteAt m (m.pos + 3)] := by
-  simp [readData, List.range_succ]
-
-/-- readDataReversed copies the octets in reverse order. -/
-theorem readDataReversed_four (m : RMsg) :
-    readDataReversed m 4 =
-      [byteAt m (m.pos + 3), byteAt m (m.pos + 2), byteAt m (m.pos + 1), byteAt m m.pos] := by
-  simp [readDataReversed, readData_four]
-
-/-- readData does not depend on max_size: it performs no bound check. -/
-theorem readData_unbounded (m : RMsg) (n k : Nat) : readData { m with maxSize := k } n = readData m n := rfl
-
--- § Fixed-width reads
-
-/-- `readOctet`. -/
-def readOctet (m : RMsg) : Option (Nat × RMsg) :=
-  if m.pos + 1 ≥ m.maxSize then none else some (byteAt m m.pos, { m with pos := m.pos + 1 })
-
-/-- `readEntityId`: four octets verbatim. -/
-def readEntityId (m : RMsg) : Option (List Nat × RMsg) :=
-  if m.pos + 4 ≥ m.maxSize then none else some (readData m 4, { m with pos := m.pos + 4 })
-
-/-- `readInt32` with host endianness `host`. -/
-def readInt32 (host : Endian) (m : RMsg) : Option (Nat × RMsg) :=
-  if m.pos + 4 ≥ m.maxSize then none
-  else
-    let raw := if m.endian = host then readData m 4 else readDataReversed m 4
-    some (dec32 host raw, { m with pos := m.pos + 4 })
-
-/-- `readUInt32` (same bytes as readInt32; value is the 32-bit pattern). -/
-def readUInt32 (host : Endian) (m : RMsg) : Option (Nat × RMsg) :=
-  if m.pos + 4 ≥ m.maxSize then none
-  else
-    let raw := if m.endian = host then readData m 4 else readDataReversed m 4
-    some (dec32 host raw, { m with pos := m.pos + 4 })
-
-/-- `readInt16`. -/
-def readInt16 (host : Endian) (m : RMsg) : Option (Nat × RMsg) :=
-  if m.pos + 2 ≥ m.maxSize then none
-  else
-    let raw := if m.endian = host then [byteAt m m.pos, byteAt m (m.pos + 1)]
-               else [byteAt m (m.pos + 1), byteAt m m.pos]
-    some (dec16 host raw, { m with pos := m.pos + 2 })
-
-/-- readOctet reads the octet at pos and advances by one. -/
-theorem readOctet_spec (m : RMsg) (h : m.pos + 1 < m.maxSize) :
-    readOctet m = some (byteAt m m.pos, { m with pos := m.pos + 1 }) := by
-  simp [readOctet]; omega
-
-/-- The last octet of a message is never readable (non-strict bound). -/
-theorem readOctet_last (m : RMsg) (h : m.pos + 1 = m.maxSize) : readOctet m = none := by
-  simp [readOctet]; omega
-
-/-- readEntityId copies four octets verbatim, independent of endianness. -/
-theorem readEntityId_spec (m : RMsg) (h : m.pos + 4 < m.maxSize) :
-    readEntityId m = some (readData m 4, { m with pos := m.pos + 4 }) := by
-  simp [readEntityId]; omega
-
-/-- readInt32 yields the bytes decoded in the message endianness, for any host endianness. -/
-theorem readInt32_spec (host : Endian) (m : RMsg) :
-    readInt32 host m = if m.pos + 4 ≥ m.maxSize then none
-      else some (dec32 m.endian (readData m 4), { m with pos := m.pos + 4 }) := by
-  unfold readInt32
-  split
-  · rfl
-  · rw [readData_four, readDataReversed_four]
-    cases host <;> cases he : m.endian <;> simp [dec32]
-
-/-- A bounded 32-bit read fails exactly when pos + 4 ≥ max_size. -/
-theorem readInt32_fail (host : Endian) (m : RMsg) : readInt32 host m = none ↔ m.pos + 4 ≥ m.maxSize := by
-  rw [readInt32_spec]; split <;> simp_all
-
-/-- When exactly four octets remain they cannot be read. -/
-theorem readInt32_tail (host : Endian) (m : RMsg) (h : m.pos + 4 = m.maxSize) : readInt32 host m = none :=
-  (readInt32_fail host m).2 (by omega)
-
-/-- readUInt32 and readInt32 read the same bit pattern. -/
-theorem readUInt32_eq (host : Endian) (m : RMsg) : readUInt32 host m = readInt32 host m := rfl
-
-/-- readInt16 yields the two bytes decoded in the message endianness, for any host. -/
-theorem readInt16_spec (host : Endian) (m : RMsg) :
-    readInt16 host m = if m.pos + 2 ≥ m.maxSize then none
-      else some (dec16 m.endian [byteAt m m.pos, byteAt m (m.pos + 1)], { m with pos := m.pos + 2 }) := by
-  unfold readInt16
-  split
-  · rfl
-  · cases host <;> cases he : m.endian <;> simp [dec16]
-
-/-- `readSequenceNumber`: bound check on 8, then high and low. -/
-def readSequenceNumber (host : Endian) (m : RMsg) : Option ((Nat × Nat) × RMsg) :=
-  if m.pos + 8 ≥ m.maxSize then none
-  else
-    match readInt32 host m with
-    | none => none
-    | some (hi, m1) =>
-      match readUInt32 host m1 with
-      | none => none
-      | some (lo, m2) => some ((hi, lo), m2)
-
-/-- readSequenceNumber reads high then low in message endianness and advances by eight. -/
-theorem readSequenceNumber_spec (host : Endian) (m : RMsg) (h : m.pos + 8 < m.maxSize) :
-    readSequenceNumber host m =
-      some ((dec32 m.endian (readData m 4), dec32 m.endian (readData { m with pos := m.pos + 4 } 4)),
-            { m with pos := m.pos + 8 }) := by
-  have h1 : ¬ (m.pos + 8 ≥ m.maxSize) := by omega
-  have h2 : ¬ (m.pos + 4 ≥ m.maxSize) := by omega
-  have h3 : ¬ (m.pos + 4 + 4 ≥ m.maxSize) := by omega
-  simp only [readSequenceNumber, h1, ite_false, readUInt32_eq, readInt32_spec, h2]
-
-/-- readSequenceNumber fails exactly when fewer than nine octets lie before max_size. -/
-theorem readSequenceNumber_fail (host : Endian) (m : RMsg) (h : m.pos + 8 ≥ m.maxSize) :
-    readSequenceNumber host m = none := by
-  simp [readSequenceNumber, h]
-
--- § Parameter list
-
-/-- An inline parameter. -/
-structure Param where
-  parameterId : Nat
-  length : Nat
-  value : List Nat
-  deriving DecidableEq, Repr
-
-/-- PID_SENTINEL (RTPS value 0x0001). -/
-def pidSentinel : Nat := 1
-
-/-- `readParameterList`, with `fuel` bounding the loop. A failed bounded read aborts (none). -/
-def readParamList (host : Endian) : Nat → RMsg → List Param → Option (List Param × RMsg)
-  | 0, _, _ => none
-  | fuel + 1, m, acc =>
-    match readInt16 host m with
-    | none => none
-    | some (pid, m1) =>
-      if pid = pidSentinel then some (acc, { m1 with pos := m1.pos + 2 })
-      else
-        match readInt16 host m1 with
-        | none => none
-        | some (len, m2) =>
-          readParamList host fuel { m2 with pos := m2.pos + len }
-            (acc ++ [{ parameterId := pid, length := len, value := readData m2 len }])
-
-/-- A sentinel id ends the list and skips its 2-octet length field. -/
-theorem paramList_sentinel (host : Endian) (fuel : Nat) (m m1 : RMsg) (acc : List Param)
-    (h : readInt16 host m = some (pidSentinel, m1)) :
-    readParamList host (fuel + 1) m acc = some (acc, { m1 with pos := m1.pos + 2 }) := by
-  simp [readParamList, h]
-
-/-- A non-sentinel id reads a length, records the value octets and skips them. -/
-theorem paramList_step (host : Endian) (fuel : Nat) (m m1 m2 : RMsg) (acc : List Param) (pid len : Nat)
-    (h1 : readInt16 host m = some (pid, m1)) (hp : pid ≠ pidSentinel)
-    (h3 : readInt16 host m1 = some (len, m2)) :
-    readParamList host (fuel + 1) m acc =
-      readParamList host fuel { m2 with pos := m2.pos + len }
-        (acc ++ [{ parameterId := pid, length := len, value := readData m2 len }]) := by
-  simp [readParamList, h1, hp, h3]
-
-/-- Each recorded parameter value has exactly the announced length. -/
-theorem param_value_length (m2 : RMsg) (pid len : Nat) :
-    ({ parameterId := pid, length := len, value := readData m2 len } : Param).value.length = len :=
-  readData_length m2 len
-
-/-- A failed id read aborts the list. -/
-theorem paramList_fail (host : Endian) (fuel : Nat) (m : RMsg) (acc : List Param)
-    (h : readInt16 host m = none) : readParamList host (fuel + 1) m acc = none := by
-  simp [readParamList, h]
-
-/-- Parameters are kept in reading order: the result extends what was already read. -/
-theorem paramList_prefix (host : Endian) (fuel : Nat) :
-    ∀ (m : RMsg) (acc l : List Param) (m' : RMsg),
-      readParamList host fuel m acc = some (l, m') → ∃ rest, l = acc ++ rest := by
-  induction fuel with
-  | zero => intro m acc l m' h; simp [readParamList] at h
-  | succ f ih =>
-    intro m acc l m' h
-    simp only [readParamList] at h
-    split at h
-    · cases h
-    · split at h
-      · cases h; exact ⟨[], by simp⟩
-      · split at h
-        · cases h
-        · obtain ⟨rest, hr⟩ := ih _ _ _ _ h
-          exact ⟨_, by rw [hr, List.append_assoc]⟩
-
--- § Header magic
-
-/-- `extractHeader`: compares absolute octets 0..3 with 'R','T','P','S'; no field is parsed. -/
-def extractHeader (m : RMsg) : Bool :=
-  byteAt m 0 == 82 && byteAt m 1 == 84 && byteAt m 2 == 80 && byteAt m 3 == 83
-
-/-- extractHeader succeeds exactly when the message starts with "RTPS". -/
-theorem extractHeader_iff (m : RMsg) :
-    extractHeader m = true ↔
-      byteAt m 0 = 82 ∧ byteAt m 1 = 84 ∧ byteAt m 2 = 80 ∧ byteAt m 3 = 83 := by
-  simp [extractHeader, Bool.and_eq_true, and_assoc]
-
-/-- extractHeader uses absolute offsets: the read position is irrelevant. -/
-theorem extractHeader_pos (m : RMsg) (p : Nat) : extractHeader { m with pos := p } = extractHeader m := rfl
-
-/-- A message beginning with "RTPS" passes, whatever follows. -/
-theorem extractHeader_magic (rest : List Nat) (p k : Nat) (e : Endian) :
-    extractHeader { buf := [82, 84, 80, 83] ++ rest, pos := p, maxSize := k, endian := e } = true := rfl
-
-end MoonDDS.CdrMessageReader
-
-
-
-## FILE: /mnt/user-data/outputs/HeartbeatSubmessage.lean
-/-!
-# MODULE: heartbeat_submessage
-SOURCES: src/cpp/submessages/HeartbeatMsg.hpp, include/eprosimartps/CDRMessageCreator.h
-Construction of an RTPS HEARTBEAT submessage (`createSubmessageHeartbeat`) and of a complete
-RTPS message holding one heartbeat (`createMessageHeartbeat`).
-
-## Source semantics
-* The submessage body is serialized into a fresh temporary message before any flag is
-  looked at: readerId (4), writerId (4), firstSN (8), lastSN (8), count (4) = 28 octets, in
-  the temporary's initial endianness; the flags therefore never change the body bytes.
-* The flags octet is reset to 0 and then, in a loop executed 8 times, bit 0 is set when
-  endiannessFlag holds, bit 1 when finalFlag holds and bit 2 when livelinessFlag holds; the
-  temporary's endianness becomes BIGEND when endiannessFlag holds, LITTLEEND otherwise.
-  The loop is idempotent: one pass gives the same result as eight.
-* The computed flags are stored back into the caller's submessage header.
-* Then a submessage header (id taken from the caller's header as given, flags, body length)
-  is written to the output, followed by the body; the output length is set to its position.
-  The function always returns true (the `catch(int)` path is unreachable).
-* `createMessageHeartbeat` writes a default RTPS header (protocol version, vendor unknown)
-  carrying the given GUID prefix, builds the submessage in a fresh (big-endian) temporary,
-  appends it and sets the length to the position.
-
-## Form template identifiers
-SubmsgHeartbeat_t → Heartbeat; SubmessageHeader.flags → Heartbeat.flags;
-SubmessageHeader.submessageId → Heartbeat.submessageId; the `for(i=7..0)` loop → flagLoop / flagStep;
-createSubmessageHeartbeat → createSubmessage; createMessageHeartbeat → createMessage;
-CDRMessage_t output → Out; initial temporary endianness → e0; BIT(k) → 2^k.
--/
-
-namespace MoonDDS.HeartbeatSubmessage
-
--- § Encodings
-
-/-- Endianness. -/
-inductive Endian where
-  | big
-  | little
-  deriving DecidableEq, Repr
-
-/-- 16-bit encoding. -/
-def enc16 : Endian → Nat → List Nat
-  | .big, n => [n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256]
-
-/-- 32-bit encoding. -/
-def enc32 : Endian → Nat → List Nat
-  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
-
-/-- 32-bit decoding. -/
-def dec32 : Endian → List Nat → Nat
-  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
-  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
-  | _, _ => 0
-
-/-- A 32-bit field is four octets. -/
-theorem enc32_length (e : Endian) (n : Nat) : (enc32 e n).length = 4 := by cases e <;> rfl
-/-- A 16-bit field is two octets. -/
-theorem enc16_length (e : Endian) (n : Nat) : (enc16 e n).length = 2 := by cases e <;> rfl
-
-/-- Sequence number (high, low as 32-bit patterns). -/
-structure SeqNum where
-  high : Nat
-  low : Nat
-  deriving DecidableEq, Repr
-
-/-- Sequence number bytes: high then low. -/
-def snBytes (e : Endian) (s : SeqNum) : List Nat := enc32 e s.high ++ enc32 e s.low
-
-/-- A sequence number is eight octets. -/
-theorem snBytes_length (e : Endian) (s : SeqNum) : (snBytes e s).length = 8 := by
-  simp [snBytes, enc32_length]
-
--- § Heartbeat record and flags
-
-/-- `SubmsgHeartbeat_t` (header id/flags inlined). -/
-structure Heartbeat where
-  submessageId : Nat
-  flags : Nat
-  endiannessFlag : Bool
-  finalFlag : Bool
-  livelinessFlag : Bool
-  readerId : List Nat
-  writerId : List Nat
-  firstSN : SeqNum
-  lastSN : SeqNum
-  count : Nat
-
-/-- One pass of the flag loop: (flags, temporary endianness) ↦ updated pair. -/
-def flagStep (h : Heartbeat) (st : Nat × Endian) : Nat × Endian :=
-  let p : Nat × Endian := if h.endiannessFlag then (st.1 ||| 1, .big) else (st.1, .little)
-  let f := if h.finalFlag then p.1 ||| 2 else p.1
-  let f := if h.livelinessFlag then f ||| 4 else f
-  (f, p.2)
-
-/-- The loop run k times. -/
-def flagLoop (h : Heartbeat) : Nat → Nat × Endian → Nat × Endian
-  | 0, st => st
-  | k + 1, st => flagLoop h k (flagStep h st)
-
-/-- Expected flags octet. -/
-def flagValue (h : Heartbeat) : Nat :=
-  (if h.endiannessFlag then 1 else 0) + (if h.finalFlag then 2 else 0) +
-    (if h.livelinessFlag then 4 else 0)
-
-/-- Expected temporary endianness. -/
-def endianOf (h : Heartbeat) : Endian := if h.endiannessFlag then .big else .little
-
-/-- One pass from zero flags yields the expected flags and endianness. -/
-theorem flagStep_zero (h : Heartbeat) (e : Endian) : flagStep h (0, e) = (flagValue h, endianOf h) := by
-  unfold flagStep flagValue endianOf
-  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> cases e <;> decide
-
-/-- A further pass changes nothing. -/
-theorem flagStep_fix (h : Heartbeat) (e : Endian) :
-    flagStep h (flagValue h, e) = (flagValue h, endianOf h) := by
-  unfold flagStep flagValue endianOf
-  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> cases e <;> decide
-
-/-- Once reached, the expected state is stable under the loop. -/
-theorem flagLoop_fix (h : Heartbeat) (k : Nat) :
-    flagLoop h k (flagValue h, endianOf h) = (flagValue h, endianOf h) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp only [flagLoop, flagStep_fix, ih]
-
-/-- Any positive number of passes from zero gives the expected state (loop idempotence). -/
-theorem flagLoop_pos (h : Heartbeat) (k : Nat) (e : Endian) :
-    flagLoop h (k + 1) (0, e) = (flagValue h, endianOf h) := by
-  simp only [flagLoop, flagStep_zero, flagLoop_fix]
-
-/-- The eight-pass loop of the source gives the expected state. -/
-theorem flagLoop_eight (h : Heartbeat) (e : Endian) :
-    flagLoop h 8 (0, e) = (flagValue h, endianOf h) := flagLoop_pos h 7 e
-
-/-- Bit 0 of the flags is set exactly when endiannessFlag holds. -/
-theorem bit0_iff (h : Heartbeat) : flagValue h % 2 = 1 ↔ h.endiannessFlag = true := by
-  unfold flagValue
-  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> decide
-
-/-- Bit 1 of the flags is set exactly when finalFlag holds. -/
-theorem bit1_iff (h : Heartbeat) : flagValue h / 2 % 2 = 1 ↔ h.finalFlag = true := by
-  unfold flagValue
-  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> decide
-
-/-- Bit 2 of the flags is set exactly when livelinessFlag holds. -/
-theorem bit2_iff (h : Heartbeat) : flagValue h / 4 % 2 = 1 ↔ h.livelinessFlag = true := by
-  unfold flagValue
-  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> decide
-
-/-- No other flag bit is ever set. -/
-theorem flags_lt_8 (h : Heartbeat) : flagValue h < 8 := by
-  unfold flagValue
-  cases h.endiannessFlag <;> cases h.finalFlag <;> cases h.livelinessFlag <;> decide
-
-/-- The temporary becomes big-endian exactly when endiannessFlag holds. -/
-theorem endian_big_iff (h : Heartbeat) : endianOf h = .big ↔ h.endiannessFlag = true := by
-  unfold endianOf; cases h.endiannessFlag <;> decide
-
--- § Body
-
-/-- Body bytes, serialized in the temporary's initial endianness `e0`. -/
-def body (e0 : Endian) (h : Heartbeat) : List Nat :=
-  h.readerId ++ h.writerId ++ snBytes e0 h.firstSN ++ snBytes e0 h.lastSN ++ enc32 e0 h.count
-
-/-- The body does not depend on any flag nor on the previous flags octet. -/
-theorem body_flag_independent (e0 : Endian) (h : Heartbeat) (a b c : Bool) (x : Nat) :
-    body e0 { h with endiannessFlag := a, finalFlag := b, livelinessFlag := c, flags := x } =
-      body e0 h := rfl
-
-/-- With 4-octet entity ids the body is 28 octets. -/
-theorem body_length (e0 : Endian) (h : Heartbeat) (hr : h.readerId.length = 4)
-    (hw : h.writerId.length = 4) : (body e0 h).length = 28 := by
-  simp [body, snBytes_length, enc32_length, hr, hw]
-
-/-- The body begins with the reader id followed by the writer id. -/
-theorem body_ids (e0 : Endian) (h : Heartbeat) (hr : h.readerId.length = 4) :
-    (body e0 h).take 4 = h.readerId := by
-  simp [body, List.append_assoc, hr]
-
-/-- The count is the last four octets and decodes back. -/
-theorem body_count (e0 : Endian) (h : Heartbeat) (hc : h.count < 4294967296) :
-    dec32 e0 ((body e0 h).drop ((body e0 h).length - 4)) = h.count := by
-  show dec32 e0 ((h.readerId ++ h.writerId ++ snBytes e0 h.firstSN ++ snBytes e0 h.lastSN ++
-      enc32 e0 h.count).drop ((h.readerId ++ h.writerId ++ snBytes e0 h.firstSN ++
-      snBytes e0 h.lastSN ++ enc32 e0 h.count).length - 4)) = h.count
-  rw [List.length_append, enc32_length, Nat.add_sub_cancel, List.drop_left]
-  cases e0 <;> simp only [enc32, dec32] <;> omega
-
--- § Submessage and message
-
-/-- Output message: written bytes, endianness, length field. -/
-structure Out where
-  buf : List Nat
-  endian : Endian
-  length : Nat
-
-/-- `createSubmessageHeartbeat`: (result, output, updated record, temporary endianness). -/
-def createSubmessage (out : Out) (e0 : Endian) (h : Heartbeat) : Bool × Out × Heartbeat × Endian :=
-  let st := flagLoop h 8 (0, e0)
-  let h' := { h with flags := st.1 }
-  let b := body e0 h
-  let buf := out.buf ++ [h'.submessageId, h'.flags] ++ enc16 out.endian b.length ++ b
-  (true, { out with buf := buf, length := buf.length }, h', st.2)
-
-/-- createSubmessageHeartbeat always returns true. -/
-theorem createSubmessage_ok (o : Out) (e0 : Endian) (h : Heartbeat) :
-    (createSubmessage o e0 h).1 = true := rfl
-
-/-- The computed flags are stored back into the caller's record; nothing else changes there. -/
-theorem createSubmessage_record (o : Out) (e0 : Endian) (h : Heartbeat) :
-    (createSubmessage o e0 h).2.2.1 = { h with flags := flagValue h } := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- The temporary ends big-endian iff endiannessFlag (after the body was written). -/
-theorem createSubmessage_endian (o : Out) (e0 : Endian) (h : Heartbeat) :
-    (createSubmessage o e0 h).2.2.2 = endianOf h := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- Output layout: previous bytes, id, flags, body length, body. -/
-theorem createSubmessage_bytes (o : Out) (e0 : Endian) (h : Heartbeat) :
-    (createSubmessage o e0 h).2.1.buf =
-      o.buf ++ [h.submessageId, flagValue h] ++ enc16 o.endian (body e0 h).length ++ body e0 h := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- The submessage id is copied from the caller's header, not forced to HEARTBEAT. -/
-theorem createSubmessage_id (o : Out) (e0 : Endian) (h : Heartbeat) :
-    (createSubmessage o e0 h).2.1.buf.getD o.buf.length 0 = h.submessageId := by
-  rw [createSubmessage_bytes]; simp [List.getD_eq_getElem?_getD, List.append_assoc]
-
-/-- The output length field equals the output position. -/
-theorem createSubmessage_length (o : Out) (e0 : Endian) (h : Heartbeat) :
-    (createSubmessage o e0 h).2.1.length = (createSubmessage o e0 h).2.1.buf.length := rfl
-
-/-- The submessage adds 32 octets (4 header + 28 body). -/
-theorem createSubmessage_size (o : Out) (e0 : Endian) (h : Heartbeat) (hr : h.readerId.length = 4)
-    (hw : h.writerId.length = 4) :
-    (createSubmessage o e0 h).2.1.buf.length = o.buf.length + 32 := by
-  rw [createSubmessage_bytes]; simp [body_length e0 h hr hw, enc16_length]
-
-/-- RTPS header bytes with vendor unknown (0,0). -/
-def headerBytes (vMajor vMinor : Nat) (guid : List Nat) : List Nat :=
-  [82, 84, 80, 83, vMajor, vMinor, 0, 0] ++ guid
-
-/-- `createMessageHeartbeat`: header, then the submessage built in a fresh big-endian temporary. -/
-def createMessage (vMajor vMinor : Nat) (guid : List Nat) (e0 : Endian) (out : Out) (h : Heartbeat) :
-    Bool × Out × Heartbeat :=
-  let r := createSubmessage { buf := [], endian := .big, length := 0 } e0 h
-  let buf := out.buf ++ headerBytes vMajor vMinor guid ++ r.2.1.buf
-  (true, { out with buf := buf, length := buf.length }, r.2.2.1)
-
-/-- createMessageHeartbeat always returns true. -/
-theorem createMessage_ok a b g e0 o h : (createMessage a b g e0 o h).1 = true := rfl
-
-/-- The message is the header followed by the submessage (big-endian length field). -/
-theorem createMessage_bytes a b g e0 (o : Out) h :
-    (createMessage a b g e0 o h).2.1.buf =
-      o.buf ++ headerBytes a b g ++ ([h.submessageId, flagValue h] ++
-        enc16 .big (body e0 h).length ++ body e0 h) := by
-  simp [createMessage, createSubmessage, flagLoop_eight]
-
-/-- On an empty output the message starts with "RTPS" and is 52 octets long. -/
-theorem createMessage_shape a b (g : List Nat) e0 (h : Heartbeat) (hg : g.length = 12)
-    (hr : h.readerId.length = 4) (hw : h.writerId.length = 4) :
-    let r := (createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1
-    r.buf.take 4 = [82, 84, 80, 83] ∧ r.buf.length = 52 ∧ r.length = 52 := by
-  simp [createMessage, createSubmessage, headerBytes, body_length e0 h hr hw, enc16_length, hg]
-
-/-- The GUID prefix is carried in octets 8..19 of the header. -/
-theorem createMessage_guid a b (g : List Nat) e0 (h : Heartbeat) (hg : g.length = 12) :
-    (((createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1.buf.drop 8).take 12) = g := by
-  simp [createMessage, headerBytes, hg]
-
-/-- The record returned by createMessageHeartbeat carries the computed flags. -/
-theorem createMessage_record a b g e0 o (h : Heartbeat) :
-    (createMessage a b g e0 o h).2.2 = { h with flags := flagValue h } := by
-  simp [createMessage, createSubmessage, flagLoop_eight]
-
-end MoonDDS.HeartbeatSubmessage
-
-
-
-## FILE: /mnt/user-data/outputs/AckNackSubmessage.lean
-/-!
-# MODULE: acknack_submessage
-SOURCES: src/cpp/submessages/AckNackMsg.hpp, include/eprosimartps/CDRMessageCreator.h
-Construction of an RTPS ACKNACK submessage (`createSubmessageAcknack`) and of a complete RTPS
-message holding one acknack (`createMessageAcknack`).
-
-## Source semantics
-* The body is serialized into a fresh temporary before any flag is looked at: readerId (4),
-  writerId (4), readerSNState (SN-set: base 8, numBits 4, 4 per bitmap word), count (4), in the
-  temporary's initial endianness; the flags never change the body bytes.
-* The flags octet is reset to 0 and then, in a loop executed 8 times, bit 0 is set when
-  endiannessFlag holds and bit 1 when finalFlag holds; the temporary's endianness becomes
-  BIGEND when endiannessFlag holds, LITTLEEND otherwise. One pass equals eight passes.
-* The computed flags are stored back into the caller's submessage header.
-* A submessage header (id as given by the caller, flags, body length) and the body are
-  written to the output, whose length is set to its position; the result is always true.
-* `createMessageAcknack` writes a default RTPS header (protocol version, vendor unknown) with
-  the GUID prefix, builds the submessage in a fresh big-endian temporary, appends it and sets
-  the length to the position.
-
-## Form template identifiers
-SubmsgAcknack_t → AckNack; SequenceNumberSet_t → SNSet; readerSNState → readerSNState;
-the `for(i=7..0)` loop → flagLoop / flagStep; createSubmessageAcknack → createSubmessage;
-createMessageAcknack → createMessage; CDRMessage_t output → Out; initial temporary endianness → e0.
--/
-
-namespace MoonDDS.AckNackSubmessage
-
--- § Encodings
-
-/-- Endianness. -/
-inductive Endian where
-  | big
-  | little
-  deriving DecidableEq, Repr
-
-/-- 16-bit encoding. -/
-def enc16 : Endian → Nat → List Nat
-  | .big, n => [n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256]
-
-/-- 32-bit encoding. -/
-def enc32 : Endian → Nat → List Nat
-  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
-
-/-- 32-bit decoding. -/
-def dec32 : Endian → List Nat → Nat
-  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
-  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
-  | _, _ => 0
-
-/-- A 32-bit field is four octets. -/
-theorem enc32_length (e : Endian) (n : Nat) : (enc32 e n).length = 4 := by cases e <;> rfl
-/-- A 16-bit field is two octets. -/
-theorem enc16_length (e : Endian) (n : Nat) : (enc16 e n).length = 2 := by cases e <;> rfl
-
-/-- Sequence number (high, low as 32-bit patterns). -/
-structure SeqNum where
-  high : Nat
-  low : Nat
-  deriving DecidableEq, Repr
-
-/-- Sequence number bytes: high then low. -/
-def snBytes (e : Endian) (s : SeqNum) : List Nat := enc32 e s.high ++ enc32 e s.low
-
-/-- A sequence number is eight octets. -/
-theorem snBytes_length (e : Endian) (s : SeqNum) : (snBytes e s).length = 8 := by
-  simp [snBytes, enc32_length]
-
-/-- Sequence-number set: bitmap base, number of bits, 32-bit bitmap words (RTPS layout). -/
-structure SNSet where
-  base : SeqNum
-  numBits : Nat
-  bitmap : List Nat
-
-/-- Bytes of a sequence-number set. -/
-def snsetBytes (e : Endian) (s : SNSet) : List Nat :=
-  snBytes e s.base ++ enc32 e s.numBits ++ s.bitmap.flatMap (enc32 e)
-
-/-- An SN-set occupies 12 octets plus 4 per bitmap word. -/
-theorem snsetBytes_length (e : Endian) (s : SNSet) :
-    (snsetBytes e s).length = 12 + 4 * s.bitmap.length := by
-  simp only [snsetBytes, List.length_append, snBytes_length, enc32_length]
-  have : ∀ l : List Nat, (l.flatMap (enc32 e)).length = 4 * l.length := by
-    intro l; induction l with
-    | nil => rfl
-    | cons x xs ih => simp [List.flatMap_cons, enc32_length, ih]; omega
-  rw [this]
-
--- § AckNack record and flags
-
-/-- `SubmsgAcknack_t` (header id/flags inlined). -/
-structure AckNack where
-  submessageId : Nat
-  flags : Nat
-  endiannessFlag : Bool
-  finalFlag : Bool
-  readerId : List Nat
-  writerId : List Nat
-  readerSNState : SNSet
-  count : Nat
-
-/-- One pass of the flag loop. -/
-def flagStep (h : AckNack) (st : Nat × Endian) : Nat × Endian :=
-  let p : Nat × Endian := if h.endiannessFlag then (st.1 ||| 1, .big) else (st.1, .little)
-  let f := if h.finalFlag then p.1 ||| 2 else p.1
-  (f, p.2)
-
-/-- The loop run k times. -/
-def flagLoop (h : AckNack) : Nat → Nat × Endian → Nat × Endian
-  | 0, st => st
-  | k + 1, st => flagLoop h k (flagStep h st)
-
-/-- Expected flags octet. -/
-def flagValue (h : AckNack) : Nat :=
-  (if h.endiannessFlag then 1 else 0) + (if h.finalFlag then 2 else 0)
-
-/-- Expected temporary endianness. -/
-def endianOf (h : AckNack) : Endian := if h.endiannessFlag then .big else .little
-
-/-- One pass from zero flags yields the expected flags and endianness. -/
-theorem flagStep_zero (h : AckNack) (e : Endian) : flagStep h (0, e) = (flagValue h, endianOf h) := by
-  unfold flagStep flagValue endianOf
-  cases h.endiannessFlag <;> cases h.finalFlag <;> cases e <;> decide
-
-/-- A further pass changes nothing. -/
-theorem flagStep_fix (h : AckNack) (e : Endian) :
-    flagStep h (flagValue h, e) = (flagValue h, endianOf h) := by
-  unfold flagStep flagValue endianOf
-  cases h.endiannessFlag <;> cases h.finalFlag <;> cases e <;> decide
-
-/-- Once reached, the expected state is stable under the loop. -/
-theorem flagLoop_fix (h : AckNack) (k : Nat) :
-    flagLoop h k (flagValue h, endianOf h) = (flagValue h, endianOf h) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp only [flagLoop, flagStep_fix, ih]
-
-/-- Any positive number of passes from zero gives the expected state (loop idempotence). -/
-theorem flagLoop_pos (h : AckNack) (k : Nat) (e : Endian) :
-    flagLoop h (k + 1) (0, e) = (flagValue h, endianOf h) := by
-  simp only [flagLoop, flagStep_zero, flagLoop_fix]
-
-/-- The eight-pass loop of the source gives the expected state. -/
-theorem flagLoop_eight (h : AckNack) (e : Endian) :
-    flagLoop h 8 (0, e) = (flagValue h, endianOf h) := flagLoop_pos h 7 e
-
-/-- Bit 0 of the flags is set exactly when endiannessFlag holds. -/
-theorem bit0_iff (h : AckNack) : flagValue h % 2 = 1 ↔ h.endiannessFlag = true := by
-  unfold flagValue; cases h.endiannessFlag <;> cases h.finalFlag <;> decide
-
-/-- Bit 1 of the flags is set exactly when finalFlag holds. -/
-theorem bit1_iff (h : AckNack) : flagValue h / 2 % 2 = 1 ↔ h.finalFlag = true := by
-  unfold flagValue; cases h.endiannessFlag <;> cases h.finalFlag <;> decide
-
-/-- No other flag bit is ever set (in particular no liveliness bit). -/
-theorem flags_lt_4 (h : AckNack) : flagValue h < 4 := by
-  unfold flagValue; cases h.endiannessFlag <;> cases h.finalFlag <;> decide
-
-/-- The temporary becomes big-endian exactly when endiannessFlag holds. -/
-theorem endian_big_iff (h : AckNack) : endianOf h = .big ↔ h.endiannessFlag = true := by
-  unfold endianOf; cases h.endiannessFlag <;> decide
-
--- § Body
-
-/-- Body bytes, serialized in the temporary's initial endianness `e0`. -/
-def body (e0 : Endian) (h : AckNack) : List Nat :=
-  h.readerId ++ h.writerId ++ snsetBytes e0 h.readerSNState ++ enc32 e0 h.count
-
-/-- The body does not depend on any flag nor on the previous flags octet. -/
-theorem body_flag_independent (e0 : Endian) (h : AckNack) (a b : Bool) (x : Nat) :
-    body e0 { h with endiannessFlag := a, finalFlag := b, flags := x } = body e0 h := rfl
-
-/-- With 4-octet entity ids the body is 24 octets plus 4 per bitmap word. -/
-theorem body_length (e0 : Endian) (h : AckNack) (hr : h.readerId.length = 4)
-    (hw : h.writerId.length = 4) :
-    (body e0 h).length = 24 + 4 * h.readerSNState.bitmap.length := by
-  simp [body, snsetBytes_length, enc32_length, hr, hw]; omega
-
-/-- The body begins with the reader id. -/
-theorem body_ids (e0 : Endian) (h : AckNack) (hr : h.readerId.length = 4) :
-    (body e0 h).take 4 = h.readerId := by
-  simp [body, List.append_assoc, hr]
-
-/-- The count is the last four octets and decodes back. -/
-theorem body_count (e0 : Endian) (h : AckNack) (hc : h.count < 4294967296) :
-    dec32 e0 ((body e0 h).drop ((body e0 h).length - 4)) = h.count := by
-  show dec32 e0 ((h.readerId ++ h.writerId ++ snsetBytes e0 h.readerSNState ++
-      enc32 e0 h.count).drop ((h.readerId ++ h.writerId ++ snsetBytes e0 h.readerSNState ++
-      enc32 e0 h.count).length - 4)) = h.count
-  rw [List.length_append, enc32_length, Nat.add_sub_cancel, List.drop_left]
-  cases e0 <;> simp only [enc32, dec32] <;> omega
-
--- § Submessage and message
-
-/-- Output message: written bytes, endianness, length field. -/
-structure Out where
-  buf : List Nat
-  endian : Endian
-  length : Nat
-
-/-- `createSubmessageAcknack`: (result, output, updated record, temporary endianness). -/
-def createSubmessage (out : Out) (e0 : Endian) (h : AckNack) : Bool × Out × AckNack × Endian :=
-  let st := flagLoop h 8 (0, e0)
-  let h' := { h with flags := st.1 }
-  let b := body e0 h
-  let buf := out.buf ++ [h'.submessageId, h'.flags] ++ enc16 out.endian b.length ++ b
-  (true, { out with buf := buf, length := buf.length }, h', st.2)
-
-/-- createSubmessageAcknack always returns true. -/
-theorem createSubmessage_ok (o : Out) (e0 : Endian) (h : AckNack) :
-    (createSubmessage o e0 h).1 = true := rfl
-
-/-- The computed flags are stored back into the caller's record; nothing else changes there. -/
-theorem createSubmessage_record (o : Out) (e0 : Endian) (h : AckNack) :
-    (createSubmessage o e0 h).2.2.1 = { h with flags := flagValue h } := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- The temporary ends big-endian iff endiannessFlag (after the body was written). -/
-theorem createSubmessage_endian (o : Out) (e0 : Endian) (h : AckNack) :
-    (createSubmessage o e0 h).2.2.2 = endianOf h := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- Output layout: previous bytes, id, flags, body length, body. -/
-theorem createSubmessage_bytes (o : Out) (e0 : Endian) (h : AckNack) :
-    (createSubmessage o e0 h).2.1.buf =
-      o.buf ++ [h.submessageId, flagValue h] ++ enc16 o.endian (body e0 h).length ++ body e0 h := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- The submessage id is copied from the caller's header, not forced to ACKNACK. -/
-theorem createSubmessage_id (o : Out) (e0 : Endian) (h : AckNack) :
-    (createSubmessage o e0 h).2.1.buf.getD o.buf.length 0 = h.submessageId := by
-  rw [createSubmessage_bytes]; simp [List.getD_eq_getElem?_getD, List.append_assoc]
-
-/-- The output length field equals the output position. -/
-theorem createSubmessage_length (o : Out) (e0 : Endian) (h : AckNack) :
-    (createSubmessage o e0 h).2.1.length = (createSubmessage o e0 h).2.1.buf.length := rfl
-
-/-- The submessage adds 4 header octets plus the body. -/
-theorem createSubmessage_size (o : Out) (e0 : Endian) (h : AckNack) (hr : h.readerId.length = 4)
-    (hw : h.writerId.length = 4) :
-    (createSubmessage o e0 h).2.1.buf.length = o.buf.length + 28 + 4 * h.readerSNState.bitmap.length := by
-  rw [createSubmessage_bytes]; simp [body_length e0 h hr hw, enc16_length]; omega
-
-/-- RTPS header bytes with vendor unknown (0,0). -/
-def headerBytes (vMajor vMinor : Nat) (guid : List Nat) : List Nat :=
-  [82, 84, 80, 83, vMajor, vMinor, 0, 0] ++ guid
-
-/-- `createMessageAcknack`: header, then the submessage built in a fresh big-endian temporary. -/
-def createMessage (vMajor vMinor : Nat) (guid : List Nat) (e0 : Endian) (out : Out) (h : AckNack) :
-    Bool × Out × AckNack :=
-  let r := createSubmessage { buf := [], endian := .big, length := 0 } e0 h
-  let buf := out.buf ++ headerBytes vMajor vMinor guid ++ r.2.1.buf
-  (true, { out with buf := buf, length := buf.length }, r.2.2.1)
-
-/-- createMessageAcknack always returns true. -/
-theorem createMessage_ok a b g e0 o h : (createMessage a b g e0 o h).1 = true := rfl
-
-/-- The message is the header followed by the submessage (big-endian length field). -/
-theorem createMessage_bytes a b g e0 (o : Out) h :
-    (createMessage a b g e0 o h).2.1.buf =
-      o.buf ++ headerBytes a b g ++ ([h.submessageId, flagValue h] ++
-        enc16 .big (body e0 h).length ++ body e0 h) := by
-  simp [createMessage, createSubmessage, flagLoop_eight]
-
-/-- On an empty output the message starts with "RTPS" and is 48 + 4·words octets long. -/
-theorem createMessage_shape a b (g : List Nat) e0 (h : AckNack) (hg : g.length = 12)
-    (hr : h.readerId.length = 4) (hw : h.writerId.length = 4) :
-    let r := (createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1
-    r.buf.take 4 = [82, 84, 80, 83] ∧ r.buf.length = 48 + 4 * h.readerSNState.bitmap.length ∧
-      r.length = r.buf.length := by
-  simp [createMessage, createSubmessage, headerBytes, body_length e0 h hr hw, enc16_length, hg]
-  omega
-
-/-- The GUID prefix is carried in octets 8..19 of the header. -/
-theorem createMessage_guid a b (g : List Nat) e0 (h : AckNack) (hg : g.length = 12) :
-    (((createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1.buf.drop 8).take 12) = g := by
-  simp [createMessage, headerBytes, hg]
-
-/-- The record returned by createMessageAcknack carries the computed flags. -/
-theorem createMessage_record a b g e0 o (h : AckNack) :
-    (createMessage a b g e0 o h).2.2 = { h with flags := flagValue h } := by
-  simp [createMessage, createSubmessage, flagLoop_eight]
-
-end MoonDDS.AckNackSubmessage
-
-
-
-## FILE: /mnt/user-data/outputs/GapSubmessage.lean
-/-!
-# MODULE: gap_submessage
-SOURCES: src/cpp/submessages/GapMsg.hpp, include/eprosimartps/CDRMessageCreator.h
-Construction of an RTPS GAP submessage (`createSubmessageGap`) and of a complete RTPS message
-holding one gap (`createMessageGap`).
-
-## Source semantics
-* The body is serialized into a fresh temporary before any flag is looked at: readerId (4),
-  writerId (4), gapStart (8), gapList (SN-set: base 8, numBits 4, 4 per bitmap word), in the
-  temporary's initial endianness; there is no count field, and the flag never changes the body.
-* The flags octet is reset to 0 and then, in a loop executed 8 times, bit 0 is set when
-  endiannessFlag holds; the temporary's endianness becomes BIGEND when endiannessFlag holds,
-  LITTLEEND otherwise. One pass equals eight passes. No other flag bit exists.
-* The computed flags are stored back into the caller's submessage header.
-* A submessage header (id as given by the caller, flags, body length) and the body are
-  written to the output, whose length is set to its position; the result is always true.
-* `createMessageGap` writes a default RTPS header (protocol version, vendor unknown) with the
-  GUID prefix, builds the submessage in a fresh big-endian temporary, appends it and sets the
-  length to the position.
-
-## Form template identifiers
-SubmsgGap_t → Gap; SequenceNumberSet_t → SNSet; gapStart → gapStart; gapList → gapList;
-the `for(i=7..0)` loop → flagLoop / flagStep; createSubmessageGap → createSubmessage;
-createMessageGap → createMessage; CDRMessage_t output → Out; initial temporary endianness → e0.
--/
-
-namespace MoonDDS.GapSubmessage
-
--- § Encodings
-
-/-- Endianness. -/
-inductive Endian where
-  | big
-  | little
-  deriving DecidableEq, Repr
-
-/-- 16-bit encoding. -/
-def enc16 : Endian → Nat → List Nat
-  | .big, n => [n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256]
-
-/-- 32-bit encoding. -/
-def enc32 : Endian → Nat → List Nat
-  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
-
-/-- 32-bit decoding. -/
-def dec32 : Endian → List Nat → Nat
-  | .big, [a, b, c, d] => a * 16777216 + b * 65536 + c * 256 + d
-  | .little, [a, b, c, d] => d * 16777216 + c * 65536 + b * 256 + a
-  | _, _ => 0
-
-/-- A 32-bit field is four octets. -/
-theorem enc32_length (e : Endian) (n : Nat) : (enc32 e n).length = 4 := by cases e <;> rfl
-/-- A 16-bit field is two octets. -/
-theorem enc16_length (e : Endian) (n : Nat) : (enc16 e n).length = 2 := by cases e <;> rfl
-
-/-- Sequence number (high, low as 32-bit patterns). -/
-structure SeqNum where
-  high : Nat
-  low : Nat
-  deriving DecidableEq, Repr
-
-/-- Sequence number bytes: high then low. -/
-def snBytes (e : Endian) (s : SeqNum) : List Nat := enc32 e s.high ++ enc32 e s.low
-
-/-- A sequence number is eight octets. -/
-theorem snBytes_length (e : Endian) (s : SeqNum) : (snBytes e s).length = 8 := by
-  simp [snBytes, enc32_length]
-
-/-- Sequence-number set: bitmap base, number of bits, 32-bit bitmap words (RTPS layout). -/
-structure SNSet where
-  base : SeqNum
-  numBits : Nat
-  bitmap : List Nat
-
-/-- Bytes of a sequence-number set. -/
-def snsetBytes (e : Endian) (s : SNSet) : List Nat :=
-  snBytes e s.base ++ enc32 e s.numBits ++ s.bitmap.flatMap (enc32 e)
-
-/-- An SN-set occupies 12 octets plus 4 per bitmap word. -/
-theorem snsetBytes_length (e : Endian) (s : SNSet) :
-    (snsetBytes e s).length = 12 + 4 * s.bitmap.length := by
-  simp only [snsetBytes, List.length_append, snBytes_length, enc32_length]
-  have : ∀ l : List Nat, (l.flatMap (enc32 e)).length = 4 * l.length := by
-    intro l; induction l with
-    | nil => rfl
-    | cons x xs ih => simp [List.flatMap_cons, enc32_length, ih]; omega
-  rw [this]
-
--- § Gap record and flags
-
-/-- `SubmsgGap_t` (header id/flags inlined). -/
-structure Gap where
-  submessageId : Nat
-  flags : Nat
-  endiannessFlag : Bool
-  readerId : List Nat
-  writerId : List Nat
-  gapStart : SeqNum
-  gapList : SNSet
-
-/-- One pass of the flag loop. -/
-def flagStep (h : Gap) (st : Nat × Endian) : Nat × Endian :=
-  if h.endiannessFlag then (st.1 ||| 1, .big) else (st.1, .little)
-
-/-- The loop run k times. -/
-def flagLoop (h : Gap) : Nat → Nat × Endian → Nat × Endian
-  | 0, st => st
-  | k + 1, st => flagLoop h k (flagStep h st)
-
-/-- Expected flags octet. -/
-def flagValue (h : Gap) : Nat := if h.endiannessFlag then 1 else 0
-
-/-- Expected temporary endianness. -/
-def endianOf (h : Gap) : Endian := if h.endiannessFlag then .big else .little
-
-/-- One pass from zero flags yields the expected flags and endianness. -/
-theorem flagStep_zero (h : Gap) (e : Endian) : flagStep h (0, e) = (flagValue h, endianOf h) := by
-  unfold flagStep flagValue endianOf
-  cases h.endiannessFlag <;> cases e <;> decide
-
-/-- A further pass changes nothing. -/
-theorem flagStep_fix (h : Gap) (e : Endian) :
-    flagStep h (flagValue h, e) = (flagValue h, endianOf h) := by
-  unfold flagStep flagValue endianOf
-  cases h.endiannessFlag <;> cases e <;> decide
-
-/-- Once reached, the expected state is stable under the loop. -/
-theorem flagLoop_fix (h : Gap) (k : Nat) :
-    flagLoop h k (flagValue h, endianOf h) = (flagValue h, endianOf h) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp only [flagLoop, flagStep_fix, ih]
-
-/-- Any positive number of passes from zero gives the expected state (loop idempotence). -/
-theorem flagLoop_pos (h : Gap) (k : Nat) (e : Endian) :
-    flagLoop h (k + 1) (0, e) = (flagValue h, endianOf h) := by
-  simp only [flagLoop, flagStep_zero, flagLoop_fix]
-
-/-- The eight-pass loop of the source gives the expected state. -/
-theorem flagLoop_eight (h : Gap) (e : Endian) :
-    flagLoop h 8 (0, e) = (flagValue h, endianOf h) := flagLoop_pos h 7 e
-
-/-- Bit 0 of the flags is set exactly when endiannessFlag holds. -/
-theorem bit0_iff (h : Gap) : flagValue h % 2 = 1 ↔ h.endiannessFlag = true := by
-  unfold flagValue; cases h.endiannessFlag <;> decide
-
-/-- No other flag bit is ever set. -/
-theorem flags_lt_2 (h : Gap) : flagValue h < 2 := by
-  unfold flagValue; cases h.endiannessFlag <;> decide
-
-/-- The temporary becomes big-endian exactly when endiannessFlag holds. -/
-theorem endian_big_iff (h : Gap) : endianOf h = .big ↔ h.endiannessFlag = true := by
-  unfold endianOf; cases h.endiannessFlag <;> decide
-
--- § Body
-
-/-- Body bytes, serialized in the temporary's initial endianness `e0`. -/
-def body (e0 : Endian) (h : Gap) : List Nat :=
-  h.readerId ++ h.writerId ++ snBytes e0 h.gapStart ++ snsetBytes e0 h.gapList
-
-/-- The body does not depend on the flag nor on the previous flags octet. -/
-theorem body_flag_independent (e0 : Endian) (h : Gap) (a : Bool) (x : Nat) :
-    body e0 { h with endiannessFlag := a, flags := x } = body e0 h := rfl
-
-/-- With 4-octet entity ids the body is 28 octets plus 4 per bitmap word. -/
-theorem body_length (e0 : Endian) (h : Gap) (hr : h.readerId.length = 4)
-    (hw : h.writerId.length = 4) :
-    (body e0 h).length = 28 + 4 * h.gapList.bitmap.length := by
-  simp [body, snsetBytes_length, snBytes_length, hr, hw]; omega
-
-/-- The body begins with the reader id. -/
-theorem body_ids (e0 : Endian) (h : Gap) (hr : h.readerId.length = 4) :
-    (body e0 h).take 4 = h.readerId := by
-  simp [body, List.append_assoc, hr]
-
-/-- The gap start follows the two entity ids (octets 8..15) and decodes back. -/
-theorem body_gapStart (e0 : Endian) (h : Gap) (hr : h.readerId.length = 4)
-    (hw : h.writerId.length = 4) :
-    ((body e0 h).drop 8).take 8 = snBytes e0 h.gapStart := by
-  have h8 : (h.readerId ++ h.writerId).length = 8 := by simp [hr, hw]
-  show ((h.readerId ++ h.writerId ++ snBytes e0 h.gapStart ++ snsetBytes e0 h.gapList).drop 8).take 8 = _
-  rw [List.append_assoc (h.readerId ++ h.writerId), ← h8, List.drop_left, h8,
-    List.take_append_of_le_length (by simp [snBytes_length])]
-  rw [← snBytes_length e0 h.gapStart, List.take_length]
-
--- § Submessage and message
-
-/-- Output message: written bytes, endianness, length field. -/
-structure Out where
-  buf : List Nat
-  endian : Endian
-  length : Nat
-
-/-- `createSubmessageGap`: (result, output, updated record, temporary endianness). -/
-def createSubmessage (out : Out) (e0 : Endian) (h : Gap) : Bool × Out × Gap × Endian :=
-  let st := flagLoop h 8 (0, e0)
-  let h' := { h with flags := st.1 }
-  let b := body e0 h
-  let buf := out.buf ++ [h'.submessageId, h'.flags] ++ enc16 out.endian b.length ++ b
-  (true, { out with buf := buf, length := buf.length }, h', st.2)
-
-/-- createSubmessageGap always returns true. -/
-theorem createSubmessage_ok (o : Out) (e0 : Endian) (h : Gap) :
-    (createSubmessage o e0 h).1 = true := rfl
-
-/-- The computed flags are stored back into the caller's record; nothing else changes there. -/
-theorem createSubmessage_record (o : Out) (e0 : Endian) (h : Gap) :
-    (createSubmessage o e0 h).2.2.1 = { h with flags := flagValue h } := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- The temporary ends big-endian iff endiannessFlag (after the body was written). -/
-theorem createSubmessage_endian (o : Out) (e0 : Endian) (h : Gap) :
-    (createSubmessage o e0 h).2.2.2 = endianOf h := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- Output layout: previous bytes, id, flags, body length, body. -/
-theorem createSubmessage_bytes (o : Out) (e0 : Endian) (h : Gap) :
-    (createSubmessage o e0 h).2.1.buf =
-      o.buf ++ [h.submessageId, flagValue h] ++ enc16 o.endian (body e0 h).length ++ body e0 h := by
-  simp [createSubmessage, flagLoop_eight]
-
-/-- The submessage id is copied from the caller's header, not forced to GAP. -/
-theorem createSubmessage_id (o : Out) (e0 : Endian) (h : Gap) :
-    (createSubmessage o e0 h).2.1.buf.getD o.buf.length 0 = h.submessageId := by
-  rw [createSubmessage_bytes]; simp [List.getD_eq_getElem?_getD, List.append_assoc]
-
-/-- The output length field equals the output position. -/
-theorem createSubmessage_length (o : Out) (e0 : Endian) (h : Gap) :
-    (createSubmessage o e0 h).2.1.length = (createSubmessage o e0 h).2.1.buf.length := rfl
-
-/-- The submessage adds 4 header octets plus the body. -/
-theorem createSubmessage_size (o : Out) (e0 : Endian) (h : Gap) (hr : h.readerId.length = 4)
-    (hw : h.writerId.length = 4) :
-    (createSubmessage o e0 h).2.1.buf.length = o.buf.length + 32 + 4 * h.gapList.bitmap.length := by
-  rw [createSubmessage_bytes]; simp [body_length e0 h hr hw, enc16_length]; omega
-
-/-- RTPS header bytes with vendor unknown (0,0). -/
-def headerBytes (vMajor vMinor : Nat) (guid : List Nat) : List Nat :=
-  [82, 84, 80, 83, vMajor, vMinor, 0, 0] ++ guid
-
-/-- `createMessageGap`: header, then the submessage built in a fresh big-endian temporary. -/
-def createMessage (vMajor vMinor : Nat) (guid : List Nat) (e0 : Endian) (out : Out) (h : Gap) :
-    Bool × Out × Gap :=
-  let r := createSubmessage { buf := [], endian := .big, length := 0 } e0 h
-  let buf := out.buf ++ headerBytes vMajor vMinor guid ++ r.2.1.buf
-  (true, { out with buf := buf, length := buf.length }, r.2.2.1)
-
-/-- createMessageGap always returns true. -/
-theorem createMessage_ok a b g e0 o h : (createMessage a b g e0 o h).1 = true := rfl
-
-/-- The message is the header followed by the submessage (big-endian length field). -/
-theorem createMessage_bytes a b g e0 (o : Out) h :
-    (createMessage a b g e0 o h).2.1.buf =
-      o.buf ++ headerBytes a b g ++ ([h.submessageId, flagValue h] ++
-        enc16 .big (body e0 h).length ++ body e0 h) := by
-  simp [createMessage, createSubmessage, flagLoop_eight]
-
-/-- On an empty output the message starts with "RTPS" and is 52 + 4·words octets long. -/
-theorem createMessage_shape a b (g : List Nat) e0 (h : Gap) (hg : g.length = 12)
-    (hr : h.readerId.length = 4) (hw : h.writerId.length = 4) :
-    let r := (createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1
-    r.buf.take 4 = [82, 84, 80, 83] ∧ r.buf.length = 52 + 4 * h.gapList.bitmap.length ∧
-      r.length = r.buf.length := by
-  simp [createMessage, createSubmessage, headerBytes, body_length e0 h hr hw, enc16_length, hg]
-  omega
-
-/-- The GUID prefix is carried in octets 8..19 of the header. -/
-theorem createMessage_guid a b (g : List Nat) e0 (h : Gap) (hg : g.length = 12) :
-    (((createMessage a b g e0 { buf := [], endian := .big, length := 0 } h).2.1.buf.drop 8).take 12) = g := by
-  simp [createMessage, headerBytes, hg]
-
-/-- The record returned by createMessageGap carries the computed flags. -/
-theorem createMessage_record a b g e0 o (h : Gap) :
-    (createMessage a b g e0 o h).2.2 = { h with flags := flagValue h } := by
-  simp [createMessage, createSubmessage, flagLoop_eight]
-
-end MoonDDS.GapSubmessage
-
-
-
-
-[LIGHT FILES — structure only, no LAYER 1a/1b]
-  Debug/objects.mk (9 lines)
-  Debug/output/eprosimartps/debug/subdir.mk (12 lines)
-  Debug/output/eprosimartps/release/subdir.mk (12 lines)
-  Debug/sources.mk (33 lines)
-  Debug/src/cpp/subdir.mk (28 lines)
-  Debug/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/subdir.mk (12 lines)
-  Debug/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/subdir.mk (12 lines)
-  Debug/utils/pcTests/MessageCreatorTest/subdir.mk (25 lines)
-  Makefile (24 lines)
-  Release/objects.mk (9 lines)
-  Release/output/eprosimartps/debug/subdir.mk (12 lines)
-  Release/output/eprosimartps/release/subdir.mk (12 lines)
-  Release/sources.mk (33 lines)
-  Release/src/cpp/subdir.mk (28 lines)
-  Release/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/subdir.mk (12 lines)
-  Release/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/subdir.mk (12 lines)
-  Release/utils/pcTests/MessageCreatorTest/subdir.mk (25 lines)
-  building/makefiles/eprosimartps.mk.REMOVED.git-id (1 lines)
-  building/makefiles/eprosimartps.mk~.REMOVED.git-id (1 lines)
-  include/eprosimartps/colors.h (39 lines)
-  include/eprosimartps/eprosimartps_version.h (5 lines)
-  include/eprosimartps/rtps_all.h (47 lines)
-  include/eprosimartps/rtps_common.h.REMOVED.git-id (1 lines)
-  include/eprosimartps/rtps_error_codes.h (31 lines)
-  lib/x64Linux2.6gcc/libeprosimartps-.a.REMOVED.git-id (1 lines)
-  lib/x64Linux2.6gcc/libeprosimartps-.so.REMOVED.git-id (1 lines)
-  lib/x64Linux2.6gcc/libeprosimartps-0.0.1.a.REMOVED.git-id (1 lines)
-  lib/x64Linux2.6gcc/libeprosimartps-0.0.1.so.REMOVED.git-id (1 lines)
-  lib/x64Linux2.6gcc/libeprosimartpsd-.a.REMOVED.git-id (1 lines)
-  lib/x64Linux2.6gcc/libeprosimartpsd-.so.REMOVED.git-id (1 lines)
-  lib/x64Linux2.6gcc/libeprosimartpsd-0.0.1.a.REMOVED.git-id (1 lines)
-  lib/x64Linux2.6gcc/libeprosimartpsd-0.0.1.so.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/CDRMessage.d (3 lines)
-  output/eprosimartps/debug/CDRMessage.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/CDRMessageCreator.d (8 lines)
-  output/eprosimartps/debug/CDRMessageCreator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/MessageCreator.d (5 lines)
-  output/eprosimartps/debug/MessageCreator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/MessageReceiver.d (6 lines)
-  output/eprosimartps/debug/MessageReceiver.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/CDRMessage.d (3 lines)
-  output/eprosimartps/release/CDRMessageCreator.d (8 lines)
-  output/eprosimartps/release/CDRMessageCreator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/MessageCreator.d (5 lines)
-  output/eprosimartps/release/MessageCreator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/MessageReceiver.d (6 lines)
-  output/eprosimartps/release/MessageReceiver.o.REMOVED.git-id (1 lines)
-  src/cpp/CDRMessageCreator.cpp.REMOVED.git-id (1 lines)
-  src/cpp/submessages/DataMsg.hpp.REMOVED.git-id (1 lines)
-  utils/doxygen/doxyfile.REMOVED.git-id (1 lines)
-  utils/doxygen/doxyfile~.REMOVED.git-id (1 lines)
-  utils/doxygen/doxygenfiles/eProsimaLogo.png.REMOVED.git-id (1 lines)
-  utils/doxygen/doxygenfiles/mainpage.dox (25 lines)
-  utils/pcTests/MessageCreatorTest/Makefile.REMOVED.git-id (1 lines)
-  utils/pcTests/MessageCreatorTest/Makefile~.REMOVED.git-id (1 lines)
-  utils/pcTests/MessageCreatorTest/MessageCreatorTest.cpp.REMOVED.git-id (1 lines)
-  utils/pcTests/MessageCreatorTest/aux_test.cpp.REMOVED.git-id (1 lines)
-  utils/pcTests/MessageCreatorTest/bin/x64Linux2.6gcc/MessageCreatorTest.REMOVED.git-id (1 lines)
-  utils/pcTests/MessageCreatorTest/bin/x64Linux2.6gcc/MessageCreatorTestd.REMOVED.git-id (1 lines)
-  utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/MessageCreatorTest.cpp.d (11 lines)
-  utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
-  utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/MessageCreatorTest.cpp.d (11 lines)
-  utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
