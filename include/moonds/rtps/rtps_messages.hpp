@@ -70,6 +70,15 @@ struct Header_t {
     Header_t() : version(PROTOCOLVERSION), vendorId(VENDORID_UNKNOWN) {}
 };
 
+/// A header value is fully determined by its fields (the destructor does nothing).
+inline bool operator==(const ProtocolVersion_t& a, const ProtocolVersion_t& b) { return a.major == b.major && a.minor == b.minor; }
+inline bool operator==(const VendorId_t& a, const VendorId_t& b) { return a.v == b.v; }
+inline bool operator==(const GuidPrefix_t& a, const GuidPrefix_t& b) { return a.value == b.value; }
+inline bool operator==(const Header_t& a, const Header_t& b) {
+    return a.version == b.version && a.vendorId == b.vendorId && a.guidPrefix == b.guidPrefix;
+}
+inline bool operator!=(const Header_t& a, const Header_t& b) { return !(a == b); }
+
 /// Submessage kinds and their one-octet wire codes.
 enum SubmessageKind : octet {
     PAD = 0x01,
@@ -86,6 +95,34 @@ enum SubmessageKind : octet {
     DATA = 0x15,
     DATA_FRAG = 0x16
 };
+
+/// The thirteen kinds, in declaration order.
+constexpr SubmessageKind kAllSubmessageKinds[13] = {PAD, ACKNACK, HEARTBEAT, GAP, INFO_TS, INFO_SRC,
+    INFO_REPLY_IP4, INFO_DST, INFO_REPLY, NACK_FRAG, HEARTBEAT_FRAG, DATA, DATA_FRAG};
+
+/// Codes are pairwise distinct (the code determines the kind); every code fits one octet.
+constexpr bool submessageCodesDistinct() {
+    for (int i = 0; i < 13; ++i)
+        for (int j = i + 1; j < 13; ++j)
+            if (kAllSubmessageKinds[i] == kAllSubmessageKinds[j]) return false;
+    return true;
+}
+static_assert(submessageCodesDistinct(), "SubmessageKind codes are pairwise distinct");
+static_assert(sizeof(SubmessageKind) == 1, "a SubmessageKind is one octet on the wire");
+
+/// Decodes a submessage id octet: true and *kind set for a listed code; false (kind untouched)
+/// for any other octet, such as 0x00 or 0x02. Decoding inverts the encoding.
+inline bool submessageKindFromCode(octet code, SubmessageKind* kind) {
+    switch (code) {
+        case PAD: case ACKNACK: case HEARTBEAT: case GAP: case INFO_TS: case INFO_SRC:
+        case INFO_REPLY_IP4: case INFO_DST: case INFO_REPLY: case NACK_FRAG: case HEARTBEAT_FRAG:
+        case DATA: case DATA_FRAG:
+            if (kind != nullptr) *kind = static_cast<SubmessageKind>(code);
+            return true;
+        default:
+            return false;
+    }
+}
 
 /// Submessage header: kind, 16-bit length, eight flags (flag i is bit i of the flags octet).
 struct SubmessageHeader_t {
@@ -107,6 +144,9 @@ struct SubmsgData_t {
     std::vector<Parameter_t> inlineQos;
     std::vector<octet> serializedPayload;
     SubmsgData_t() { SubmessageHeader.submessageId = DATA; }
+    /// DATA carries four flags, endianness first.
+    static constexpr int kNumFlags = 4;
+    std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, inlineQosFlag, dataFlag, keyFlag}}; }
 };
 
 struct SubmsgHeartbeat_t {
@@ -116,6 +156,9 @@ struct SubmsgHeartbeat_t {
     SequenceNumber_t firstSN, lastSN;
     int32_t count = 0;
     SubmsgHeartbeat_t() { SubmessageHeader.submessageId = HEARTBEAT; }
+    /// HEARTBEAT carries three flags, endianness first.
+    static constexpr int kNumFlags = 3;
+    std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, finalFlag, livelinessFlag}}; }
 };
 
 struct SubmsgAcknack_t {
@@ -125,6 +168,9 @@ struct SubmsgAcknack_t {
     SequenceNumberSet_t readerSNState;
     int32_t count = 0;
     SubmsgAcknack_t() { SubmessageHeader.submessageId = ACKNACK; }
+    /// ACKNACK carries two flags, endianness first.
+    static constexpr int kNumFlags = 2;
+    std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, finalFlag}}; }
 };
 
 struct SubmsgGap_t {
@@ -134,6 +180,9 @@ struct SubmsgGap_t {
     SequenceNumber_t gapStart;
     SequenceNumberSet_t gapList;
     SubmsgGap_t() { SubmessageHeader.submessageId = GAP; }
+    /// GAP carries only the endianness flag.
+    static constexpr int kNumFlags = 1;
+    std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag}}; }
 };
 
 }  // namespace rtps

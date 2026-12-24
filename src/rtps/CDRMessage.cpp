@@ -11,7 +11,7 @@ bool CDRMessageCreator::initCDRMsg(CDRMessage_t* msg, uint32_t size) {
     msg->buffer.clear();
     msg->buffer.reserve(size);
     msg->w_pos = 0;
-    msg->max_size = size;
+    msg->max_size = storeU16(size);
     return true;
 }
 

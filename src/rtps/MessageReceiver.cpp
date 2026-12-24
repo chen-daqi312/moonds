@@ -49,7 +49,7 @@ void MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
     // keeps no bytes.
     const uint32_t n = length > 0 ? static_cast<uint32_t>(length) : 0u;
     msg.buffer.assign(data, data == nullptr ? data : data + n);
-    msg.max_size = n;
+    msg.max_size = storeU16(static_cast<uint32_t>(n));
     msg.w_pos = 0;
 }
 

@@ -11,17 +11,32 @@ namespace rtps {
 
 constexpr uint32_t RTPSMESSAGE_MAX_SIZE = 65500;
 
+/// A uint16 field store keeps the value modulo 65536 (RtpsMessageTypes: storeU16).
+constexpr uint16_t storeU16(uint32_t n) { return static_cast<uint16_t>(n % 65536u); }
+static_assert(storeU16(RTPSMESSAGE_MAX_SIZE) == RTPSMESSAGE_MAX_SIZE, "max size fits a uint16 field");
+
 /// A growing byte buffer with a write position, a capacity and a byte order.
 /// Each message owns its bytes: copying, changing or destroying one never touches another.
 struct CDRMessage_t {
     std::vector<octet> buffer;            // the bytes written so far (buffer.size() == w_pos)
-    uint32_t w_pos = 0;                   // current write position
-    uint32_t max_size = RTPSMESSAGE_MAX_SIZE;
+    // pos and max_size are uint16 fields: values are stored modulo 65536.
+    uint16_t w_pos = 0;                   // current write position
+    uint16_t max_size = storeU16(RTPSMESSAGE_MAX_SIZE);
+    // length is a uint16 field too; the reference leaves it uninitialised, moonds starts it at 0.
+    uint16_t length = 0;
     Endianness_t msg_endian = BIGEND;
 
     CDRMessage_t() = default;
-    explicit CDRMessage_t(uint32_t size) : max_size(size) { buffer.reserve(size); }
-    ~CDRMessage_t() = default;
+    explicit CDRMessage_t(uint32_t size) : max_size(storeU16(size)) { buffer.reserve(max_size); }
+    ~CDRMessage_t() { release(); }
+
+    /// A fresh message has no buffer (no storage allocated).
+    bool hasBuffer() const { return buffer.capacity() != 0; }
+    /// The destructor's step: frees the buffer only when there is one; otherwise nothing happens.
+    /// Afterwards no buffer remains, so a second release changes nothing (no double free).
+    void release() {
+        if (hasBuffer()) std::vector<octet>().swap(buffer);
+    }
 };
 
 /// Appends primitive values, RTPS fields and whole messages to a CDRMessage_t.
