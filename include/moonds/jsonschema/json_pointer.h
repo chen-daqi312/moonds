@@ -73,6 +73,16 @@ struct schemaFieldRef {
 // "type" is always found and never holds a schema.
 schemaFieldRef lookupSchemaField(const std::string& name);
 
+// The value lookupSchemaField(v, "type") yields in the Go source: the JSON name
+// "type" is encoded from two fields, so it refers to Type when Type is non-zero
+// and to Types otherwise. Exactly one of the two members is meaningful.
+struct schemaTypeField {
+  bool single = false;                          // true: Type; false: Types
+  const std::string* type = nullptr;            // set when single
+  const std::vector<std::string>* types = nullptr;  // set when !single
+};
+schemaTypeField lookupSchemaTypeField(const Schema& s);
+
 // ---- port: dereferenceJSONPointer ----
 // dereferenceJSONPointer follows ptr (already percent-decoded) from s through
 // schema fields, slice items and map keys, storing the schema it names in

@@ -98,5 +98,17 @@ schemaFieldRef lookupSchemaField(const std::string& name) {
   return r;
 }
 
+// ---- port: lookupSchemaField, the "type" case ----
+schemaTypeField lookupSchemaTypeField(const Schema& s) {
+  schemaTypeField f;
+  if (!s.Type.empty()) {
+    f.single = true;
+    f.type = &s.Type;
+  } else {
+    f.types = &s.Types;
+  }
+  return f;
+}
+
 }  // namespace jsonschema
 }  // namespace moonds

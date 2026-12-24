@@ -407,3 +407,15 @@ uffb_test(ref_integration_test tests/adk/ref_integration_test.cc)
 if(BUILD_TESTING)
   target_link_libraries(ref_integration_test PRIVATE moonds_adk)
 endif()
+
+# unit ubd33b6f60c: json_pointer.go, resolve.go, schema.go (AnchorResolution,
+# JsonPointerNavigation, SchemaReferenceResolution); one test group per
+# sentence of each module's semantics.
+if(BUILD_TESTING)
+  foreach(t anchor_resolution json_pointer_navigation schema_reference_sentences)
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
+endif()
