@@ -1,14 +1,14 @@
 {
   "holder": {
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
-    "pid": 31455,
-    "started": "2026-12-23T19:50:06.259737884Z",
-    "renewed": "2026-12-24T01:52:12.854768174Z"
+    "pid": 11392,
+    "started": "2026-12-24T02:08:16.574699191Z",
+    "renewed": "2026-12-24T02:24:58.989812821Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
   "ref_sha": "2f44b9ef362263ef8d7625d0c54af63d7f1a0278",
-  "theory_hash": "58c624674e90",
+  "theory_hash": "ea0c8ac25384",
   "modules": {
     "AdditionalPropertiesValidation.lean": {
       "name": "AdditionalPropertiesValidation.lean",
@@ -257,8 +257,8 @@
     },
     "StyleCopyright.lean": {
       "name": "StyleCopyright.lean",
-      "hash": "1f5b35130ef5",
-      "bytes": 140260
+      "hash": "e9e8adab6d9a",
+      "bytes": 136484
     },
     "ToolContext.lean": {
       "name": "ToolContext.lean",
@@ -728,7 +728,7 @@
     },
     "StyleCopyright.lean": {
       "hash": "1f5b35130ef5",
-      "pass": true,
+      "pass": false,
       "unit_id": "uac23f9d625"
     },
     "ToolContext.lean": {
