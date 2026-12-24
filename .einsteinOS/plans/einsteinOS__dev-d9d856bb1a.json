@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 17698,
     "started": "2026-12-24T02:33:13.274264641Z",
-    "renewed": "2026-12-24T07:24:56.669812579Z"
+    "renewed": "2026-12-24T07:27:07.324653015Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -92,44 +92,31 @@
       "reason": "initial plan"
     }
   ],
-  "state": {},
+  "state": {
+    "DataSubmessageSerialization.lean": {
+      "hash": "42ad8e2fff02",
+      "pass": true,
+      "unit_id": "u84ba2789bf"
+    },
+    "DebugBuildMakefile.lean": {
+      "hash": "3894067ce5e5",
+      "pass": true,
+      "unit_id": "u84ba2789bf"
+    },
+    "ReleaseBuildMakefile.lean": {
+      "hash": "8fac1dabdab1",
+      "pass": true,
+      "unit_id": "u84ba2789bf"
+    },
+    "RtpsMessageTypes.lean": {
+      "hash": "76da3a687440",
+      "pass": true,
+      "unit_id": "u84ba2789bf"
+    }
+  },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "u84ba2789bf": {
-      "pushed": "einsteinOS/dev-d9d856bb1a",
-      "sha": "2513d87aae7b67eec2ccfa340df92cd0bf75b93f",
-      "kernel": "executable e37bfcda4241",
-      "at": "2026-12-24T07:23:54.027363032Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "4d9958cd-4abd-446a-ad42-b29c1f8b4d68",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u84ba2789bf.tsv",
-        ".einsteinOS/verify/u84ba2789bf/build.sh",
-        ".einsteinOS/verify/u84ba2789bf/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/rtps/CDRMessageCreator.hpp",
-        "include/moonds/rtps/rtps_messages.hpp",
-        "src/rtps/CDRMessage.cpp",
-        "src/rtps/MessageReceiver.cpp",
-        "tests/test_u84ba2789bf_data_sentences.cpp",
-        "tests/test_u84ba2789bf_makefiles.sh",
-        "tests/test_u84ba2789bf_types_sentences.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u84ba2789bf": {
-      "compile": "pass",
-      "dev_conv": "4d9958cd-4abd-446a-ad42-b29c1f8b4d68",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p12367bd886",
