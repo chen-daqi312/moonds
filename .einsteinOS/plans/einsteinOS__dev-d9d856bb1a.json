@@ -1,0 +1,98 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 17698,
+    "started": "2026-12-24T02:33:13.274264641Z",
+    "renewed": "2026-12-24T07:15:53.616648059Z"
+  },
+  "version": 1,
+  "ref": "eProsima/Fast-DDS",
+  "ref_sha": "c9c8293e74dee5da97660a21291b38e989b40f85",
+  "theory_hash": "468e6e1383c1",
+  "modules": {
+    "AckNackSubmessage.lean": {
+      "name": "AckNackSubmessage.lean",
+      "hash": "a32c72033f87",
+      "bytes": 13354
+    },
+    "CdrMessageReader.lean": {
+      "name": "CdrMessageReader.lean",
+      "hash": "51b6dcf7468e",
+      "bytes": 12808
+    },
+    "CdrMessageWriter.lean": {
+      "name": "CdrMessageWriter.lean",
+      "hash": "d16adf9c895a",
+      "bytes": 15439
+    },
+    "DataSubmessageSerialization.lean": {
+      "name": "DataSubmessageSerialization.lean",
+      "hash": "42ad8e2fff02",
+      "bytes": 21176
+    },
+    "DebugBuildMakefile.lean": {
+      "name": "DebugBuildMakefile.lean",
+      "hash": "3894067ce5e5",
+      "bytes": 15555
+    },
+    "GapSubmessage.lean": {
+      "name": "GapSubmessage.lean",
+      "hash": "6d872b58501f",
+      "bytes": 16887
+    },
+    "HeartbeatSubmessage.lean": {
+      "name": "HeartbeatSubmessage.lean",
+      "hash": "48dec4cb05e8",
+      "bytes": 13357
+    },
+    "MessageReceiverState.lean": {
+      "name": "MessageReceiverState.lean",
+      "hash": "539d3f46d17e",
+      "bytes": 10831
+    },
+    "ReleaseBuildMakefile.lean": {
+      "name": "ReleaseBuildMakefile.lean",
+      "hash": "8fac1dabdab1",
+      "bytes": 15573
+    },
+    "RtpsMessageTypes.lean": {
+      "name": "RtpsMessageTypes.lean",
+      "hash": "76da3a687440",
+      "bytes": 12519
+    }
+  },
+  "nodes": [
+    {
+      "id": "u84ba2789bf",
+      "modules": [
+        "DataSubmessageSerialization.lean",
+        "DebugBuildMakefile.lean",
+        "ReleaseBuildMakefile.lean",
+        "RtpsMessageTypes.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u16b21b206a",
+      "modules": [
+        "CdrMessageWriter.lean",
+        "MessageReceiverState.lean",
+        "CdrMessageReader.lean",
+        "HeartbeatSubmessage.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u63167d19aa",
+      "modules": [
+        "AckNackSubmessage.lean",
+        "GapSubmessage.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
