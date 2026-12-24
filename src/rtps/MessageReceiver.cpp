@@ -11,7 +11,8 @@ MessageReceiver::MessageReceiver()
     : sourceVersion(PROTOCOLVERSION),
       sourceVendorId(VENDORID_UNKNOWN),
       sourceGuidPrefix(GUIDPREFIX_UNKNOWN),
-      destGuidPrefix(GUIDPREFIX_UNKNOWN),  // the model leaves it unset; moonds zero-fills it
+      destGuidPrefix(GUIDPREFIX_UNKNOWN),  // storage zero-filled, but marked unset:
+      haveDestGuidPrefix(false),           // the constructor does not bind a destination
       haveTimestamp(false),
       timestamp(TIME_INVALID) {
     unicastReplyLocatorList.clear();
@@ -40,6 +41,7 @@ void MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
                                  const octet* data, short length) {
     reset();
     destGuidPrefix = participantguidprefix;
+    haveDestGuidPrefix = true;
     // Unicast reply locator 0 exists after reset; it takes the sender's 16-octet address.
     if (!unicastReplyLocatorList.empty() && address != nullptr)
         std::copy(address, address + 16, unicastReplyLocatorList[0].address.begin());

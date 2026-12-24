@@ -70,6 +70,9 @@ public:
     const VendorId_t& getSourceVendorId() const { return sourceVendorId; }
     const GuidPrefix_t& getSourceGuidPrefix() const { return sourceGuidPrefix; }
     const GuidPrefix_t& getDestGuidPrefix() const { return destGuidPrefix; }
+    /// False from construction until processMsg binds the participant's prefix: the constructor
+    /// leaves destGuidPrefix unset (init_dest); reset() does not change this (reset_keeps).
+    bool hasDestGuidPrefix() const { return haveDestGuidPrefix; }
     const LocatorList_t& getUnicastReplyLocatorList() const { return unicastReplyLocatorList; }
     const LocatorList_t& getMulticastReplyLocatorList() const { return multicastReplyLocatorList; }
     bool getHaveTimestamp() const { return haveTimestamp; }
@@ -81,7 +84,8 @@ private:
     ProtocolVersion_t sourceVersion;
     VendorId_t sourceVendorId;
     GuidPrefix_t sourceGuidPrefix;   // 12 octets
-    GuidPrefix_t destGuidPrefix;     // 12 octets
+    GuidPrefix_t destGuidPrefix;     // 12 octets; meaningful only while haveDestGuidPrefix
+    bool haveDestGuidPrefix;
     LocatorList_t unicastReplyLocatorList;
     LocatorList_t multicastReplyLocatorList;
     bool haveTimestamp;
