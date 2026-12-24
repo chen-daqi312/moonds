@@ -63,7 +63,7 @@ int main() {
     // [Gap] The submessage header (new flags, body length) is written, then the body is appended.  → createSubmessageGap_layout
     { SubmsgGap_t g = gap(true, false, 2); B s = sub(&g);
       CHECK(s[0] == GAP); CHECK(s[1] == 0x00);            // new flags: endiannessFlag=false, 1..7 cleared
-      CHECK(s[3] * 256u + s[2] == s.size() - 4); }        // length in the new flag-0 order (little)
+      CHECK(s[2] * 256u + s[3] == s.size() - 4); }        // length in the output's order (BIGEND)
     // [Gap] createSubmessageGap returns true.  → createSubmessageGap_ok
     { SubmsgGap_t g = gap(false, false, 0); CDRMessage_t m; CHECK(C::createSubmessageGap(&m, &g)); }
     // [Gap] createMessageGap writes the RTPS header with the 12-octet GUID prefix, then the submessage.  → createMessageGap_layout

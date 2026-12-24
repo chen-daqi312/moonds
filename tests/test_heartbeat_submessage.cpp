@@ -25,7 +25,7 @@ int main() {
         CDRMessage_t m;
         CHECK(C::createSubmessageHeartbeat(&m, &h));                       // createSubmessageHeartbeat_ok
         B out = bytes(m), body(out.begin() + 4, out.end());
-        const bool big = old;                                               // endian_from_old_flag_*
+        const bool big = true; (void)old;  // HeartbeatSubmessage.body: the fresh temporary's initial order (BIGEND), never a flag
         auto u32 = [big](uint32_t v) {
             B b{octet(v >> 24), octet(v >> 16), octet(v >> 8), octet(v)};
             return big ? b : B{b[3], b[2], b[1], b[0]};
@@ -44,12 +44,12 @@ int main() {
         // layout: header with NEW flags and length 28, then the body
         CHECK(out[0] == HEARTBEAT);
         CHECK(out[1] == octet((en ? 1 : 0) | (fin ? 2 : 0) | (live ? 4 : 0)));
-        CHECK(en ? (out[2] == 0 && out[3] == 28) : (out[2] == 28 && out[3] == 0));
+        CHECK(out[2] == 0 && out[3] == 28);  // length in the output's order (BIGEND here)
         // endian_after_update / updated_idem: the updated record serializes in endiannessFlag's order,
         // and a second serialization reproduces itself.
         CDRMessage_t m2, m3; SubmsgHeartbeat_t h2 = h;
         C::createSubmessageHeartbeat(&m2, &h2);
-        CHECK(m2.buffer[4 + 8 + 3] == (en ? 1 : 0));                         // firstSN.high in en's order
+        CHECK(m2.buffer[4 + 8 + 3] == 1);  // body_flag_independent: still the initial order
         SubmsgHeartbeat_t h3 = h2; C::createSubmessageHeartbeat(&m3, &h3);
         CHECK(bytes(m2) == bytes(m3));
     }

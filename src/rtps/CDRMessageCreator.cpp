@@ -63,14 +63,10 @@ bool CDRMessageCreator::createHeader(CDRMessage_t* msg, const Header_t* h) {
            addData(msg, h->vendorId.v.data(), 2) && addData(msg, h->guidPrefix.value.data(), 12);
 }
 
-// createSubmessageHeader: kind, flags octet (flag i = bit i), 16-bit length in the order of flag 0.
+// createSubmessageHeader: id, flags octet (flag i = bit i), 16-bit length in the message's byte order: 4 octets.
 bool CDRMessageCreator::createSubmessageHeader(CDRMessage_t* msg, const SubmessageHeader_t* sh, uint16_t length) {
     if (!fits(msg, 4)) return false;
-    const Endianness_t saved = msg->msg_endian;
-    msg->msg_endian = sh->flags[0] ? BIGEND : LITTLEEND;
-    bool ok = addOctet(msg, sh->submessageId) && addOctet(msg, sh->flagsOctet()) && addUshort(msg, length);
-    msg->msg_endian = saved;
-    return ok;
+    return addOctet(msg, sh->submessageId) && addOctet(msg, sh->flagsOctet()) && addUshort(msg, length);
 }
 
 }  // namespace rtps

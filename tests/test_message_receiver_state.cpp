@@ -32,13 +32,13 @@ int main() {
     std::vector<octet> data{'R', 'T', 'P', 'S', 2, 1, 0x01, 0x0f};
     for (int i = 0; i < 12; ++i) data.push_back(octet(0x90 + i));
     data.push_back(0xAA);
-    for (int k = 0; k < 3; ++k) {  // processAll_lengths: repeated messages keep one locator per list
+    for (int k = 0; k < 3; ++k) {  // reset_iter_length: each processMsg (via reset) adds one locator per list
         MessageReceiver q;
         for (int j = 0; j <= k; ++j) q.processMsg(gp, addr, data.data(), static_cast<short>(data.size()));
         CHECK(q.getDestGuidPrefix().value == gp.value);                                // processMsg_dest
-        CHECK(q.getUnicastReplyLocatorList().size() == 1);                             // processMsg_unicast_nonempty / fresh_unicast
+        CHECK(q.getUnicastReplyLocatorList().size() == size_t(k + 1));                 // reset_lengths (unicast)
         CHECK(std::equal(addr, addr + 16, q.getUnicastReplyLocatorList()[0].address.begin()));  // processMsg_first_address
-        CHECK(q.getMulticastReplyLocatorList().size() == 1 && eqLoc(q.getMulticastReplyLocatorList()[0], defLoc));  // fresh_multicast
+        CHECK(q.getMulticastReplyLocatorList().size() == size_t(k + 1) && eqLoc(q.getMulticastReplyLocatorList().back(), defLoc));  // reset_lengths / reset_last
         CHECK(q.message().buffer == data);                                             // processMsg_buf
         CHECK(q.message().max_size == data.size());                                    // processMsg_max
         CHECK(q.message().w_pos == 0);                                                 // processMsg_wPos
@@ -50,11 +50,12 @@ int main() {
         CDRMessage_t bad; bad.buffer = {'R', 'T', 'P', 'X', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         CHECK(!A::extract(q, &bad, &h) && h.guidPrefix.value[0] == 0x55);             // extractHeader_rejects
         CDRMessage_t shrt; shrt.buffer = {'R', 'T', 'P'};
-        CHECK(!A::extract(q, &shrt, &h));                                              // magic_short
+        CHECK(!A::extract(q, &shrt, &h));  // octet 3 is past the bytes (reads as 0)                                              // magic_short
         CDRMessage_t ok; ok.buffer = data;
         CHECK(A::extract(q, &ok, &h));                                                 // magicOk_of_prefix / extractHeader_accepts
-        CHECK(h.version.major == 2 && h.vendorId.v[1] == 0x0f && h.guidPrefix.value[11] == 0x9b);
-        CHECK(q.getSourceGuidPrefix().value == h.guidPrefix.value);
+        CHECK(h.guidPrefix.value[0] == 0x55 && q.getSourceGuidPrefix().value == GUIDPREFIX_UNKNOWN.value);  // no field is parsed
+        CDRMessage_t four; four.buffer = {'R', 'T', 'P', 'S'}; four.w_pos = 3;
+        CHECK(A::extract(q, &four, &h));                                               // extractHeader_magic / extractHeader_pos
     }
     // standalone: magic_short for every length < 4, magic_ok_prefix for any tail, and a mismatch in
     // any one of the four octets is rejected.
@@ -64,8 +65,8 @@ int main() {
         std::vector<octet> b(RTPS_MAGIC.begin(), RTPS_MAGIC.end()); b[i] = octet(v);
         CHECK(rtpsMagicOk(b.data(), 4) == (v == RTPS_MAGIC[i]));
     }
-    // A wrapped (negative) short length keeps no bytes.
-    { MessageReceiver q; q.processMsg(gp, addr, data.data(), static_cast<short>(toShort(40000)));
-      CHECK(q.message().max_size == 0 && q.message().buffer.empty()); }
+    // process_maxSize_neg: a negative short length wraps into the uint16 max_size (>= 32768).
+    { std::vector<octet> big(40000, 0x5A); MessageReceiver q; q.processMsg(gp, addr, big.data(), static_cast<short>(toShort(40000)));
+      CHECK(q.message().max_size == 40000 && q.message().max_size >= 32768 && q.message().buffer.size() == 40000); }
     DONE();
 }

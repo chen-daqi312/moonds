@@ -63,7 +63,8 @@ int main() {
       CHECK(m.w_pos == 20); CHECK((B(m.buffer.begin(), m.buffer.begin() + 8) == B{'R', 'T', 'P', 'S', 2, 1, 0, 0}));
       CHECK(m.buffer[19] == 0x42); }
     { CDRMessage_t m; SubmessageHeader_t sh; sh.submessageId = ACKNACK; sh.flags[0] = false; sh.flags[1] = true;
-      C::createSubmessageHeader(&m, &sh, 28); CHECK((bytes(m) == B{0x06, 0x02, 28, 0})); }
+      C::createSubmessageHeader(&m, &sh, 28); CHECK((bytes(m) == B{0x06, 0x02, 0, 28}));  // length in the message's order (BIGEND)
+      CDRMessage_t le; le.msg_endian = LITTLEEND; C::createSubmessageHeader(&le, &sh, 28); CHECK((bytes(le) == B{0x06, 0x02, 28, 0})); }
     // SubmessageKind codes
     CHECK(PAD == 1 && ACKNACK == 6 && HEARTBEAT == 7 && GAP == 8 && INFO_TS == 9 && INFO_SRC == 0x0c &&
           INFO_REPLY_IP4 == 0x0d && INFO_DST == 0x0e && INFO_REPLY == 0x0f && NACK_FRAG == 0x12 &&

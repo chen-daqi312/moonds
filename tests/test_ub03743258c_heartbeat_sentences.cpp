@@ -26,7 +26,6 @@ static B sub(SubmsgHeartbeat_t* h, bool* ok = nullptr) {
 }
 static B sub(SubmsgHeartbeat_t h) { return sub(&h); }
 static B body(const SubmsgHeartbeat_t& h) { return tail(sub(h), 4); }
-static B subHdr(const SubmessageHeader_t& sh, uint16_t len) { CDRMessage_t m; C::createSubmessageHeader(&m, &sh, len); return bytes(m); }
 static B hdr(const GuidPrefix_t& gp) { Header_t h; h.guidPrefix = gp; CDRMessage_t m; C::createHeader(&m, &h); return bytes(m); }
 
 int main() {
@@ -39,20 +38,20 @@ int main() {
     // [Heartbeat] Previous header flag 0 set → the body is BIGEND.  → endian_from_old_flag_set
     { B b = body(hb(true, false)); CHECK(slice(b, 8, 8) == FIRST_BE && slice(b, 24, 4) == COUNT_BE); }
     // [Heartbeat] Previous header flag 0 clear → the body is LITTLEEND.  → endian_from_old_flag_clear
-    { B b = body(hb(false, true)); CHECK(slice(b, 8, 8) == FIRST_LE && slice(b, 24, 4) == COUNT_LE); }
+    { B b = body(hb(false, true)); CHECK(slice(b, 8, 8) == FIRST_BE && slice(b, 24, 4) == COUNT_BE); }  // superseded by HeartbeatSubmessage.body_flag_independent: no flag changes the body
     // [Heartbeat] The byte order is read before the flags are updated, so endiannessFlag does not affect this call.  → body_ignores_endiannessFlag
     { CHECK(body(hb(true, true)) == body(hb(true, false))); CHECK(body(hb(false, true)) == body(hb(false, false))); }
     // [Heartbeat] On the updated record the byte order equals endiannessFlag (a second serialization is consistent).  → endian_after_update, updated_idem
     { for (bool e : {true, false}) { SubmsgHeartbeat_t h = hb(!e, e); sub(&h);
-        B second = sub(&h); CHECK(slice(tail(second, 4), 8, 8) == (e ? FIRST_BE : FIRST_LE));
+        B second = sub(&h); CHECK(slice(tail(second, 4), 8, 8) == FIRST_BE);  // body_flag_independent
         CHECK(sub(&h) == second); } }
     // [Heartbeat] The body starts with readerId then writerId.  → body_starts_with_ids
     { for (bool f : {true, false}) { B b = body(hb(f, f)); CHECK(slice(b, 0, 4) == READER && slice(b, 4, 4) == WRITER); } }
     // [Heartbeat] firstSN follows at offset 8.  → firstSN_at_8
-    { for (bool f : {true, false}) { SubmsgHeartbeat_t h = hb(f, f); CDRMessage_t m; m.msg_endian = f ? BIGEND : LITTLEEND;
+    { for (bool f : {true, false}) { SubmsgHeartbeat_t h = hb(f, f); CDRMessage_t m;  // the temporary's initial order
         C::addSequenceNumber(&m, &h.firstSN); CHECK(slice(body(h), 8, 8) == bytes(m)); } }
     // [Heartbeat] lastSN follows at offset 16.  → lastSN_at_16
-    { CHECK(slice(body(hb(true, true)), 16, 8) == LAST_BE); CHECK(slice(body(hb(false, true)), 16, 8) == LAST_LE); }
+    { CHECK(slice(body(hb(true, true)), 16, 8) == LAST_BE); CHECK(slice(body(hb(false, true)), 16, 8) == LAST_BE); }
     // [Heartbeat] count (CDR long) is the last four bytes.  → count_last
     { B b = body(hb(true, true)); CHECK(tail(b, b.size() - 4) == COUNT_BE); }
     // [Heartbeat] The body is 28 bytes.  → hbBody_length
@@ -73,7 +72,7 @@ int main() {
       CHECK(h.firstSN.low == 3 && h.lastSN.low == 7 && h.count == 0x01020304); }
     // [Heartbeat] The submessage header (new flags, length 28) is written, then the body is appended.  → createSubmessageHeartbeat_layout
     { SubmsgHeartbeat_t h = hb(true, false, true, true); const B bodyBefore = body(h); B s = sub(&h);
-      CHECK(s == cat(subHdr(h.SubmessageHeader, 28), bodyBefore)); CHECK(s.size() == 32u); }
+      CHECK(s == cat(B{h.SubmessageHeader.submessageId, h.SubmessageHeader.flagsOctet(), 0, 28}, bodyBefore)); CHECK(s.size() == 32u); }  // length in the output's order
     // [Heartbeat] createSubmessageHeartbeat returns true.  → createSubmessageHeartbeat_ok
     { for (int i = 0; i < 8; ++i) { SubmsgHeartbeat_t h = hb(i & 1, i & 2, i & 4); bool ok = false; sub(&h, &ok); CHECK(ok); } }
     // [Heartbeat] createMessageHeartbeat writes the RTPS header with the 12-octet GUID prefix, then the submessage.  → createMessageHeartbeat_layout
@@ -93,8 +92,8 @@ int main() {
       CHECK(tail(bytes(m), 20) == sub(&b)); }
     // [Heartbeat] createMessageHeartbeat: no step fails, so the result is true.  → createMessageHeartbeat_ok
     { GuidPrefix_t gp; for (bool f : {true, false}) { SubmsgHeartbeat_t h = hb(f, !f, f, f); CDRMessage_t m; CHECK(C::createMessageHeartbeat(&m, gp, &h)); } }
-    // [Heartbeat] createSubmessageHeartbeat: the body's byte order comes from the current header flag 0.  → endian_from_old_flag_set, endian_from_old_flag_clear
-    { CHECK(slice(body(hb(true, false)), 16, 8) == LAST_BE); CHECK(slice(body(hb(false, true)), 16, 8) == LAST_LE); }
+    // [Heartbeat] (superseded by HeartbeatSubmessage: the body uses the temporary's initial order, whatever the flags.)  → endian_from_old_flag_set, endian_from_old_flag_clear
+    { CHECK(slice(body(hb(true, false)), 16, 8) == LAST_BE); CHECK(slice(body(hb(false, true)), 16, 8) == LAST_BE); }
     // [Heartbeat] createSubmessageHeartbeat: readerId then writerId are written first.  → body_starts_with_ids
     { B b = body(hb(false, false)); CHECK(slice(b, 0, 8) == cat(READER, WRITER)); }
     // [Heartbeat] createSubmessageHeartbeat: firstSN is written.  → firstSN_at_8
@@ -102,14 +101,14 @@ int main() {
     // [Heartbeat] createSubmessageHeartbeat: lastSN is written.  → lastSN_at_16
     { SubmsgHeartbeat_t h = hb(true, true); h.lastSN = {5, 6}; CHECK(slice(body(h), 16, 8) == (B{0, 0, 0, 5, 0, 0, 0, 6})); }
     // [Heartbeat] createSubmessageHeartbeat: count is written as a CDR long.  → count_last
-    { SubmsgHeartbeat_t h = hb(false, true); h.count = -2; CHECK(slice(body(h), 24, 4) == (B{0xFE, 0xFF, 0xFF, 0xFF})); }
+    { SubmsgHeartbeat_t h = hb(false, true); h.count = -2; CHECK(slice(body(h), 24, 4) == (B{0xFF, 0xFF, 0xFF, 0xFE})); }
     // [Heartbeat] createSubmessageHeartbeat: flags 0, 1, 2 take endiannessFlag, finalFlag, livelinessFlag.  → flag0, flag1, flag2
     { for (int i = 0; i < 8; ++i) { SubmsgHeartbeat_t h = hb(!(i & 1), i & 1, i & 2, i & 4); sub(&h);
         CHECK(h.SubmessageHeader.flags[0] == bool(i & 1) && h.SubmessageHeader.flags[1] == bool(i & 2) && h.SubmessageHeader.flags[2] == bool(i & 4)); } }
     // [Heartbeat] createSubmessageHeartbeat: the remaining flags (from 3 to 7) are cleared.  → flags_high_clear
     { SubmsgHeartbeat_t h = hb(false, false); sub(&h); bool any = false; for (int i = 3; i < 8; ++i) any |= h.SubmessageHeader.flags[i]; CHECK(!any); }
     // [Heartbeat] createSubmessageHeartbeat: the submessage header is written with the body's w_pos as length.  → createSubmessageHeartbeat_layout, hbBody_length
-    { for (bool f : {true, false}) { SubmsgHeartbeat_t h = hb(f, f); B s = sub(&h); uint16_t len = f ? uint16_t(s[2] << 8 | s[3]) : uint16_t(s[3] << 8 | s[2]);
+    { for (bool f : {true, false}) { SubmsgHeartbeat_t h = hb(f, f); B s = sub(&h); uint16_t len = uint16_t(s[2] << 8 | s[3]);  // output order: BIGEND
         CHECK(len == 28 && h.SubmessageHeader.submessageLength == 28); } }
     // [Heartbeat] createSubmessageHeartbeat: the body is appended and the record keeps its new flags.  → createSubmessageHeartbeat_layout, createSubmessageHeartbeat_record
     { SubmsgHeartbeat_t h = hb(true, false, true, false); CDRMessage_t m; m.buffer.resize(4, 0xEE); m.w_pos = 4;

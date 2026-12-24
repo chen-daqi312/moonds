@@ -45,7 +45,7 @@ int main() {
         CHECK(out[0] == GAP);
         CHECK(out[1] == (en ? 0x01 : 0x00));
         const uint16_t L = static_cast<uint16_t>(body.size());
-        CHECK(en ? (out[2] == (L >> 8) && out[3] == (L & 0xFF)) : (out[2] == (L & 0xFF) && out[3] == (L >> 8)));
+        CHECK(out[2] == (L >> 8) && out[3] == (L & 0xFF));  // length in the output's order (BIGEND)
     }
     // createMessageGap: header with the 12-octet prefix, then the submessage.
     {

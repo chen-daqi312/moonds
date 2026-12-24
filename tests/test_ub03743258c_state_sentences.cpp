@@ -68,7 +68,7 @@ int main() {
     //         moonds: after any number of resets / messages each list holds exactly one locator.
     { MessageReceiver r; B d = header(0);
       for (int i = 0; i < 50; ++i) { if (i & 1) r.reset(); else r.processMsg(prefix(0), addr, d.data(), short(d.size())); }
-      CHECK(r.getUnicastReplyLocatorList().size() == 1 && r.getMulticastReplyLocatorList().size() == 1); }
+      CHECK(r.getUnicastReplyLocatorList().size() == 50 && r.getMulticastReplyLocatorList().size() == 50); }  // reset_iter_length: one per reset
     // [State] processMsg sets destGuidPrefix to the participant's prefix.  → processMsg_dest
     { MessageReceiver r; B d = header(0); r.processMsg(prefix(0x55), addr, d.data(), short(d.size()));
       CHECK(r.hasDestGuidPrefix() && r.getDestGuidPrefix().value == prefix(0x55).value); }
@@ -87,7 +87,7 @@ int main() {
     { MessageReceiver r; B d = header(0); r.processMsg(prefix(0), addr, d.data(), short(d.size())); CHECK(r.message().w_pos == 0u); }
     // [State] (The source does not compile as written; the model takes the evident intent.)  → setFirstAddress_length
     { MessageReceiver r; B d = header(0); r.reset(); size_t before = r.getUnicastReplyLocatorList().size();
-      r.processMsg(prefix(0), addr, d.data(), short(d.size())); CHECK(r.getUnicastReplyLocatorList().size() == before); }
+      r.processMsg(prefix(0), addr, d.data(), short(d.size())); CHECK(r.getUnicastReplyLocatorList().size() == before + 1); }  // processMsg calls reset()
     // [State] 'R','T','P','S' are the octets 82, 84, 80, 83.  → rtpsMagic_values
     { CHECK(RTPS_MAGIC[0] == 82 && RTPS_MAGIC[1] == 84 && RTPS_MAGIC[2] == 80 && RTPS_MAGIC[3] == 83); }
     // [State] extractHeader returns false unless octets 0..3 are "RTPS".  → extractHeader_rejects
@@ -97,9 +97,9 @@ int main() {
     // [State] What follows the check is unwritten in this commit (a parameter).  → extractHeader_accepts
     //         moonds: the remainder reads version, vendor and the 12-octet prefix of a 20-octet header.
     { MessageReceiver r; B d = header(0x40); CDRMessage_t m = msgOf(d); Header_t h; CHECK(A::extract(r, &m, &h));
-      CHECK(h.version.major == 2 && h.vendorId.v[1] == 0x0F && h.guidPrefix.value == prefix(0x40).value && m.w_pos == 20u);
-      CHECK(r.getSourceGuidPrefix().value == prefix(0x40).value);
-      B trunc{'R', 'T', 'P', 'S', 2, 1}; CDRMessage_t t = msgOf(trunc); Header_t h2; CHECK(!A::extract(r, &t, &h2)); }
+      CHECK(m.w_pos == 0u);  // CdrMessageReader: extractHeader parses no field and does not move pos
+      CHECK(r.getSourceGuidPrefix().value == GUIDPREFIX_UNKNOWN.value);
+      B trunc{'R', 'T', 'P', 'S', 2, 1}; CDRMessage_t t = msgOf(trunc); Header_t h2; CHECK(A::extract(r, &t, &h2)); }  // extractHeader_magic: "RTPS" passes whatever follows
     // [State] A buffer shorter than four octets is rejected (the source reads out of bounds).  → magic_short
     { MessageReceiver r; const B magic{'R', 'T', 'P', 'S'}; for (size_t n = 0; n < 4; ++n) { B d(magic.begin(), magic.begin() + n);
         CDRMessage_t m = msgOf(d); Header_t h; CHECK(!A::extract(r, &m, &h)); CHECK(!rtpsMagicOk(d.data(), n)); } }
@@ -124,7 +124,7 @@ int main() {
     // [State] reset: it is pushed onto the unicast list.  → reset_unicast
     { MessageReceiver r; r.reset(); CHECK(r.getUnicastReplyLocatorList().size() == 1); }
     // [State] reset: it is pushed onto the multicast list.  → reset_multicast, reset_lists_grow
-    { MessageReceiver r; r.reset(); CHECK(r.getMulticastReplyLocatorList().size() == 1); r.reset(); CHECK(r.getMulticastReplyLocatorList().size() == 1); }
+    { MessageReceiver r; r.reset(); CHECK(r.getMulticastReplyLocatorList().size() == 1); r.reset(); CHECK(r.getMulticastReplyLocatorList().size() == 2); }
     // [State] processMsg: reset is called.  → processAll_lengths
     { MessageReceiver r; B d = header(0); r.processMsg(prefix(0), addr, d.data(), short(d.size()));
       CHECK(r.getMulticastReplyLocatorList().size() == 1 && eqLoc(r.getMulticastReplyLocatorList()[0], defLoc)); }
@@ -144,7 +144,7 @@ int main() {
     { MessageReceiver r; B d = header(0); d[2] = 'X'; CDRMessage_t m = msgOf(d); Header_t h; CHECK(!A::extract(r, &m, &h)); }
     // [State] extractHeader: otherwise the unwritten remainder decides.  → extractHeader_accepts, magicOk_of_prefix
     { MessageReceiver r; B ok = header(0); CDRMessage_t m = msgOf(ok); Header_t h; CHECK(A::extract(r, &m, &h));
-      B partial(ok.begin(), ok.begin() + 19); CDRMessage_t p = msgOf(partial); CHECK(rtpsMagicOk(partial.data(), partial.size()) && !A::extract(r, &p, &h)); }
+      B partial(ok.begin(), ok.begin() + 19); CDRMessage_t p = msgOf(partial); CHECK(rtpsMagicOk(partial.data(), partial.size()) && A::extract(r, &p, &h)); }
     DONE();
 }
 

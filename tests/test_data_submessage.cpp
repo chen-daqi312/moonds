@@ -32,10 +32,10 @@ int main() {
         B body(out.begin() + 4, out.end());
         const bool big = f0;                                               // flag 0 set → BIGEND
         auto u16 = [big](uint16_t v) { return big ? B{octet(v >> 8), octet(v)} : B{octet(v), octet(v >> 8)}; };
-        // header: kind, flags as given, body length in flag-0 order
+        // header: kind, flags as given, body length in the output message's order
         CHECK(out[0] == DATA);
         CHECK(out[1] == d.SubmessageHeader.flagsOctet());
-        CHECK(sub(out, 2, 2) == u16(static_cast<uint16_t>(body.size())));
+        CHECK(sub(out, 2, 2) == (B{octet(body.size() >> 8), octet(body.size())}));  // CdrMessageWriter: length in the output's order (BIGEND)
         // fixed part: extra flags zero, octetsToInlineQos, readerId at 4, writerId at 8
         CHECK((sub(body, 0, 2) == B{0, 0}));
         CHECK(sub(body, 2, 2) == u16(RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG));

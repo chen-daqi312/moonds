@@ -79,6 +79,28 @@ public:
     /// The timestamp, or TIME_INVALID when haveTimestamp is clear.
     Time_t getTimestamp() const { return haveTimestamp ? timestamp : TIME_INVALID; }
 
+    // ---- Deserialization primitives (CdrMessageReader). The read position is msg->w_pos.
+    // Bounded reads fail (false, position unchanged) when pos + n >= max_size: with this
+    // non-strict bound the final n octets of a message are never readable.
+    /// Copies n octets from pos, without a bound check and without advancing (0 past the bytes held).
+    bool readData(CDRMessage_t* msg, octet* o, uint32_t length);
+    /// The same octets as readData, in reverse order.
+    bool readDataReversed(CDRMessage_t* msg, octet* o, uint32_t length);
+    /// Reads one octet; advances 1.
+    bool readOctet(CDRMessage_t* msg, octet* o);
+    /// Reads 16 bits in the message's byte order; advances 2.
+    bool readInt16(CDRMessage_t* msg, int16_t* i16);
+    /// Reads 32 bits in the message's byte order; advances 4.
+    bool readInt32(CDRMessage_t* msg, int32_t* lo);
+    /// Reads the same 32-bit pattern as readInt32, unsigned; advances 4.
+    bool readUInt32(CDRMessage_t* msg, uint32_t* ulo);
+    /// Copies four entity octets verbatim (no byte order); advances 4.
+    bool readEntityId(CDRMessage_t* msg, EntityId_t* id);
+    /// Checks 8 octets, then reads high (int32) and low (uint32); advances 8.
+    bool readSequenceNumber(CDRMessage_t* msg, SequenceNumber_t* sn);
+    /// Reads parameters up to PID_SENTINEL, appending them in order; false if a read fails.
+    bool readParameterList(CDRMessage_t* msg, std::vector<Parameter_t>* plist);
+
 private:
     CDRMessage_t msg;
     ProtocolVersion_t sourceVersion;

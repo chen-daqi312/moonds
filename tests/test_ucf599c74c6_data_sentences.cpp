@@ -119,7 +119,7 @@ int main() {
     { CHECK((tail(body(data(!F0_DEFAULT, false, true, false)), 12) == B{0xC3, 0xB2, 0xA1})); }
     // [Data] createSubmessageData: the submessage header is written with the body's w_pos as length.  → createSubmessageData_layout, dataBody_length
     { B be = sub(data(true, true, true, false)), le = sub(data(false, true, true, false));
-      CHECK(be[2] * 256u + be[3] == be.size() - 4); CHECK(le[3] * 256u + le[2] == le.size() - 4); }
+      CHECK(be[2] * 256u + be[3] == be.size() - 4); CHECK(le[2] * 256u + le[3] == le.size() - 4); }  // output order, not flag 0
     // [Data] createSubmessageData: the body is appended to the output message.  → createSubmessageData_prefix
     { CDRMessage_t m; C::addULong(&m, 0xDEADBEEFu); SubmsgData_t d = data(true, false, true, false); C::createSubmessageData(&m, &d);
       B all = bytes(m); CHECK((slice(all, 0, 4) == B{0xDE, 0xAD, 0xBE, 0xEF})); CHECK(tail(all, 4) == sub(data(true, false, true, false))); }

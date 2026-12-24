@@ -6,33 +6,35 @@ namespace moonds {
 namespace rtps {
 
 bool CDRMessageCreator::createSubmessageHeartbeat(CDRMessage_t* msg, SubmsgHeartbeat_t* SubM) {
-    // The body's byte order comes from the CURRENT header flag 0 (set → BIGEND, clear → LITTLEEND);
-    // it is read before the flags are updated, so endiannessFlag does not affect this call.
+    // The body goes into a fresh temporary, in its initial byte order, before any flag is looked
+    // at: readerId (4), writerId (4), firstSN (8), lastSN (8), count (4) = 28 octets.
     CDRMessage_t body;
-    body.msg_endian = SubM->SubmessageHeader.flags[0] ? BIGEND : LITTLEEND;
-
-    // readerId (0), writerId (4), firstSN (8), lastSN (16), count as CDR long (24): 28 bytes.
     addEntityId(&body, &SubM->readerId);
     addEntityId(&body, &SubM->writerId);
     addSequenceNumber(&body, &SubM->firstSN);
     addSequenceNumber(&body, &SubM->lastSN);
     addLong(&body, SubM->count);
 
-    // The body is exactly RTPSMESSAGE_HEARTBEAT_BODY_SIZE (28) octets.
-    if (body.w_pos != RTPSMESSAGE_HEARTBEAT_BODY_SIZE) return false;
+    // Flags octet reset to 0, then the 8-pass loop: bit 0 / BIGEND when endiannessFlag (LITTLEEND
+    // otherwise), bit 1 when finalFlag, bit 2 when livelinessFlag. One pass equals eight.
+    SubmessageHeader_t& sh = SubM->SubmessageHeader;
+    for (bool& f : sh.flags) f = false;
+    for (int i = 7; i >= 0; --i) {
+        if (SubM->endiannessFlag) { sh.flags[0] = true; body.msg_endian = BIGEND; }
+        else body.msg_endian = LITTLEEND;
+        if (SubM->finalFlag) sh.flags[1] = true;
+        if (SubM->livelinessFlag) sh.flags[2] = true;
+    }
 
-    // Record updated in place: flags 0,1,2 = endiannessFlag, finalFlag, livelinessFlag; 3..7 cleared;
-    // the submessage kind is untouched.
-    SubM->SubmessageHeader.flags[0] = SubM->endiannessFlag;
-    SubM->SubmessageHeader.flags[1] = SubM->finalFlag;
-    SubM->SubmessageHeader.flags[2] = SubM->livelinessFlag;
-    for (int i = 3; i < 8; ++i) SubM->SubmessageHeader.flags[i] = false;
-
-    // Submessage header (new flags, body w_pos as length), then the body appended.
-    SubM->SubmessageHeader.submessageLength = static_cast<uint16_t>(body.w_pos);
-    createSubmessageHeader(msg, &SubM->SubmessageHeader, static_cast<uint16_t>(body.w_pos));
+    // Submessage header: the id as the caller gave it, the computed flags, the body length in the
+    // output's byte order; then the body. The output length is set to its position.
+    sh.submessageLength = body.w_pos;
+    addOctet(msg, sh.submessageId);
+    addOctet(msg, sh.flagsOctet());
+    addUshort(msg, body.w_pos);
     appendMsg(msg, &body);
-    return true;
+    msg->length = msg->w_pos;
+    return true;  // the reference's catch(int) path is unreachable
 }
 
 bool CDRMessageCreator::createMessageHeartbeat(CDRMessage_t* msg, const GuidPrefix_t& guidprefix,
@@ -43,8 +45,11 @@ bool CDRMessageCreator::createMessageHeartbeat(CDRMessage_t* msg, const GuidPref
     createHeader(msg, &h);
     // The HEARTBEAT submessage is built in a fresh buffer and appended after the header.
     CDRMessage_t submsg;
+    submsg.msg_endian = BIGEND;  // a fresh big-endian temporary
     createSubmessageHeartbeat(&submsg, SubM);
     appendMsg(msg, &submsg);
+    // The length is set to the position.
+    msg->length = msg->w_pos;
     return true;
 }
 

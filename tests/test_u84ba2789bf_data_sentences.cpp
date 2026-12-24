@@ -29,9 +29,9 @@ int main() {
         // readerId then writerId at offsets 4 and 8; fixed part is 12 bytes; no QoS, no payload.
         CHECK(B(b.begin() + 4, b.begin() + 8) == B({1, 2, 3, 4}) && B(b.begin() + 8, b.begin() + 12) == B({5, 6, 7, 8}));
         CHECK(b.size() == 12);
-        // Submessage header: kind, flags octet, body length (in the order of flag 0); body appended after it.
+        // Submessage header: kind, flags octet, body length (in the output's order); body appended after it.
         CHECK(m.buffer[0] == DATA && m.buffer[1] == d.SubmessageHeader.flagsOctet());
-        CHECK(u16(m.buffer, 2, big) == 12 && m.w_pos == 16);
+        CHECK(u16(m.buffer, 2, true) == 12 && m.w_pos == 16);  // length in the output's order (BIGEND)
 
         // Flag 1: every parameter in order, closed by PID_SENTINEL and a zero ushort (12 + params + 4).
         CDRMessage_t q; SubmsgData_t dq = sample(big, true, false, false);
