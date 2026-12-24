@@ -1,0 +1,104 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 17698,
+    "started": "2026-12-24T02:33:13.274264641Z",
+    "renewed": "2026-12-24T06:19:42.249305681Z"
+  },
+  "version": 1,
+  "ref": "eProsima/Fast-DDS",
+  "ref_sha": "12e3188d667fa06debf55b556a52b7b9fce1c748",
+  "theory_hash": "92e57ccc3ee1",
+  "modules": {
+    "AckNackSubmessageSerialization.lean": {
+      "name": "AckNackSubmessageSerialization.lean",
+      "hash": "eb284b6c1993",
+      "bytes": 16772
+    },
+    "CdrMessageBuffer.lean": {
+      "name": "CdrMessageBuffer.lean",
+      "hash": "5f9a59f1b9ce",
+      "bytes": 27978
+    },
+    "DataSubmessageSerialization.lean": {
+      "name": "DataSubmessageSerialization.lean",
+      "hash": "42ad8e2fff02",
+      "bytes": 21176
+    },
+    "DebugBuildMakefile.lean": {
+      "name": "DebugBuildMakefile.lean",
+      "hash": "3894067ce5e5",
+      "bytes": 15555
+    },
+    "GapSubmessageSerialization.lean": {
+      "name": "GapSubmessageSerialization.lean",
+      "hash": "e623352db202",
+      "bytes": 15848
+    },
+    "HeartbeatSubmessageSerialization.lean": {
+      "name": "HeartbeatSubmessageSerialization.lean",
+      "hash": "fcf320913592",
+      "bytes": 17514
+    },
+    "MessageReceiverInterface.lean": {
+      "name": "MessageReceiverInterface.lean",
+      "hash": "204f23e85052",
+      "bytes": 8879
+    },
+    "MessageReceiverState.lean": {
+      "name": "MessageReceiverState.lean",
+      "hash": "af8c85c6ffc5",
+      "bytes": 20913
+    },
+    "ReleaseBuildMakefile.lean": {
+      "name": "ReleaseBuildMakefile.lean",
+      "hash": "8fac1dabdab1",
+      "bytes": 15573
+    },
+    "RtpsMessageTypes.lean": {
+      "name": "RtpsMessageTypes.lean",
+      "hash": "305a43cae9f4",
+      "bytes": 20879
+    }
+  },
+  "nodes": [
+    {
+      "id": "u19c0805d6a",
+      "modules": [
+        "AckNackSubmessageSerialization.lean",
+        "CdrMessageBuffer.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ucf599c74c6",
+      "modules": [
+        "DataSubmessageSerialization.lean",
+        "DebugBuildMakefile.lean",
+        "GapSubmessageSerialization.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "ub03743258c",
+      "modules": [
+        "HeartbeatSubmessageSerialization.lean",
+        "MessageReceiverInterface.lean",
+        "MessageReceiverState.lean",
+        "ReleaseBuildMakefile.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "uf9ee470544",
+      "modules": [
+        "RtpsMessageTypes.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
