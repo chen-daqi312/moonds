@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 17698,
     "started": "2026-12-24T02:33:13.274264641Z",
-    "renewed": "2026-12-24T06:34:37.586943944Z"
+    "renewed": "2026-12-24T06:42:47.23703053Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -128,6 +128,32 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "ub03743258c": {
+      "pushed": "einsteinOS/dev-d51a3af787",
+      "sha": "5d58ee7bcfd2e3e52907bb1d1b68422cd28f02eb",
+      "kernel": "executable e37bfcda4241",
+      "at": "2026-12-24T06:42:24.303630064Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "8e647500-4699-4845-bc3c-d1200ee8d43c",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/ub03743258c.tsv",
+        ".einsteinOS/verify/ub03743258c/build.sh",
+        ".einsteinOS/verify/ub03743258c/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/rtps/MessageReceiver.hpp",
+        "src/rtps/MessageReceiver.cpp",
+        "tests/test_ub03743258c_heartbeat_sentences.cpp",
+        "tests/test_ub03743258c_interface_sentences.cpp",
+        "tests/test_ub03743258c_release_makefile.sh",
+        "tests/test_ub03743258c_state_sentences.cpp"
+      ]
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
