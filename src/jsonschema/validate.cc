@@ -103,6 +103,95 @@ Error Resolved::validateDefaults() const {
   return Error();
 }
 
+// ---- array keywords (unit u6fdaef6a5b) ----
+// Each helper below implements named "Source semantics" sentences of the
+// draft 2020-12 array modules; state::validate calls them only for array
+// instances, which is how "non-arrays are ignored" (items S5, prefixItems S3,
+// minContains/maxContains S1 via the array gate, contains S3) holds.
+
+// validatePrefixItems: JsonSchemaPrefixItems S1 applies PrefixItems[i] to
+// element i (0-based); S2 leaves elements past the last schema alone; S4 a
+// boolean schema accepts (true) or rejects (false) its element; S5 is the
+// array gate above. JsonSchemaItems S2: only the first N elements are checked.
+// *end is 1 + the largest index evaluated, for annotations::noteEndIndex.
+static Error validatePrefixItems(state& st, const Value& instance, const Schema* schema,
+                                 const std::string& where, int* end) {
+  const auto& items = instance.as_array();
+  const int n = static_cast<int>(items.size());
+  const int np = static_cast<int>(schema->PrefixItems.size());
+  // Items are separate instances: their own annotations are not collected.
+  for (int i = 0; i < np && i < n; ++i)
+    if (Error e = st.validate(items[i], schema->PrefixItems[i].get(), nullptr))
+      return wrapf(e, where + ": prefixItems");
+  *end = std::min(np, n);
+  return Error();
+}
+
+// itemsStart: JsonSchemaItems S6, items starts after this schema's OWN
+// prefixItems only; prefixItems inside allOf/anyOf do not move it. S1: with no
+// prefixItems it is 0, so items applies to every element.
+static int itemsStart(const Schema* schema) { return static_cast<int>(schema->PrefixItems.size()); }
+
+// validateItems: JsonSchemaItems S1 applies Items to every element at index
+// >= itemsStart(schema); S3 so "items": false after N prefixItems rejects any
+// element N+; S4 "items": true / false accept / reject each such element.
+// *all reports that every item was evaluated (annotations::allItems).
+static Error validateItems(state& st, const Value& instance, const Schema* schema,
+                           const std::string& where, bool* all) {
+  *all = false;
+  if (!schema->Items) return Error();
+  const auto& items = instance.as_array();
+  const int n = static_cast<int>(items.size());
+  for (int i = itemsStart(schema); i < n; ++i)
+    if (Error e = st.validate(items[i], schema->Items.get(), nullptr)) return wrapf(e, where + ": items");
+  *all = true;
+  return Error();
+}
+
+// countContains: ContainsArrayMatching S1 counts the elements valid against
+// Contains, noting each matching index for unevaluatedItems. S4: the subschema
+// is applied as a whole, so "if": false inside it routes to "else", and the
+// count is independent of items (a separate conjunct in state::validate).
+static int countContains(state& st, const Value& instance, const Schema* schema, annotations* anns) {
+  const auto& items = instance.as_array();
+  const int n = static_cast<int>(items.size());
+  int count = 0;
+  for (int i = 0; i < n; ++i) {
+    if (!st.validate(items[i], schema->Contains.get(), nullptr)) {
+      ++count;
+      anns->noteIndex(i);
+    }
+  }
+  return count;
+}
+
+// checkMinContains: the lower bound on countContains.
+// ContainsArrayMatching S1: the bound is minContains, default 1; S2 hence an
+// empty array, or "contains": false (count 0), fails. JsonSchemaMinContains
+// S2: count must be >= N; S3: minContains 0 makes zero matches enough; S1:
+// without contains this is never called. Messages match validate.go.
+static Error checkMinContains(const Value& instance, const Schema* schema, int count, const std::string& where) {
+  if (count == 0 && (!schema->MinContains || *schema->MinContains > 0))
+    return Error(where + ": contains: " + instance.dump() + " does not have an item matching the schema");
+  if (schema->MinContains && count < *schema->MinContains)
+    return Error(where + ": minContains: contains validated " + std::to_string(count) + " items, less than " +
+                 std::to_string(*schema->MinContains));
+  return Error();
+}
+
+// checkMaxContains: the upper bound on countContains.
+// JsonSchemaMaxContains S1: without contains this is never called (a no-op);
+// S2: at most N matches, after checkMinContains required at least 1 (or
+// minContains); S4: both bounds apply, since state::validate runs both.
+// JsonSchemaMinContains S4: minContains 0 leaves only this bound; S5: with
+// minContains > maxContains no count passes both checks, so always invalid.
+static Error checkMaxContains(const Schema* schema, int count, const std::string& where) {
+  if (schema->MaxContains && count > *schema->MaxContains)
+    return Error(where + ": maxContains: contains validated " + std::to_string(count) + " items, greater than " +
+                 std::to_string(*schema->MaxContains));
+  return Error();
+}
+
 // ---- port: state::validate ----
 // validate validates instance against schema. If callerAnns is non-null and
 // validation succeeds, the annotations collected here (by this schema and its
@@ -220,32 +309,16 @@ Error state::validate(const Value& instance, const Schema* schema, annotations* 
   if (instance.is_array()) {
     auto& items = instance.as_array();
     const int n = static_cast<int>(items.size());
-    // Items are separate instances: their own annotations are not collected.
-    int np = static_cast<int>(schema->PrefixItems.size());
-    for (int i = 0; i < np && i < n; ++i)
-      if (Error e = validate(items[i], schema->PrefixItems[i].get(), nullptr)) return wrapf(e, where + ": prefixItems");
-    anns.noteEndIndex(std::min(np, n));
-    if (schema->Items) {
-      for (int i = np; i < n; ++i)
-        if (Error e = validate(items[i], schema->Items.get(), nullptr)) return wrapf(e, where + ": items");
-      anns.allItems = true;
-    }
-    int nContains = 0;
+    int prefixEnd = 0;
+    if (Error e = validatePrefixItems(*this, instance, schema, where, &prefixEnd)) return e;
+    anns.noteEndIndex(prefixEnd);
+    bool allItems = false;
+    if (Error e = validateItems(*this, instance, schema, where, &allItems)) return e;
+    if (allItems) anns.allItems = true;
     if (schema->Contains) {
-      for (int i = 0; i < n; ++i) {
-        if (!validate(items[i], schema->Contains.get(), nullptr)) {
-          ++nContains;
-          anns.noteIndex(i);
-        }
-      }
-      if (nContains == 0 && (!schema->MinContains || *schema->MinContains > 0))
-        return fail("contains: " + instance.dump() + " does not have an item matching the schema");
-      if (schema->MinContains && nContains < *schema->MinContains)
-        return fail("minContains: contains validated " + std::to_string(nContains) + " items, less than " +
-                    std::to_string(*schema->MinContains));
-      if (schema->MaxContains && nContains > *schema->MaxContains)
-        return fail("maxContains: contains validated " + std::to_string(nContains) + " items, greater than " +
-                    std::to_string(*schema->MaxContains));
+      const int nContains = countContains(*this, instance, schema, &anns);
+      if (Error e = checkMinContains(instance, schema, nContains, where)) return e;
+      if (Error e = checkMaxContains(schema, nContains, where)) return e;
     }
     if (schema->MinItems && n < *schema->MinItems)
       return fail("minItems: array length " + std::to_string(n) + " is less than " + std::to_string(*schema->MinItems));

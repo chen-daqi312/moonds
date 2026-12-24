@@ -253,6 +253,11 @@ bool Schema::IsRequired(const std::string& prop) const {
 // one too large for int64 (9e99) "cannot be unmarshaled into an int". A string
 // that looks like a decimal ("1.5") is "not a number"; any other non-number
 // cannot be unmarshaled into an int. null leaves the keyword absent.
+// Unit u6fdaef6a5b: this is the code behind JsonSchemaMaxContains S3 and
+// JsonSchemaMinContains S6 ("decimal maxContains/minContains is treated as its
+// integer part"): minContains/maxContains are std::optional<int64_t> filled by
+// fromValue through here, so 1.0 / 2.0 become 1 / 2 before checkMinContains /
+// checkMaxContains in validate.cc ever compare them.
 Error integer::UnmarshalJSON(const Value& data) {
   if (data.is_null()) return Error();
   if (data.is_string()) {

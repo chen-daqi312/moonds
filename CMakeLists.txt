@@ -443,3 +443,16 @@ uc7d_test(adk_package_version_sentences_test tests/adk/package_version_sentences
 uc7d_test(util_struct_field_json_info_sentences_test tests/util/struct_field_json_info_sentences_test.cc moonds_util)
 uc7d_test(jsonschema_type_schema_inference_sentences_test tests/jsonschema/type_schema_inference_sentences_test.cc moonds_jsonschema)
 uc7d_test(cli_json_schema_vendor_update_test tests/cli/json_schema_vendor_update_test.cc moonds_vendor)
+
+# unit u6fdaef6a5b: annotations.go, schema.go, validate.go (JsonSchemaItems,
+# JsonSchemaPrefixItems, JsonSchemaMaxContains, JsonSchemaMinContains,
+# ContainsArrayMatching). One test per module, one named group per sentence.
+set(U6FD_TESTS items_sentences prefix_items_sentences max_contains_sentences min_contains_sentences contains_sentences)
+if(BUILD_TESTING)
+  foreach(t ${U6FD_TESTS})
+    add_executable(jsonschema_${t}_test tests/jsonschema/${t}_test.cc)
+    target_link_libraries(jsonschema_${t}_test PRIVATE moonds_jsonschema)
+    target_compile_options(jsonschema_${t}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
+  endforeach()
+endif()
