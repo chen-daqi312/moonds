@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 35215,
     "started": "2026-12-24T14:21:09.321564794Z",
-    "renewed": "2026-12-24T15:43:55.587301253Z"
+    "renewed": "2026-12-24T23:27:14.700472083Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -115,52 +115,22 @@
       "unit_id": "u84ba2789bf"
     }
   },
-  "fix_attempts": {},
-  "last_failure": {},
-  "passed_pushed": {
+  "fix_attempts": {
+    "u16b21b206a": 1
+  },
+  "fail_history": {
+    "u16b21b206a": [
+      "review_fail"
+    ]
+  },
+  "last_failure": {
     "u16b21b206a": {
-      "pushed": "einsteinOS/dev-d9d856bb1a",
-      "sha": "5ebae829e4319b0d869a8bc323cc19c8856f5b9a",
-      "kernel": "executable e37bfcda4241",
-      "at": "2026-12-24T07:35:51.555526225Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "95219bb6-179a-48f8-82e7-92c070e2a054",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u16b21b206a.tsv",
-        ".einsteinOS/verify/u16b21b206a/build.sh",
-        ".einsteinOS/verify/u16b21b206a/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/rtps/MessageReceiver.hpp",
-        "src/rtps/CDRMessageCreator.cpp",
-        "src/rtps/HeartbeatMsg.cpp",
-        "src/rtps/MessageReceiver.cpp",
-        "tests/test_cdr_message_buffer.cpp",
-        "tests/test_data_submessage.cpp",
-        "tests/test_gap_submessage.cpp",
-        "tests/test_heartbeat_submessage.cpp",
-        "tests/test_message_receiver_state.cpp",
-        "tests/test_u16b21b206a_reader_sentences.cpp",
-        "tests/test_u84ba2789bf_data_sentences.cpp",
-        "tests/test_ub03743258c_heartbeat_sentences.cpp",
-        "tests/test_ub03743258c_interface_sentences.cpp",
-        "tests/test_ub03743258c_state_sentences.cpp",
-        "tests/test_ucf599c74c6_data_sentences.cpp",
-        "tests/test_ucf599c74c6_gap_sentences.cpp"
-      ]
+      "kind": "review_fail",
+      "text": "3 review conversations ended without a verdict",
+      "base_ref": "einsteinOS/dev-d9d856bb1a"
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "u16b21b206a": {
-      "compile": "pass",
-      "dev_conv": "95219bb6-179a-48f8-82e7-92c070e2a054",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p12367bd886",
