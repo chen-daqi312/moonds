@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 31455,
     "started": "2026-12-23T19:50:06.259737884Z",
-    "renewed": "2026-12-24T01:15:25.394929857Z"
+    "renewed": "2026-12-24T01:17:29.659566219Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -560,6 +560,11 @@
       "pass": true,
       "unit_id": "ubd33b6f60c"
     },
+    "JsonSchemaVendorUpdate.lean": {
+      "hash": "9ed864592552",
+      "pass": true,
+      "unit_id": "uc7d1330714"
+    },
     "LlmAgentRuntime.lean": {
       "hash": "9c2008d62e72",
       "pass": true,
@@ -570,59 +575,44 @@
       "pass": true,
       "unit_id": "u3fa5d4273e"
     },
+    "PackageVersion.lean": {
+      "hash": "1208f0d413d3",
+      "pass": true,
+      "unit_id": "uc7d1330714"
+    },
     "RunnerEntry.lean": {
       "hash": "1918399623fa",
       "pass": true,
       "unit_id": "u3fa5d4273e"
+    },
+    "RunnerEntryExt.lean": {
+      "hash": "92e99bb0f556",
+      "pass": true,
+      "unit_id": "uc7d1330714"
     },
     "SchemaReferenceResolution.lean": {
       "hash": "8adb4fe6e17c",
       "pass": true,
       "unit_id": "ubd33b6f60c"
     },
+    "StructFieldJsonInfo.lean": {
+      "hash": "165d5f71daa3",
+      "pass": true,
+      "unit_id": "uc7d1330714"
+    },
     "ToolContext.lean": {
       "hash": "ad4294b829bf",
       "pass": true,
       "unit_id": "u3fa5d4273e"
+    },
+    "TypeSchemaInference.lean": {
+      "hash": "43f62fad9857",
+      "pass": true,
+      "unit_id": "uc7d1330714"
     }
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "uc7d1330714": {
-      "pushed": "einsteinOS/dev-181bb49304",
-      "sha": "79562fd985befa9f6a32dd9b8a4c7fb9e0c2dd78",
-      "kernel": "executable b31f5f94fb34",
-      "at": "2026-12-24T01:13:27.701542093Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "2cd2db4e-2035-41be-8ddd-048e67a76b06",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/uc7d1330714.tsv",
-        ".einsteinOS/verify/uc7d1330714/build.sh",
-        ".einsteinOS/verify/uc7d1330714/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/cli/vendor_update.h",
-        "src/cli/vendor_update.cc",
-        "tests/adk/package_version_sentences_test.cc",
-        "tests/adk/runner_entry_ext_sentences_test.cc",
-        "tests/cli/json_schema_vendor_update_test.cc",
-        "tests/jsonschema/type_schema_inference_sentences_test.cc",
-        "tests/sentences.h",
-        "tests/util/struct_field_json_info_sentences_test.cc"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "uc7d1330714": {
-      "compile": "pass",
-      "dev_conv": "2cd2db4e-2035-41be-8ddd-048e67a76b06",
-      "smoke": "pass"
-    }
-  },
   "gates": "build+test+gpu+isa+port+integration"
 }
