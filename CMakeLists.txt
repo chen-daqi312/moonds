@@ -419,3 +419,27 @@ if(BUILD_TESTING)
     add_test(NAME jsonschema_${t}_test COMMAND jsonschema_${t}_test)
   endforeach()
 endif()
+
+# unit uc7d1330714: RunnerEntryExt (internal/runner/runner.go), PackageVersion
+# (adk.go), StructFieldJsonInfo (internal/util/util.go), TypeSchemaInference
+# (internal/jsonschema/infer.go), JsonSchemaVendorUpdate (internal/gen_test.go).
+# One test per module, one named group per sentence of its semantics.
+add_library(moonds_vendor src/cli/vendor_update.cc)
+target_include_directories(moonds_vendor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(moonds_vendor PRIVATE -Wall -Wextra -Werror)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9.1)
+  target_link_libraries(moonds_vendor PUBLIC stdc++fs)
+endif()
+macro(uc7d_test name src)
+  if(BUILD_TESTING)
+    add_executable(${name} ${src})
+    target_link_libraries(${name} PRIVATE ${ARGN})
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME ${name} COMMAND ${name})
+  endif()
+endmacro()
+uc7d_test(adk_runner_entry_ext_sentences_test tests/adk/runner_entry_ext_sentences_test.cc moonds_adk)
+uc7d_test(adk_package_version_sentences_test tests/adk/package_version_sentences_test.cc moonds_adk)
+uc7d_test(util_struct_field_json_info_sentences_test tests/util/struct_field_json_info_sentences_test.cc moonds_util)
+uc7d_test(jsonschema_type_schema_inference_sentences_test tests/jsonschema/type_schema_inference_sentences_test.cc moonds_jsonschema)
+uc7d_test(cli_json_schema_vendor_update_test tests/cli/json_schema_vendor_update_test.cc moonds_vendor)
