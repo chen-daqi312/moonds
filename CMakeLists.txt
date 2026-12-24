@@ -18,7 +18,7 @@ add_library(moonds_rtps
 target_include_directories(moonds_rtps PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 enable_testing()
-foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage test_gap_submessage test_heartbeat_submessage test_message_receiver_interface test_message_receiver_state test_port_headers)
+foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage test_gap_submessage test_heartbeat_submessage test_message_receiver_interface test_message_receiver_state test_port_headers test_u19c0805d6a_sentences)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
