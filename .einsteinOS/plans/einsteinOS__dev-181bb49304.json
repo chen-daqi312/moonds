@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 31455,
     "started": "2026-12-23T19:50:06.259737884Z",
-    "renewed": "2026-12-24T01:22:46.163336346Z"
+    "renewed": "2026-12-24T01:40:49.445239393Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -648,6 +648,33 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "u6fdaef6a5b": {
+      "pushed": "einsteinOS/dev-181bb49304",
+      "sha": "35741947a8ed674acd5d9cfc8081ded0acdafdba",
+      "kernel": "executable b31f5f94fb34",
+      "at": "2026-12-24T01:40:00.151497748Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "4f1e88e4-5af8-408b-98e7-af94b4448a8f",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u6fdaef6a5b.tsv",
+        ".einsteinOS/verify/u6fdaef6a5b/build.sh",
+        ".einsteinOS/verify/u6fdaef6a5b/test.sh",
+        "CMakeLists.txt",
+        "src/jsonschema/schema.cc",
+        "src/jsonschema/validate.cc",
+        "tests/jsonschema/contains_sentences_test.cc",
+        "tests/jsonschema/items_sentences_test.cc",
+        "tests/jsonschema/max_contains_sentences_test.cc",
+        "tests/jsonschema/min_contains_sentences_test.cc",
+        "tests/jsonschema/prefix_items_sentences_test.cc"
+      ]
+    }
+  },
   "infra_fails": 0,
   "gates": "build+test+gpu+isa+port+integration"
 }
