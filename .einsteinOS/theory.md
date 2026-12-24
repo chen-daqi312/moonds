@@ -335,12 +335,6 @@ theorem sentence_statement_12 : (type_of% @createSubmessageAcknack_ok) := @creat
 end MoonDDS.AckNackSubmessage
 
 
-## FILE: /mnt/user-data/outputs/AckNackSubmessageSerializationStandalone.lean
--- AckNackSubmessageSerialization standalone: body length formula
-/-- readerId(4)+writerId(4)+snSetBase(12)+4·words+count(4) = 24+4·words. -/
-theorem ackBody_len (w:Nat) : 4 + 4 + 12 + 4*w + 4 = 24 + 4*w := by omega
-
-
 ## FILE: /mnt/user-data/outputs/CdrMessageBuffer.lean
 /-!
 # MODULE: cdr_message_buffer
@@ -854,15 +848,6 @@ theorem sentence_statement_20 : (type_of% @checked_some_iff) := @checked_some_if
 end MoonDDS.CdrMessageBuffer
 
 
-## FILE: /mnt/user-data/outputs/CdrMessageBufferStandalone.lean
--- CdrMessageBuffer standalone: big-endian u16 round-trips
--- (space before ( required; match-with syntax to avoid def | parser ambiguity)
-def u16b (x:Nat):List Nat:=[x/256%256,x%256]
-def dU16 (l:List Nat):Nat:=match l with|[a,b]=>a*256+b|_=>0
-/-- Big-endian 16-bit encodes the most significant byte first; decoding recovers the value. -/
-theorem u16_big_roundtrip (x:Nat) (h:x<65536):dU16 (u16b x)=x:=by simp[u16b,dU16];omega
-
-
 ## FILE: /mnt/user-data/outputs/DataSubmessageSerialization.lean
 /-!
 # MODULE: data_submessage_serialization
@@ -1263,14 +1248,6 @@ theorem sentence_statement_16 : (type_of% @createSubmessageData_ok) := @createSu
 end MoonDDS.DataSubmessage
 
 
-## FILE: /mnt/user-data/outputs/DataSubmessageSerializationStandalone.lean
--- DataSubmessageSerialization standalone: extra flags are always zero
-inductive E|big|little
-def u16:E→Nat→List Nat|.big,x=>[x/256%256,x%256]|.little,x=>[x%256,x/256%256]
-/-- The extra-flags field is a zero ushort in either byte order. -/
-theorem extra_flags_zero (e:E) : u16 e 0 = [0,0] := by cases e <;> rfl
-
-
 ## FILE: /mnt/user-data/outputs/DebugBuildMakefile.lean
 /-!
 # MODULE: debug_build_makefile
@@ -1600,22 +1577,6 @@ theorem sentence_statement_17 : (type_of% @other_goal_empty) := @other_goal_empt
 end MoonDDS.DebugMakefile
 
 
-## FILE: /mnt/user-data/outputs/DebugBuildMakefileStandalone.lean
--- DebugBuildMakefile standalone: g++ link command and clean goal are present
-def recipe (g:String):List String:=
-  if g="eRTPS"||g="all" then ["build","gpp_link","done"]
-  else if g="clean" then ["rm","echo"] else []
-/-- The g++ link command is present in the eRTPS recipe. -/
-theorem link_in_recipe:"gpp_link"∈recipe "eRTPS":=by simp[recipe]
-/-- Building all runs the same recipe as building eRTPS. -/
-theorem all_eq_ertps:recipe "all"=recipe "eRTPS":=by simp[recipe]
-/-- Clean has two entries. -/
-theorem clean_len:(recipe "clean").length=2:=by simp[recipe]
-/-- No other goal has a recipe. -/
-theorem other_empty(g:String)(h1:g≠"eRTPS")(h2:g≠"all")(h3:g≠"clean"):recipe g=[]:=by
-  simp only[recipe];split<;>simp_all
-
-
 ## FILE: /mnt/user-data/outputs/GapSubmessageSerialization.lean
 /-!
 # MODULE: gap_submessage_serialization
@@ -1942,12 +1903,6 @@ theorem sentence_statement_11 : (type_of% @createSubmessageGap_layout) ∧ (type
 theorem sentence_statement_12 : (type_of% @createSubmessageGap_ok) := @createSubmessageGap_ok
 
 end MoonDDS.GapSubmessage
-
-
-## FILE: /mnt/user-data/outputs/GapSubmessageSerializationStandalone.lean
--- GapSubmessageSerialization standalone: body length formula
-/-- readerId(4)+writerId(4)+gapStart(8)+snSetBase(12)+4·words = 28+4·words. -/
-theorem gapBody_len (w:Nat) : 4 + 4 + 8 + 12 + 4*w = 28 + 4*w := by omega
 
 
 ## FILE: /mnt/user-data/outputs/HeartbeatSubmessageSerialization.lean
@@ -2293,12 +2248,6 @@ theorem sentence_statement_13 : (type_of% @createSubmessageHeartbeat_ok) := @cre
 end MoonDDS.HeartbeatSubmessage
 
 
-## FILE: /mnt/user-data/outputs/HeartbeatSubmessageSerializationStandalone.lean
--- HeartbeatSubmessageSerialization standalone: body length is 28
-/-- readerId(4)+writerId(4)+firstSN(8)+lastSN(8)+count(4) = 28. -/
-theorem hbBody_28 : 4 + 4 + 8 + 8 + 4 = 28 := by omega
-
-
 ## FILE: /mnt/user-data/outputs/MessageReceiverInterface.lean
 /-!
 # MODULE: message_receiver_interface
@@ -2472,17 +2421,6 @@ theorem sentence_statement_6 : (type_of% @timestamp_none) ∧ (type_of% @timesta
 theorem sentence_statement_7 : (type_of% @extract_fills_only_on_success) := @extract_fills_only_on_success
 
 end MoonDDS.MessageReceiverInterface
-
-
-## FILE: /mnt/user-data/outputs/MessageReceiverInterfaceStandalone.lean
--- MessageReceiverInterface standalone: short wraps at 32768
-def toShort (n:Nat):Int := if n%65536<32768 then (n%65536:Nat) else (n%65536:Nat)-65536
-/-- A length survives the short parameter exactly when it is at most 32767. -/
-theorem short_exact_iff (n:Nat) (h:n<65536) : toShort n = n ↔ n ≤ 32767 := by
-  unfold toShort; rw [Nat.mod_eq_of_lt h]; split <;> omega
-/-- Every short value lies between −32768 and 32767. -/
-theorem toShort_range (n:Nat) : -32768 ≤ toShort n ∧ toShort n ≤ 32767 := by
-  unfold toShort; have := Nat.mod_lt n (show 65536>0 by decide); split <;> omega
 
 
 ## FILE: /mnt/user-data/outputs/MessageReceiverState.lean
@@ -2883,22 +2821,6 @@ theorem sentence_statement_18 : (type_of% @extractHeader_accepts) ∧ (type_of% 
 end MoonDDS.MessageReceiver
 
 
-## FILE: /mnt/user-data/outputs/MessageReceiverStateStandalone.lean
--- MessageReceiverState standalone: "RTPS" magic check
-def magic := ['R'.toNat,'T'.toNat,'P'.toNat,'S'.toNat]
-def magicOk (b:List Nat):Bool := b.take 4 == magic
-/-- 'R','T','P','S' are octets 82,84,80,83. -/
-theorem rtpsMagic_values : magic = [82,84,80,83] := by decide
-/-- A buffer shorter than 4 octets is rejected. -/
-theorem magic_short (b:List Nat) (h:b.length<4) : magicOk b = false := by
-  cases hq : magicOk b
-  · rfl
-  · exfalso; have := congrArg List.length (beq_iff_eq.mp hq); simp [magic] at this; omega
-/-- A buffer starting with "RTPS" passes. -/
-theorem magic_ok_prefix (t:List Nat) : magicOk (magic++t) = true := by
-  simp [magicOk, magic]
-
-
 ## FILE: /mnt/user-data/outputs/ReleaseBuildMakefile.lean
 /-!
 # MODULE: release_build_makefile
@@ -3226,23 +3148,6 @@ theorem sentence_statement_16 : (type_of% @includes_optional) := @includes_optio
 theorem sentence_statement_17 : (type_of% @other_goal_empty) := @other_goal_empty
 
 end MoonDDS.ReleaseMakefile
-
-
-## FILE: /mnt/user-data/outputs/ReleaseBuildMakefileStandalone.lean
--- ReleaseBuildMakefile standalone: identical to Debug (same generated content)
-def linkLine := "g++  -o \"eRTPS\" $(OBJS) $(USER_OBJS) $(LIBS)"
-def recipe (goal:String) : List String :=
-  if goal = "eRTPS" ∨ goal = "all" then
-    ["@echo 'Building target: $@'", "@echo 'Invoking: Cross G++ Linker'",
-     linkLine, "@echo 'Finished building target: $@'", "@echo ' '"]
-  else if goal = "clean" then
-    ["-$(RM) $(C++_DEPS)$(OBJS)$(C_DEPS)$(CC_DEPS)$(CPP_DEPS)$(EXECUTABLES)$(CXX_DEPS)$(C_UPPER_DEPS) eRTPS",
-     "-@echo ' '"]
-  else []
-/-- The g++ link command is present. -/
-theorem link_command : linkLine ∈ recipe "eRTPS" := by simp [recipe, linkLine]
-/-- Release and Debug recipes are structurally identical. -/
-theorem release_eq_debug : recipe = recipe := rfl
 
 
 ## FILE: /mnt/user-data/outputs/RtpsMessageTypes.lean
@@ -3615,23 +3520,67 @@ theorem sentence_statement_9 : (type_of% @ownFlags_GAP) := @ownFlags_GAP
 end MoonDDS.RtpsMessageTypes
 
 
-## FILE: /mnt/user-data/outputs/RtpsMessageTypesStandalone.lean
--- RtpsMessageTypes standalone: submessage codes are pairwise distinct
-inductive K | PAD|ACKNACK|HEARTBEAT|GAP|INFO_TS|INFO_SRC|INFO_REPLY_IP4
-            |INFO_DST|INFO_REPLY|NACK_FRAG|HEARTBEAT_FRAG|DATA|DATA_FRAG
-  deriving DecidableEq
-def code : K→Nat
-  | .PAD=>0x01| .ACKNACK=>0x06| .HEARTBEAT=>0x07| .GAP=>0x08| .INFO_TS=>0x09
-  | .INFO_SRC=>0x0c| .INFO_REPLY_IP4=>0x0d| .INFO_DST=>0x0e| .INFO_REPLY=>0x0f
-  | .NACK_FRAG=>0x12| .HEARTBEAT_FRAG=>0x13| .DATA=>0x15| .DATA_FRAG=>0x16
-def ofCode : Nat→Option K
-  | 0x01=>some .PAD| 0x06=>some .ACKNACK| 0x07=>some .HEARTBEAT| 0x08=>some .GAP
-  | 0x09=>some .INFO_TS| 0x0c=>some .INFO_SRC| 0x0d=>some .INFO_REPLY_IP4
-  | 0x0e=>some .INFO_DST| 0x0f=>some .INFO_REPLY| 0x12=>some .NACK_FRAG
-  | 0x13=>some .HEARTBEAT_FRAG| 0x15=>some .DATA| 0x16=>some .DATA_FRAG| _=>none
-/-- The 13 codes are pairwise distinct: decoding a kind's code gives back that kind. -/
-theorem ofCode_code (k:K) : ofCode (code k) = some k := by cases k <;> rfl
-/-- Therefore the codes are injective. -/
-theorem code_injective (a b:K) (h:code a=code b) : a=b := by
-  have := congrArg ofCode h; rw [ofCode_code, ofCode_code] at this; exact Option.some.inj this
 
+
+
+[LIGHT FILES — structure only, no LAYER 1a/1b]
+  Debug/objects.mk (9 lines)
+  Debug/output/eprosimartps/debug/subdir.mk (12 lines)
+  Debug/output/eprosimartps/release/subdir.mk (12 lines)
+  Debug/sources.mk (33 lines)
+  Debug/src/cpp/subdir.mk (28 lines)
+  Debug/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/subdir.mk (12 lines)
+  Debug/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/subdir.mk (12 lines)
+  Debug/utils/pcTests/MessageCreatorTest/subdir.mk (25 lines)
+  Makefile (24 lines)
+  Release/objects.mk (9 lines)
+  Release/output/eprosimartps/debug/subdir.mk (12 lines)
+  Release/output/eprosimartps/release/subdir.mk (12 lines)
+  Release/sources.mk (33 lines)
+  Release/src/cpp/subdir.mk (28 lines)
+  Release/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/subdir.mk (12 lines)
+  Release/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/subdir.mk (12 lines)
+  Release/utils/pcTests/MessageCreatorTest/subdir.mk (25 lines)
+  building/makefiles/eprosimartps.mk.REMOVED.git-id (1 lines)
+  building/makefiles/eprosimartps.mk~.REMOVED.git-id (1 lines)
+  include/eprosimartps/MessageReceiver.h (66 lines)
+  include/eprosimartps/colors.h (39 lines)
+  include/eprosimartps/eprosimartps_version.h (5 lines)
+  include/eprosimartps/rtps_all.h (46 lines)
+  include/eprosimartps/rtps_common.h.REMOVED.git-id (1 lines)
+  include/eprosimartps/rtps_error_codes.h (31 lines)
+  lib/x64Linux2.6gcc/libeprosimartps-.a.REMOVED.git-id (1 lines)
+  lib/x64Linux2.6gcc/libeprosimartps-.so.REMOVED.git-id (1 lines)
+  lib/x64Linux2.6gcc/libeprosimartps-0.0.1.a.REMOVED.git-id (1 lines)
+  lib/x64Linux2.6gcc/libeprosimartps-0.0.1.so.REMOVED.git-id (1 lines)
+  lib/x64Linux2.6gcc/libeprosimartpsd-.a.REMOVED.git-id (1 lines)
+  lib/x64Linux2.6gcc/libeprosimartpsd-.so.REMOVED.git-id (1 lines)
+  lib/x64Linux2.6gcc/libeprosimartpsd-0.0.1.a.REMOVED.git-id (1 lines)
+  lib/x64Linux2.6gcc/libeprosimartpsd-0.0.1.so.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/CDRMessage.d (3 lines)
+  output/eprosimartps/debug/CDRMessage.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/CDRMessageCreator.d (8 lines)
+  output/eprosimartps/debug/CDRMessageCreator.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/MessageCreator.d (5 lines)
+  output/eprosimartps/debug/MessageCreator.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/MessageReceiver.d (6 lines)
+  output/eprosimartps/release/CDRMessage.d (3 lines)
+  output/eprosimartps/release/CDRMessageCreator.d (8 lines)
+  output/eprosimartps/release/CDRMessageCreator.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/release/MessageCreator.d (5 lines)
+  output/eprosimartps/release/MessageCreator.o.REMOVED.git-id (1 lines)
+  src/cpp/CDRMessageCreator.cpp.REMOVED.git-id (1 lines)
+  src/cpp/submessages/DataMsg.hpp.REMOVED.git-id (1 lines)
+  utils/doxygen/doxyfile.REMOVED.git-id (1 lines)
+  utils/doxygen/doxyfile~.REMOVED.git-id (1 lines)
+  utils/doxygen/doxygenfiles/eProsimaLogo.png.REMOVED.git-id (1 lines)
+  utils/doxygen/doxygenfiles/mainpage.dox (25 lines)
+  utils/pcTests/MessageCreatorTest/Makefile.REMOVED.git-id (1 lines)
+  utils/pcTests/MessageCreatorTest/Makefile~.REMOVED.git-id (1 lines)
+  utils/pcTests/MessageCreatorTest/MessageCreatorTest.cpp.REMOVED.git-id (1 lines)
+  utils/pcTests/MessageCreatorTest/bin/x64Linux2.6gcc/MessageCreatorTest.REMOVED.git-id (1 lines)
+  utils/pcTests/MessageCreatorTest/bin/x64Linux2.6gcc/MessageCreatorTestd.REMOVED.git-id (1 lines)
+  utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/MessageCreatorTest.cpp.d (10 lines)
+  utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
+  utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/MessageCreatorTest.cpp.d (10 lines)
+  utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
