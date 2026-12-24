@@ -403,7 +403,7 @@ endif()
 # DockerfileTextHelpers: text_helpers.go.
 uffb_test(cli_dockerfile_text_test tests/cli/dockerfile_text_test.cc)
 # EinsteinOSIntegration: the modules above used together with moonds_adk.
-uffb_test(einsteinos_integration_test tests/adk/einsteinos_integration_test.cc)
+uffb_test(ref_integration_test tests/adk/ref_integration_test.cc)
 if(BUILD_TESTING)
-  target_link_libraries(einsteinos_integration_test PRIVATE moonds_adk)
+  target_link_libraries(ref_integration_test PRIVATE moonds_adk)
 endif()

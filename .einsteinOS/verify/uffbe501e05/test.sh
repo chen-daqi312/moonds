@@ -5,7 +5,7 @@ OUT="${MOONDS_OUT_DIR:-$(dirname "$ROOT")/.moonds-out/$(basename "$ROOT")}"
 case "$OUT/" in "$ROOT"/*) echo "build dir $OUT is inside $ROOT" >&2; exit 2;; esac
 BUILD="$OUT/build"
 ASAN="$OUT/build-asan"
-TESTS="adk_version_test cli_utils_test cli_copyright_check_test cli_dockerfile_text_test einsteinos_integration_test"
+TESTS="adk_version_test cli_utils_test cli_copyright_check_test cli_dockerfile_text_test ref_integration_test"
 tree_sum() { (cd "$ROOT" && find . -path ./.git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha1sum | sha1sum | cut -d' ' -f1); }
 BEFORE="$(tree_sum)"
 bash "$(dirname "$0")/build.sh"

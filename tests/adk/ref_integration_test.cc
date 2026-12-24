@@ -115,5 +115,5 @@ int main() {
   auto got = mem.GetWithEvents(ctx, SessionGetRequest{"app", "u", "s1", 2, Time{}});
   CHECK(got.ok() && got.value().second.size() == 2 && got.value().second.back() == all.back());
   CHECK(mem.Events("app", "u", "s1").size() == 4);
-  CHECK_EXIT("einsteinos_integration_test");
+  CHECK_EXIT("ref_integration_test");
 }
