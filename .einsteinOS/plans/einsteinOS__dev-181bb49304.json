@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 31455,
     "started": "2026-12-23T19:50:06.259737884Z",
-    "renewed": "2026-12-24T00:53:29.023235696Z"
+    "renewed": "2026-12-24T00:59:23.564303551Z"
   },
   "version": 1,
   "ref": "gong-sisi2131/einsteinOS",
@@ -513,6 +513,11 @@
       "pass": true,
       "unit_id": "u3fa5d4273e"
     },
+    "AnchorResolution.lean": {
+      "hash": "5f59324ac960",
+      "pass": true,
+      "unit_id": "ubd33b6f60c"
+    },
     "EinsteinOSIntegration.lean": {
       "hash": "d6e42923dbb5",
       "pass": true,
@@ -533,6 +538,11 @@
       "pass": true,
       "unit_id": "u3fa5d4273e"
     },
+    "JsonPointerNavigation.lean": {
+      "hash": "c7aa8dff9ba3",
+      "pass": true,
+      "unit_id": "ubd33b6f60c"
+    },
     "LlmAgentRuntime.lean": {
       "hash": "9c2008d62e72",
       "pass": true,
@@ -548,6 +558,11 @@
       "pass": true,
       "unit_id": "u3fa5d4273e"
     },
+    "SchemaReferenceResolution.lean": {
+      "hash": "8adb4fe6e17c",
+      "pass": true,
+      "unit_id": "ubd33b6f60c"
+    },
     "ToolContext.lean": {
       "hash": "ad4294b829bf",
       "pass": true,
@@ -556,39 +571,6 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "ubd33b6f60c": {
-      "pushed": "einsteinOS/dev-181bb49304",
-      "sha": "2c0a60e57515b7f76aa6bfc89442b48c4152a36a",
-      "kernel": "executable b31f5f94fb34",
-      "at": "2026-12-24T00:51:12.988467043Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "5e21a38e-a410-4b7e-8496-1ba57a3ac01d",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/ubd33b6f60c.tsv",
-        ".einsteinOS/verify/ubd33b6f60c/build.sh",
-        ".einsteinOS/verify/ubd33b6f60c/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/jsonschema/json_pointer.h",
-        "src/jsonschema/json_pointer.cc",
-        "tests/jsonschema/anchor_resolution_test.cc",
-        "tests/jsonschema/json_pointer_navigation_test.cc",
-        "tests/jsonschema/schema_reference_sentences_test.cc",
-        "tests/jsonschema/sentence.h"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "ubd33b6f60c": {
-      "compile": "pass",
-      "dev_conv": "5e21a38e-a410-4b7e-8496-1ba57a3ac01d",
-      "smoke": "pass"
-    }
-  },
   "gates": "build+test+gpu+isa+port+integration"
 }
