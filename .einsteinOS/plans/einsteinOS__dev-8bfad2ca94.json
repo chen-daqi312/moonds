@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T17:04:02.213232212Z"
+    "renewed": "2026-12-25T17:14:38.416010806Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -137,6 +137,26 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "ubbb67b4172": {
+      "pushed": "einsteinOS/dev-8bfad2ca94",
+      "sha": "e5e0ccb417502dd7da7f4ca7436ec8a90138cc77",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T17:14:05.048779936Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "2f9d81de-ef32-4a91-9483-f190cdbae63b",
+        "smoke": "pass"
+      },
+      "changed": [
+        "include/moonds/rtps/CDRMessageCreator.hpp",
+        "src/rtps/AckNackMsg.cpp",
+        "src/rtps/HeartbeatMsg.cpp",
+        "tests/test_ubbb67b4172_heartbeat.cpp"
+      ]
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
