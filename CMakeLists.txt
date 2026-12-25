@@ -62,3 +62,10 @@ foreach(t test_u2ce3915a26_port test_u2ce3915a26_creator_contract_sentences test
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit ubbb67b4172: AckNack, Gap, Heartbeat and Data submessage theorem tests
+foreach(t test_ubbb67b4172_acknack test_ubbb67b4172_gap test_ubbb67b4172_heartbeat test_ubbb67b4172_data)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
