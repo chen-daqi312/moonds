@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T09:58:45.345119162Z"
+    "renewed": "2026-12-25T10:00:59.54898843Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -175,8 +175,7 @@
     "p828a0867bd": {
       "kind": "smoke_fail",
       "text": "test.sh exit=1: port table has 0 rows, want 22",
-      "base_ref": "einsteinOS/dev-01ca252b4b-wip-p828a0867bd",
-      "base_sha": "b42017a810dfeb76914b2714e4ec77f077ba403d"
+      "base_ref": ""
     },
     "p9facbf510a": {
       "kind": "missing",
@@ -184,33 +183,7 @@
       "base_ref": ""
     }
   },
-  "passed_pushed": {
-    "p828a0867bd": {
-      "pushed": "einsteinOS/dev-01ca252b4b",
-      "sha": "3b0d2dc3d1984584ab738ab6fc36ab46f90c3038",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T09:57:34.762790987Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "5ecd2c4e-245d-438b-a8c0-af672f402889",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/p828a0867bd.tsv",
-        ".einsteinOS/verify/p828a0867bd/test.sh",
-        "include/moonds/rtps_error_codes.h"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "p828a0867bd": {
-      "compile": "pass",
-      "dev_conv": "5ecd2c4e-245d-438b-a8c0-af672f402889",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
@@ -232,6 +205,7 @@
     }
   ],
   "port_pass": {
+    "p828a0867bd": true,
     "p9facbf510a": true
   },
   "verify_seen": {
