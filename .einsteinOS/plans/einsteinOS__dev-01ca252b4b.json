@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T07:10:14.696258054Z"
+    "renewed": "2026-12-25T07:23:25.190234145Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -145,12 +145,29 @@
       "base_ref": ""
     }
   },
-  "in_progress": {
+  "passed_pushed": {
     "u6c21f98c71": {
-      "kind": "",
-      "text": "",
-      "base_ref": "einsteinOS/dev-01ca252b4b-wip-u6c21f98c71",
-      "base_sha": "edc71dac28325372841c486781fcf644c46b7688"
+      "pushed": "einsteinOS/dev-01ca252b4b",
+      "sha": "e9023b878aa2ad9ef417661f1fdbc71e5816d3b3",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T07:22:50.818304494Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "634bf1f1-ff4a-4771-a70b-96b411939c2f",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u6c21f98c71.tsv",
+        ".einsteinOS/verify/u6c21f98c71/build.sh",
+        ".einsteinOS/verify/u6c21f98c71/test.sh",
+        "CMakeLists.txt",
+        "tests/test_u6c21f98c71_acknack_sentences.cpp",
+        "tests/test_u6c21f98c71_creator_contract_sentences.cpp",
+        "tests/test_u6c21f98c71_gap_sentences.cpp",
+        "tests/test_u6c21f98c71_heartbeat_sentences.cpp",
+        "tests/test_u6c21f98c71_receiver_sentences.cpp"
+      ]
     }
   },
   "infra_fails": 0,
