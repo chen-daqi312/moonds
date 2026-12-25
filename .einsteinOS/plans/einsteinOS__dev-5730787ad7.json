@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T15:34:24.360878093Z"
+    "renewed": "2026-12-25T15:36:28.046069973Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -156,8 +156,13 @@
       "unit_id": "u2ce3915a26"
     }
   },
-  "fix_attempts": {},
+  "fix_attempts": {
+    "p828a0867bd": 1
+  },
   "fail_history": {
+    "p828a0867bd": [
+      "review_fail"
+    ],
     "u2ce3915a26": [
       "missing"
     ],
@@ -165,32 +170,14 @@
       "missing"
     ]
   },
-  "last_failure": {},
-  "passed_pushed": {
+  "last_failure": {
     "p828a0867bd": {
-      "pushed": "einsteinOS/dev-5730787ad7",
-      "sha": "36a447d04c399be4207f0afd54d92f7796c8fff5",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T15:33:03.167983164Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "8c914a67-e17b-4eac-ad89-2efa4d691300",
-        "smoke": "pass"
-      },
-      "changed": [
-        "tests/test_p828a0867bd_port.cpp"
-      ]
+      "kind": "review_fail",
+      "text": "tests/test_p828a0867bd_port.cpp on the branch still has an empty main() with zero CHECKs, so smoke=pass verifies none of the 22 port rows; the dev's rewritten test never reached the branch",
+      "base_ref": "einsteinOS/dev-5730787ad7"
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "p828a0867bd": {
-      "compile": "pass",
-      "dev_conv": "8c914a67-e17b-4eac-ad89-2efa4d691300",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
