@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T04:37:49.410034337Z"
+    "renewed": "2026-12-25T04:38:12.33007963Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -163,6 +163,14 @@
     }
   },
   "infra_fails": 0,
+  "review_pending": {
+    "p12367bd886": {
+      "compile": "pass",
+      "dev_conv": "e5f15c72-319b-4dbf-b359-a7c61b4c5aac",
+      "existing_code": "true",
+      "smoke": "pass"
+    }
+  },
   "port_units": [
     {
       "id": "p12367bd886",
@@ -177,6 +185,7 @@
     }
   ],
   "verify_seen": {
+    "p12367bd886": true,
     "u3df8fa3581": true,
     "u79c2973e99": true
   },
