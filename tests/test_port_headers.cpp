@@ -21,6 +21,29 @@ static_assert(std::is_enum<moonds::rtps::Endianness_t>::value, "Endianness_t is 
 static_assert(sizeof(moonds::rtps::Endianness_t) == 1, "Endianness_t is one octet");
 static_assert(moonds::rtps::BIGEND == 1 && moonds::rtps::LITTLEEND == 0, "BIGEND=0x1, LITTLEEND=0x0");
 
+// Byte-length guards for colour macros — these encode the reference ESC[3Xm / ESC[3X;1m
+// format precisely and would have caught the previous ESC[0;3Xm / ESC[1;3Xm regression.
+// sizeof includes the NUL terminator.  ESC '[' params 'm' NUL.
+// DEF = ESC[m          → 3 bytes + NUL = 4
+static_assert(sizeof(DEF)      == 4, "DEF must be ESC[m (3 bytes)");
+// BRIGHT = ESC[1m      → 4 bytes + NUL = 5
+static_assert(sizeof(BRIGHT)   == 5, "BRIGHT must be ESC[1m (4 bytes)");
+// plain colours ESC[3Xm → 5 bytes + NUL = 6
+static_assert(sizeof(RED)      == 6, "RED must be ESC[31m (5 bytes)");
+static_assert(sizeof(GREEN)    == 6, "GREEN must be ESC[32m (5 bytes)");
+static_assert(sizeof(YELLOW)   == 6, "YELLOW must be ESC[33m (5 bytes)");
+static_assert(sizeof(BLUE)     == 6, "BLUE must be ESC[34m (5 bytes)");
+static_assert(sizeof(MAGENTA)  == 6, "MAGENTA must be ESC[35m (5 bytes)");
+static_assert(sizeof(CYAN)     == 6, "CYAN must be ESC[36m (5 bytes)");
+static_assert(sizeof(WHITE)    == 6, "WHITE must be ESC[37m (5 bytes)");
+// bold colours ESC[3X;1m → 7 bytes + NUL = 8
+static_assert(sizeof(B_RED)    == 8, "B_RED must be ESC[31;1m (7 bytes)");
+static_assert(sizeof(B_GREEN)  == 8, "B_GREEN must be ESC[32;1m (7 bytes)");
+static_assert(sizeof(B_YELLOW) == 8, "B_YELLOW must be ESC[33;1m (7 bytes)");
+static_assert(sizeof(B_BLUE)   == 8, "B_BLUE must be ESC[34;1m (7 bytes)");
+static_assert(sizeof(B_MAGENTA)== 8, "B_MAGENTA must be ESC[35;1m (7 bytes)");
+static_assert(sizeof(B_WHITE)  == 8, "B_WHITE must be ESC[37;1m (7 bytes)");
+
 static bool is_sgr(const char* s, const char* params) {
     return std::string(s) == std::string("\x1b[") + params + "m";
 }
