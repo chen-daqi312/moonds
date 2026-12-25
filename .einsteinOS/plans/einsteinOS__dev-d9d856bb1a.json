@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T03:30:23.684144214Z"
+    "renewed": "2026-12-25T03:37:00.784921335Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -147,10 +147,11 @@
     }
   },
   "fix_attempts": {
-    "p12367bd886": 1
+    "p12367bd886": 2
   },
   "fail_history": {
     "p12367bd886": [
+      "review_fail",
       "review_fail"
     ],
     "u16b21b206a": [
@@ -160,38 +161,11 @@
   "last_failure": {
     "p12367bd886": {
       "kind": "review_fail",
-      "text": "19 of 21 port-mapped definitions differ in value from the reference (version 0.0.1→1.5.0, ERR_CDRMESSAGE_BUFFER_FULL 101→0x01, all colour escapes changed); the test asserts the wrong values",
+      "text": "branch headers keep wrong values (colors ESC[0;3Xm/1;3Xm, version 1.5.0, ERR_CDRMESSAGE_BUFFER_FULL 0x01 vs reference ESC[3Xm/3X;1m, 0.0.1, 101); the dev-conversation fix was never pushed and the tests assert the wrong values",
       "base_ref": "einsteinOS/dev-d9d856bb1a"
     }
   },
-  "passed_pushed": {
-    "p12367bd886": {
-      "pushed": "einsteinOS/dev-d9d856bb1a",
-      "sha": "dbba143ee3101f93e4df673faac30cd5a863db43",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T03:29:38.604058012Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "4e98c3af-a306-4d3d-a720-a9da1a82e17f",
-        "smoke": "pass"
-      },
-      "changed": [
-        "include/moonds/colors.h",
-        "include/moonds/rtps_error_codes.h",
-        "include/moonds/version.h",
-        "tests/test_port_headers.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "p12367bd886": {
-      "compile": "pass",
-      "dev_conv": "4e98c3af-a306-4d3d-a720-a9da1a82e17f",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p12367bd886",
