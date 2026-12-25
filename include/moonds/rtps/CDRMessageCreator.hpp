@@ -9,7 +9,8 @@
 namespace moonds {
 namespace rtps {
 
-constexpr uint32_t RTPSMESSAGE_MAX_SIZE = 65500;
+/// Default capacity of a CDRMessage_t (RtpsMessageTypes / CdrMessageBuffer: 2048).
+constexpr uint32_t RTPSMESSAGE_MAX_SIZE = 2048;
 
 /// A uint16 field store keeps the value modulo 65536 (RtpsMessageTypes: storeU16).
 constexpr uint16_t storeU16(uint32_t n) { return static_cast<uint16_t>(n % 65536u); }
@@ -30,6 +31,8 @@ struct CDRMessage_t {
     explicit CDRMessage_t(uint32_t size) : max_size(storeU16(size)) { buffer.reserve(max_size); }
     ~CDRMessage_t() { release(); }
 
+    /// Number of frees the destructor performs now: 1 with a buffer, 0 without.
+    int dtorFrees() const { return hasBuffer() ? 1 : 0; }
     /// A fresh message has no buffer (no storage allocated).
     bool hasBuffer() const { return buffer.capacity() != 0; }
     /// The destructor's step: frees the buffer only when there is one; otherwise nothing happens.
@@ -43,6 +46,10 @@ struct CDRMessage_t {
 /// Every add* returns true exactly when the write fits in max_size; on false nothing is written.
 class CDRMessageCreator {
 public:
+    /// Holds no state of its own: every operation is static.
+    CDRMessageCreator();
+    /// Releases nothing: there is nothing owned.
+    virtual ~CDRMessageCreator();
     // buffer lifecycle
     static bool initCDRMsg(CDRMessage_t* msg, uint32_t size);
     static bool initCDRMsg(CDRMessage_t* msg);

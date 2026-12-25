@@ -43,7 +43,9 @@ bool CDRMessageCreator::createMessageHeartbeat(CDRMessage_t* msg, const GuidPref
     // A default RTPS header with the 12-octet GUID prefix is written first.
     Header_t h;
     h.guidPrefix = guidprefix;
-    createHeader(msg, &h);
+    CDRMessage_t header;  // the header gets its own 20-octet buffer
+    createHeader(&header, &h);
+    appendMsg(msg, &header);
     // The HEARTBEAT submessage is built in a fresh buffer and appended after the header.
     CDRMessage_t submsg;
     submsg.msg_endian = BIGEND;  // a fresh big-endian temporary

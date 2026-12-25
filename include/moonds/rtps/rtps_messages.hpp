@@ -35,6 +35,7 @@ constexpr ProtocolVersion_t PROTOCOLVERSION{2, 1};
 constexpr VendorId_t VENDORID_UNKNOWN{};
 
 struct GuidPrefix_t { std::array<octet, 12> value{}; };
+static_assert(sizeof(GuidPrefix_t) == 12, "a GUID prefix is 12 octets");
 
 /// Three key octets and a kind octet; written raw, in order, in either byte order.
 struct EntityId_t {
@@ -63,6 +64,10 @@ struct Parameter_t {
 };
 
 /// RTPS header: "RTPS", version, vendor, GUID prefix.
+/// Header_t() defaults to PROTOCOLVERSION (2.1) and VENDORID_UNKNOWN ({0,0}); the prefix is 12 octets.
+/// On the wire it is magic(4) + version(2) + vendor(2) + prefix(12) octets.
+constexpr uint16_t RTPSMESSAGE_HEADER_SIZE = 4 + 2 + 2 + 12;
+static_assert(RTPSMESSAGE_HEADER_SIZE == 20, "the RTPS header is 20 octets");
 struct Header_t {
     ProtocolVersion_t version;
     VendorId_t vendorId;
@@ -81,7 +86,7 @@ inline bool operator!=(const Header_t& a, const Header_t& b) { return !(a == b);
 
 /// Submessage kinds and their one-octet wire codes.
 enum SubmessageKind : octet {
-    PAD = 0x01,
+    SUBMSG_PAD = 0x01,
     ACKNACK = 0x06,
     HEARTBEAT = 0x07,
     GAP = 0x08,
@@ -92,9 +97,14 @@ enum SubmessageKind : octet {
     INFO_REPLY = 0x0f,
     NACK_FRAG = 0x12,
     HEARTBEAT_FRAG = 0x13,
-    DATA = 0x15,
+    SUBMSG_DATA = 0x15,
     DATA_FRAG = 0x16
 };
+
+/// Submessage id macros: each names its SubmessageKind enumerator (rtps_messages.h defines
+/// the ids as macros; moonds keeps the typed enumerator behind each one).
+#define PAD SUBMSG_PAD  // 0x01
+#define DATA SUBMSG_DATA  // 0x15
 
 /// The thirteen kinds, in declaration order.
 constexpr SubmessageKind kAllSubmessageKinds[13] = {PAD, ACKNACK, HEARTBEAT, GAP, INFO_TS, INFO_SRC,
@@ -124,14 +134,22 @@ inline bool submessageKindFromCode(octet code, SubmessageKind* kind) {
     }
 }
 
-/// Submessage header: kind, 16-bit length, eight flags (flag i is bit i of the flags octet).
+/// BIT(i): the i-th flag bit for i <= 7 (1, 2, 4, ..., 128) and 0 beyond, so any OR of them is an octet.
+constexpr octet BIT(int i) { return (i >= 0 && i <= 7) ? static_cast<octet>(1u << i) : octet{0}; }
+static_assert(BIT(0) == 1 && BIT(1) == 2 && BIT(2) == 4 && BIT(3) == 8 && BIT(7) == 128 && BIT(8) == 0, "BIT values");
+
+/// The submessage header occupies id(1) + flags(1) + length(2) octets.
+constexpr uint16_t RTPSMESSAGE_SUBMESSAGEHEADER_SIZE = 1 + 1 + 2;
+static_assert(RTPSMESSAGE_SUBMESSAGEHEADER_SIZE == 4, "the submessage header is 4 octets");
+
+/// Submessage header: id (octet), 16-bit length, eight flags (flag i is BIT(i) of the flags octet).
 struct SubmessageHeader_t {
     octet submessageId = PAD;
     uint16_t submessageLength = 0;
     bool flags[8] = {false, false, false, false, false, false, false, false};
     octet flagsOctet() const {
         octet o = 0;
-        for (int i = 0; i < 8; ++i) if (flags[i]) o |= static_cast<octet>(1u << i);
+        for (int i = 0; i < 8; ++i) if (flags[i]) o |= BIT(i);
         return o;
     }
 };
@@ -147,6 +165,11 @@ struct SubmsgData_t {
     /// DATA carries four flags, endianness first.
     static constexpr int kNumFlags = 4;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, inlineQosFlag, dataFlag, keyFlag}}; }
+    /// The flags octet from the bool fields: E = BIT(0), Q = BIT(1), D = BIT(2), K = BIT(3).
+    octet headerFlags() const {
+        return static_cast<octet>((endiannessFlag ? BIT(0) : 0) | (inlineQosFlag ? BIT(1) : 0) |
+                                  (dataFlag ? BIT(2) : 0) | (keyFlag ? BIT(3) : 0));
+    }
 };
 
 struct SubmsgHeartbeat_t {
@@ -159,6 +182,10 @@ struct SubmsgHeartbeat_t {
     /// HEARTBEAT carries three flags, endianness first.
     static constexpr int kNumFlags = 3;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, finalFlag, livelinessFlag}}; }
+    /// The flags octet from the bool fields: E = BIT(0), F = BIT(1), L = BIT(2).
+    octet headerFlags() const {
+        return static_cast<octet>((endiannessFlag ? BIT(0) : 0) | (finalFlag ? BIT(1) : 0) | (livelinessFlag ? BIT(2) : 0));
+    }
 };
 
 struct SubmsgAcknack_t {
@@ -171,6 +198,8 @@ struct SubmsgAcknack_t {
     /// ACKNACK carries two flags, endianness first.
     static constexpr int kNumFlags = 2;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, finalFlag}}; }
+    /// The flags octet from the bool fields: E = BIT(0), F = BIT(1).
+    octet headerFlags() const { return static_cast<octet>((endiannessFlag ? BIT(0) : 0) | (finalFlag ? BIT(1) : 0)); }
 };
 
 struct SubmsgGap_t {
@@ -183,6 +212,22 @@ struct SubmsgGap_t {
     /// GAP carries only the endianness flag.
     static constexpr int kNumFlags = 1;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag}}; }
+    /// The flags octet from the bool field: only E = BIT(0).
+    octet headerFlags() const { return endiannessFlag ? BIT(0) : octet{0}; }
+};
+
+/// RTPS time: signed seconds and an unsigned 2^-32 s fraction (8 octets on the wire).
+struct Time_t {
+    int32_t seconds = 0;
+    uint32_t fraction = 0;
+};
+
+/// INFO_TS submessage: its header and a timestamp; it carries no boolean flag fields.
+struct SubmsgInfoTS_t {
+    SubmessageHeader_t SubmessageHeader;
+    Time_t timestamp;
+    SubmsgInfoTS_t() { SubmessageHeader.submessageId = INFO_TS; }
+    static constexpr int kNumFlags = 0;
 };
 
 }  // namespace rtps

@@ -40,7 +40,9 @@ bool CDRMessageCreator::createMessageGap(CDRMessage_t* msg, const GuidPrefix_t& 
     // A default RTPS header (protocol version, vendor unknown) with the 12-octet GUID prefix.
     Header_t h;
     h.guidPrefix = guidprefix;
-    createHeader(msg, &h);
+    CDRMessage_t header;  // the header gets its own 20-octet buffer
+    createHeader(&header, &h);
+    appendMsg(msg, &header);
     // The GAP submessage is built in a fresh big-endian temporary and appended.
     CDRMessage_t submsg;
     submsg.msg_endian = BIGEND;
