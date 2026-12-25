@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T11:09:52.691751501Z"
+    "renewed": "2026-12-25T11:35:15.022737043Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -88,7 +88,8 @@
         "RtpsMessageCreatorContract.lean",
         "RtpsMessageReceiver.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "c7aeed99-db2a-4f82-a837-3ebc1e4cd6c2"
     },
     {
       "id": "uf9ee470544",
@@ -120,14 +121,20 @@
       "unit_id": "u912dd08698"
     }
   },
-  "fix_attempts": {},
-  "last_failure": {},
-  "in_progress": {
+  "fix_attempts": {
+    "uad49ca4660": 1
+  },
+  "fail_history": {
+    "uad49ca4660": [
+      "missing"
+    ]
+  },
+  "last_failure": {
     "uad49ca4660": {
-      "kind": "",
-      "text": "",
+      "kind": "missing",
+      "text": "no build.sh was written; the unit cannot be verified",
       "base_ref": "einsteinOS/dev-10a42aa973-wip-uad49ca4660",
-      "base_sha": "8263a2bf4fd3ff2a7ba6d6d1b2c5e6c7cb775da8"
+      "base_sha": "ff84ea80295ee242de76802ba6def5af195bbf5c"
     }
   },
   "infra_fails": 0,
