@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T15:30:38.43932231Z"
+    "renewed": "2026-12-25T15:31:23.962481797Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -166,6 +166,14 @@
     ]
   },
   "last_failure": {},
+  "in_progress": {
+    "p828a0867bd": {
+      "kind": "compile_fail",
+      "text": "[THE COMPILER'S ERRORS — every 'error:' line of build.sh's whole output, each with the two lines after it and the notes that follow it, each with its two]\n/tmp/einsteinos_verify_p828a0867bd/tests/test_port_headers.cpp:18:42: error: static assertion failed: ERR_CDRMESSAGE_BUFFER_FULL\n   18 | static_assert(ERR_CDRMESSAGE_BUFFER_FULL == 101, \"ERR_CDRMESSAGE_BUFFER_FULL\");\n/tmp/einsteinos_verify_p828a0867bd/tests/test_u912dd08698_data_sentences.cpp: In function 'int main()':\n[THE END OF build.sh'S OUTPUT]\n…tences.cpp: In function 'int main()':\n/tmp/einsteinos_verify_p828a0867bd/tests/test_u912dd08698_data_sentences.cpp:66:9: warning: this 'for' clause does not guard... [-Wmisleading-indentation]\n   66 |         for(const auto\u0026 p:d.inlineQos) qs+=4+p.value.size(); qs+=4;\n      |         ^~~\n/tmp/einsteinos_verify_p828a0867bd/tests/test_u912dd08698_data_sentences.cpp:66:62: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'for'\n   66 |         for(const auto\u0026 p:d.inlineQos) qs+=4+p.value.size(); qs+=4;\n      |                                                              ^~\nmake[2]: *** [CMakeFiles/test_port_headers.dir/build.make:76: CMakeFiles/test_port_headers.dir/tests/test_port_headers.cpp.o] Error 1\nmake[1]: *** [CMakeFiles/Makefile2:335: CMakeFiles/test_port_headers.dir/all] Error 2\nmake[1]: *** Waiting for unfinished jobs....\n/tmp/einsteinos_verify_p828a0867bd/tests/test_p828a0867bd_port.cpp:12:13: warning: 'bool is_sgr(const char*, const char*)' defined but not used [-Wunused-function]\n   12 | static bool is_sgr(const char* s, const char* params) {\n      |             ^~~~~~\n[ 84%] Linking CXX executable test_p828a0867bd_port\n[ 84%] Built target test_p828a0867bd_port\n[ 85%] Linking CXX executable test_u2ce3915a26_creator_contract_sentences\n[ 86%] Linking CXX executable test_uad49ca4660_header_encoding_sentences\n[ 86%] Built target test_u2ce3915a26_creator_contract_sentences\n[ 86%] Built target test_uad49ca4660_header_encoding_sentences\n[ 87%] Linking CXX executable test_u912dd08698_buffer_sentences\n[ 88%] Linking CXX executable test_u2ce3915a26_port\n[ 89%] Linking CXX executable test_uad49ca4660_heartbeat_sentences\n[ 90%] Linking CXX executable test_uad49ca4660_receiver_sentences\n[ 90%] Built target test_u912dd08698_buffer_sentences\n[ 91%] Linking CXX executable test_u912dd08698_acknack_sentences\n[ 91%] Built target test_u2ce3915a26_port\n[ 91%] Built target test_uad49ca4660_heartbeat_sentences\n[ 91%] Built target test_uad49ca4660_receiver_sentences\n[ 91%] Built target test_u912dd08698_acknack_sentences\n[ 92%] Linking CXX executable test_uad49ca4660_creator_contract_sentences\n[ 93%] Linking CXX executable test_ubbb67b4172_heartbeat\n[ 93%] Built target test_uad49ca4660_creator_contract_sentences\n[ 94%] Linking CXX executable test_uad49ca4660_gap_sentences\n[ 94%] Built target test_ubbb67b4172_heartbeat\n[ 95%] Linking CXX executable test_ubbb67b4172_gap\n[ 95%] Built target test_uad49ca4660_gap_sentences\n[ 96%] Linking CXX executable test_u2ce3915a26_receiver_sentences\n[ 97%] Linking CXX executable test_ubbb67b4172_acknack\n[ 97%] Built target test_ubbb67b4172_gap\n[ 97%] Built target test_u2ce3915a26_receiver_sentences\n[ 97%] Built target test_ubbb67b4172_acknack\n[ 98%] Linking CXX executable test_u912dd08698_data_sentences\n[ 98%] Built target test_u912dd08698_data_sentences\n[ 99%] Linking CXX executable test_ubbb67b4172_data\n[ 99%] Built target test_ubbb67b4172_data\nmake: *** [Makefile:101: all] Error 2",
+      "base_ref": "einsteinOS/dev-5730787ad7-wip-p828a0867bd",
+      "base_sha": "c4ca89331e1c3da0c05efba15df878ea0fe0d3ce"
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
