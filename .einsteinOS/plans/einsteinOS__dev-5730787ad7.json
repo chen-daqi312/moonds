@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T14:42:20.515435736Z"
+    "renewed": "2026-12-25T14:48:28.674723567Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -124,6 +124,27 @@
       "text": "no build.sh was written; the unit cannot be verified",
       "base_ref": "einsteinOS/dev-5730787ad7-wip-u2ce3915a26",
       "base_sha": "9f32f77546257a0ec79e0946ae18a6b9f234c7e0"
+    }
+  },
+  "passed_pushed": {
+    "u2ce3915a26": {
+      "pushed": "einsteinOS/dev-5730787ad7",
+      "sha": "3eb00b6ef41692f5c9f12e9e9a21c3f1a7686216",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T14:47:34.516454031Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "f12a64f0-301b-4011-b078-3122964560e9",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u2ce3915a26.tsv",
+        ".einsteinOS/verify/u2ce3915a26/build.sh",
+        ".einsteinOS/verify/u2ce3915a26/test.sh",
+        "CMakeLists.txt",
+        "tests/test_u2ce3915a26_port.cpp"
+      ]
     }
   },
   "infra_fails": 0,
