@@ -1,1 +1,4 @@
+include/eprosimartps/eprosimartps_version.h	VERSION_MAJOR	include/moonds/version.h	VERSION_MAJOR
 include/eprosimartps/eprosimartps_version.h	VERSION_MINOR	include/moonds/version.h	VERSION_MINOR
+include/eprosimartps/eprosimartps_version.h	VERSION_RELEA	include/moonds/version.h	VERSION_RELEA
+include/eprosimartps/eprosimartps_version.h	VERSION_STR	include/moonds/version.h	VERSION_STR
