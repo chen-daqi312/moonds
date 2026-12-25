@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T07:39:14.916742758Z"
+    "renewed": "2026-12-25T07:46:19.609373484Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -100,6 +100,11 @@
     }
   ],
   "state": {
+    "AckNackSubmessage.lean": {
+      "hash": "d19cd9e1a227",
+      "pass": true,
+      "unit_id": "u6c21f98c71"
+    },
     "CdrMessageBuffer.lean": {
       "hash": "c035274ae162",
       "pass": true,
@@ -115,6 +120,16 @@
       "pass": true,
       "unit_id": "ucec9b78453"
     },
+    "GapSubmessage.lean": {
+      "hash": "777468ab2054",
+      "pass": true,
+      "unit_id": "u6c21f98c71"
+    },
+    "HeartbeatSubmessage.lean": {
+      "hash": "c6572e4c3678",
+      "pass": true,
+      "unit_id": "u6c21f98c71"
+    },
     "ReleaseBuildMakefile.lean": {
       "hash": "8fac1dabdab1",
       "pass": true,
@@ -125,6 +140,16 @@
       "pass": true,
       "unit_id": "u9efc490542"
     },
+    "RtpsMessageCreatorContract.lean": {
+      "hash": "cb679360fe1f",
+      "pass": true,
+      "unit_id": "u6c21f98c71"
+    },
+    "RtpsMessageReceiver.lean": {
+      "hash": "61bfb40f8f54",
+      "pass": true,
+      "unit_id": "u6c21f98c71"
+    },
     "RtpsMessageTypes.lean": {
       "hash": "cdde18ebf285",
       "pass": true,
@@ -132,8 +157,7 @@
     }
   },
   "fix_attempts": {
-    "p9facbf510a": 1,
-    "u6c21f98c71": 1
+    "p9facbf510a": 1
   },
   "fail_history": {
     "p9facbf510a": [
@@ -148,51 +172,9 @@
       "kind": "missing",
       "text": "no build.sh was written; the unit cannot be verified",
       "base_ref": ""
-    },
-    "u6c21f98c71": {
-      "kind": "review_fail",
-      "text": "receiver tests encode behaviour that contradicts the theory (reset_idempotent asserts growth, beginMsg_too_short not rejected), and the dev run searched the machine for credentials",
-      "base_ref": "einsteinOS/dev-01ca252b4b"
-    }
-  },
-  "passed_pushed": {
-    "u6c21f98c71": {
-      "pushed": "einsteinOS/dev-01ca252b4b",
-      "sha": "198d4d46aff07cc21c5c456fc036da235b040364",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T07:38:04.486412727Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "b43f1527-acfb-44f3-bb07-912d263cdae4",
-        "smoke": "pass"
-      },
-      "changed": [
-        "CMakeLists.txt",
-        "include/moonds/rtps/MessageReceiver.hpp",
-        "src/rtps/MessageReceiver.cpp",
-        "tests/test_u16b21b206a_reader_sentences.cpp",
-        "tests/test_u6c21f98c71_receiver_sentences.cpp",
-        "tests/test_u79c2973e99_reader_sentences.cpp"
-      ],
-      "removed": [
-        "tests/test_message_receiver_interface.cpp",
-        "tests/test_message_receiver_state.cpp",
-        "tests/test_u16b21b206a_state_sentences.cpp",
-        "tests/test_u3df8fa3581_state_sentences.cpp",
-        "tests/test_ub03743258c_interface_sentences.cpp",
-        "tests/test_ub03743258c_state_sentences.cpp"
-      ]
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "u6c21f98c71": {
-      "compile": "pass",
-      "dev_conv": "b43f1527-acfb-44f3-bb07-912d263cdae4",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
