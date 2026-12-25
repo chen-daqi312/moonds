@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T06:18:28.298365849Z"
+    "renewed": "2026-12-25T06:39:57.880268046Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -127,10 +127,10 @@
   },
   "in_progress": {
     "u9efc490542": {
-      "kind": "",
-      "text": "",
+      "kind": "port_count_in_script",
+      "text": "port_count_in_script: .einsteinOS/verify/u9efc490542/test.sh (line 11, 12) read the port map — the kernel checks .einsteinOS/port/u9efc490542.tsv against the 29 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)\nport_incomplete: 2 of the 29 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  src/cpp/CDRMessageCreator.cpp func CDRMessageCreator::CDRMessageCreator → src/rtps/CDRMessageCreator.cpp:CDRMessageCreator::CDRMessageCreator: only declared there — a function's counterpart is its definition, with its body, in the file the row names\n  src/cpp/CDRMessageCreator.cpp func CDRMessageCreator::~CDRMessageCreator → src/rtps/CDRMessageCreator.cpp:CDRMessageCreator::~CDRMessageCreator: only declared there — a function's counterpart is its definition, with its body, in the file the row names",
       "base_ref": "einsteinOS/dev-01ca252b4b-wip-u9efc490542-cont",
-      "base_sha": "91200f3769448aab849537a3a7c93e8ecfca5cb0"
+      "base_sha": "f7baa4edb42945f70a2a2b212a13abe33904bc8b"
     }
   },
   "infra_fails": 0,
