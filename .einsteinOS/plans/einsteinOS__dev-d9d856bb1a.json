@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T03:50:39.659175055Z"
+    "renewed": "2026-12-25T03:54:57.074011185Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -162,34 +162,10 @@
     "p12367bd886": {
       "kind": "review_fail",
       "text": "branch headers keep wrong values (colors ESC[0;3Xm/1;3Xm, version 1.5.0, ERR_CDRMESSAGE_BUFFER_FULL 0x01 vs reference ESC[3Xm/3X;1m, 0.0.1, 101); the dev-conversation fix was never pushed and the tests assert the wrong values",
-      "base_ref": "einsteinOS/dev-d9d856bb1a"
-    }
-  },
-  "passed_pushed": {
-    "p12367bd886": {
-      "pushed": "einsteinOS/dev-d9d856bb1a",
-      "sha": "8fc53304c0b058ec041c0421c75d5a71b06d798f",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T03:49:57.037917285Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "910fe836-7b54-416a-97e7-5786a83d9dd4",
-        "smoke": "pass"
-      },
-      "changed": [
-        "tests/test_port_headers.cpp"
-      ]
+      "base_ref": ""
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "p12367bd886": {
-      "compile": "pass",
-      "dev_conv": "910fe836-7b54-416a-97e7-5786a83d9dd4",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p12367bd886",
@@ -203,6 +179,9 @@
       ]
     }
   ],
+  "port_pass": {
+    "p12367bd886": true
+  },
   "verify_seen": {
     "p12367bd886": true,
     "u16b21b206a": true,
