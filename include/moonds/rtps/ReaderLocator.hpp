@@ -1,0 +1,30 @@
+// moonds — RTPS ReaderLocator (clean-room; RTPS 2.1 §8.4.7.5).
+#pragma once
+#include <vector>
+
+#include "moonds/rtps/CacheChange.hpp"
+
+namespace moonds {
+namespace rtps {
+
+/// A locator a stateless writer sends to, with the changes still unsent and those requested.
+class ReaderLocator {
+public:
+    ReaderLocator(const Locator_t& locator, bool expectsInlineQos);
+    ~ReaderLocator();
+
+    /// Takes the requested change with the lowest sequence number; none → false.
+    bool next_requested_change(CacheChange_t& change);
+    /// Takes the unsent change with the lowest sequence number; none → false.
+    bool next_unsent_change(CacheChange_t& change);
+    /// Marks as requested each listed change found in the writer's history; true if any was added.
+    bool requested_changes_set(const std::vector<SequenceNumber_t>& seqNums, const HistoryCache& writerCache);
+
+    Locator_t locator;
+    bool expectsInlineQos;
+    std::vector<CacheChange_t> requested_changes;
+    std::vector<CacheChange_t> unsent_changes;
+};
+
+}  // namespace rtps
+}  // namespace moonds

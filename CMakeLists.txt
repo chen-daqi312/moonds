@@ -14,7 +14,11 @@ add_library(moonds_rtps
   src/rtps/DataMsg.cpp
   src/rtps/GapMsg.cpp
   src/rtps/HeartbeatMsg.cpp
-  src/rtps/MessageReceiver.cpp)
+  src/rtps/MessageReceiver.cpp
+  src/rtps/Endpoint.cpp
+  src/rtps/RTPSWriter.cpp
+  src/rtps/ReaderLocator.cpp
+  src/rtps/StatelessWriter.cpp)
 target_include_directories(moonds_rtps PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 enable_testing()
@@ -69,3 +73,8 @@ foreach(t test_ubbb67b4172_acknack test_ubbb67b4172_gap test_ubbb67b4172_heartbe
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit p3288f12ced: Endpoint, RTPSWriter, ReaderLocator and StatelessWriter
+add_executable(test_p3288f12ced_port tests/test_p3288f12ced_port.cpp)
+target_link_libraries(test_p3288f12ced_port moonds_rtps)
+add_test(NAME test_p3288f12ced_port COMMAND test_p3288f12ced_port)
