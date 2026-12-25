@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T05:08:05.934374886Z"
+    "renewed": "2026-12-25T05:09:25.806440144Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -97,7 +97,18 @@
       "reason": "initial plan"
     }
   ],
-  "state": {},
+  "state": {
+    "DebugBuildMakefile.lean": {
+      "hash": "3894067ce5e5",
+      "pass": true,
+      "unit_id": "ucec9b78453"
+    },
+    "ReleaseBuildMakefile.lean": {
+      "hash": "8fac1dabdab1",
+      "pass": true,
+      "unit_id": "ucec9b78453"
+    }
+  },
   "fix_attempts": {},
   "last_failure": {},
   "infra_fails": 0,
