@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T05:48:29.922316438Z"
+    "renewed": "2026-12-25T06:18:28.298365849Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -83,7 +83,8 @@
         "RtpsMessageTypes.lean",
         "DataSubmessageSerialization.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "22f39226-a13c-41e1-9d54-ab81346f6725"
     },
     {
       "id": "u6c21f98c71",
@@ -128,8 +129,8 @@
     "u9efc490542": {
       "kind": "",
       "text": "",
-      "base_ref": "einsteinOS/dev-01ca252b4b-wip-u9efc490542",
-      "base_sha": "5efb2218487ab0e16352cf7124dd05b0bb608650"
+      "base_ref": "einsteinOS/dev-01ca252b4b-wip-u9efc490542-cont",
+      "base_sha": "91200f3769448aab849537a3a7c93e8ecfca5cb0"
     }
   },
   "infra_fails": 0,
