@@ -5,6 +5,11 @@
 #include "moonds/rtps/CDRMessageCreator.hpp"
 #include "moonds/rtps/MessageReceiver.hpp"
 using namespace moonds::rtps;
+namespace moonds { namespace rtps {
+struct MessageReceiverTestAccess {
+    static bool extract(MessageReceiver& r, CDRMessage_t* m, Header_t* h) { return r.extractHeader(m, h); }
+};
+}}
 using B = std::vector<octet>;
 static CDRMessage_t rm(const B& b, Endianness_t e, uint16_t pos = 0) {
     CDRMessage_t m; m.buffer = b; m.max_size = static_cast<uint16_t>(b.size()); m.w_pos = pos; m.msg_endian = e; return m;
@@ -44,6 +49,22 @@ int main() {
             l[1].pid == 0x70 && l[1].value.empty() && m.w_pos == 14); }
     // readParameterList: a failed read aborts (false).
     { CDRMessage_t m = rm(B{0x00, 0x15, 0x00}, BIGEND); std::vector<Parameter_t> l; CHECK(!r.readParameterList(&m, &l)); }
+    // extractHeader: absolute octets 0..3 against 'R','T','P','S' (whatever pos); false on mismatch;
+    // otherwise true without filling the header.
+    { B h{'R', 'T', 'P', 'S', 2, 1, 1, 15, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7};
+      CDRMessage_t m = rm(h, BIGEND, 12); Header_t H; H.guidPrefix.value[0] = 0x55;
+      CHECK(MessageReceiverTestAccess::extract(r, &m, &H) && m.w_pos == 12);
+      CHECK(H.version == PROTOCOLVERSION && H.vendorId.v == VENDORID_UNKNOWN.v && H.guidPrefix.value[0] == 0x55 && H.guidPrefix.value[1] == 0);
+      for (int i = 0; i < 4; ++i) { B bad = h; bad[i] = 'X'; CDRMessage_t mb = rm(bad, BIGEND);
+        CHECK(!MessageReceiverTestAccess::extract(r, &mb, &H)); }
+      B shortB{'R', 'T', 'P'}; CDRMessage_t ms = rm(shortB, BIGEND); CHECK(!MessageReceiverTestAccess::extract(r, &ms, &H)); }
+    // readSequenceNumber in a little-endian message: high (int32) then low (uint32), each decoded little-endian.
+    { CDRMessage_t m = rm(b, LITTLEEND); SequenceNumber_t sn;
+      CHECK(r.readSequenceNumber(&m, &sn) && sn.high == 0x04030201 && sn.low == 0x08070605u && m.w_pos == 8); }
+    // readParameterList in a little-endian message: id and length decoded little-endian; sentinel 0x0001.
+    { B p{0x15, 0x00, 0x01, 0x00, 0xCC, 0x01, 0x00, 0x00, 0x00, 0xEE};
+      CDRMessage_t m = rm(p, LITTLEEND); std::vector<Parameter_t> l;
+      CHECK(r.readParameterList(&m, &l) && l.size() == 1 && l[0].pid == 0x15 && l[0].value == B({0xCC}) && m.w_pos == 9); }
     // HEARTBEAT: the output length equals its position, for the submessage and the whole message.
     { SubmsgHeartbeat_t h; CDRMessage_t out; CHECK(CDRMessageCreator::createSubmessageHeartbeat(&out, &h));
       CHECK(out.w_pos == 32 && out.length == out.w_pos); }

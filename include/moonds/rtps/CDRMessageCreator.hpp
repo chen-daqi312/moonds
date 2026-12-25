@@ -58,6 +58,12 @@ public:
     static bool addLong(CDRMessage_t* msg, int32_t l);       // CDR long: 4 bytes
     static bool addULong(CDRMessage_t* msg, uint32_t ul);    // CDR unsigned long: 4 bytes
     static bool addLongLong(CDRMessage_t* msg, int64_t ll);  // 8 bytes
+    // CdrMessageWriter names: multi-octet integers in the message byte order (big and little
+    // layouts are reverses of each other); same bytes as addUshort / addLong / addULong / addLongLong.
+    static bool addUInt16(CDRMessage_t* msg, uint16_t us);
+    static bool addInt32(CDRMessage_t* msg, int32_t l);
+    static bool addUInt32(CDRMessage_t* msg, uint32_t ul);
+    static bool addInt64(CDRMessage_t* msg, int64_t ll);
 
     // RTPS fields
     static bool addEntityId(CDRMessage_t* msg, const EntityId_t* id);
@@ -80,6 +86,9 @@ public:
     // HEARTBEAT
     static bool createSubmessageHeartbeat(CDRMessage_t* msg, SubmsgHeartbeat_t* SubM);
     static bool createMessageHeartbeat(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgHeartbeat_t* SubM);
+    /// One pass of the heartbeat flag loop: bit 0 and BIGEND when endiannessFlag (LITTLEEND otherwise),
+    /// bit 1 when finalFlag, bit 2 when livelinessFlag. Idempotent: one pass gives the same as eight.
+    static void heartbeatFlagStep(SubmsgHeartbeat_t* SubM, Endianness_t* tmpEndian);
 
     // GAP
     static bool createSubmessageGap(CDRMessage_t* msg, SubmsgGap_t* SubM);

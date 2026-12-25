@@ -25,6 +25,11 @@ bool CDRMessageCreator::addLong(CDRMessage_t* msg, int32_t l) { return addUnsign
 bool CDRMessageCreator::addULong(CDRMessage_t* msg, uint32_t ul) { return addUnsigned<uint32_t>(msg, ul); }
 bool CDRMessageCreator::addLongLong(CDRMessage_t* msg, int64_t ll) { return addUnsigned<uint64_t>(msg, static_cast<uint64_t>(ll)); }
 
+bool CDRMessageCreator::addUInt16(CDRMessage_t* msg, uint16_t us) { return addUnsigned<uint16_t>(msg, us); }
+bool CDRMessageCreator::addInt32(CDRMessage_t* msg, int32_t l) { return addUnsigned<uint32_t>(msg, static_cast<uint32_t>(l)); }
+bool CDRMessageCreator::addUInt32(CDRMessage_t* msg, uint32_t ul) { return addUnsigned<uint32_t>(msg, ul); }
+bool CDRMessageCreator::addInt64(CDRMessage_t* msg, int64_t ll) { return addUnsigned<uint64_t>(msg, static_cast<uint64_t>(ll)); }
+
 namespace {
 bool fits(const CDRMessage_t* msg, uint64_t n) { return msg->w_pos + n <= msg->max_size; }
 }  // namespace

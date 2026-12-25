@@ -23,6 +23,8 @@ MessageReceiver::MessageReceiver()
       haveDestGuidPrefix(false),           // the constructor does not bind a destination
       haveTimestamp(false),
       timestamp(TIME_INVALID) {
+    // sourceGuidPrefix is assigned unknown a second time, as the source constructor does.
+    sourceGuidPrefix = GUIDPREFIX_UNKNOWN;
     unicastReplyLocatorList.clear();
     multicastReplyLocatorList.clear();
 }

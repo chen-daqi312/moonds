@@ -5,6 +5,14 @@
 namespace moonds {
 namespace rtps {
 
+void CDRMessageCreator::heartbeatFlagStep(SubmsgHeartbeat_t* SubM, Endianness_t* tmpEndian) {
+    SubmessageHeader_t& sh = SubM->SubmessageHeader;
+    if (SubM->endiannessFlag) { sh.flags[0] = true; *tmpEndian = BIGEND; }
+    else *tmpEndian = LITTLEEND;
+    if (SubM->finalFlag) sh.flags[1] = true;
+    if (SubM->livelinessFlag) sh.flags[2] = true;
+}
+
 bool CDRMessageCreator::createSubmessageHeartbeat(CDRMessage_t* msg, SubmsgHeartbeat_t* SubM) {
     // The body goes into a fresh temporary, in its initial byte order, before any flag is looked
     // at: readerId (4), writerId (4), firstSN (8), lastSN (8), count (4) = 28 octets.
@@ -19,19 +27,12 @@ bool CDRMessageCreator::createSubmessageHeartbeat(CDRMessage_t* msg, SubmsgHeart
     // otherwise), bit 1 when finalFlag, bit 2 when livelinessFlag. One pass equals eight.
     SubmessageHeader_t& sh = SubM->SubmessageHeader;
     for (bool& f : sh.flags) f = false;
-    for (int i = 7; i >= 0; --i) {
-        if (SubM->endiannessFlag) { sh.flags[0] = true; body.msg_endian = BIGEND; }
-        else body.msg_endian = LITTLEEND;
-        if (SubM->finalFlag) sh.flags[1] = true;
-        if (SubM->livelinessFlag) sh.flags[2] = true;
-    }
+    for (int i = 7; i >= 0; --i) heartbeatFlagStep(SubM, &body.msg_endian);
 
     // Submessage header: the id as the caller gave it, the computed flags, the body length in the
     // output's byte order; then the body. The output length is set to its position.
     sh.submessageLength = body.w_pos;
-    addOctet(msg, sh.submessageId);
-    addOctet(msg, sh.flagsOctet());
-    addUshort(msg, body.w_pos);
+    createSubmessageHeader(msg, &sh, body.w_pos);
     appendMsg(msg, &body);
     msg->length = msg->w_pos;
     return true;  // the reference's catch(int) path is unreachable
