@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T22:56:56.738765115Z"
+    "renewed": "2026-12-25T23:40:29.308612626Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -179,6 +179,29 @@
       "text": "",
       "base_ref": "einsteinOS/dev-09d09d7800-wip-u829a27061d",
       "base_sha": "aa813626f57dac4d655fee988ea519cb63a43e21"
+    }
+  },
+  "passed_pushed": {
+    "u70b2453c2e": {
+      "pushed": "einsteinOS/dev-09d09d7800",
+      "sha": "c4a3e7c47fdc481d77dab8b67143b149e94be322",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T23:40:06.433708472Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "10d72991-acbb-40b4-92f3-ded7f8a0e6e8",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u70b2453c2e.tsv",
+        ".einsteinOS/verify/u70b2453c2e/build.sh",
+        ".einsteinOS/verify/u70b2453c2e/test.sh",
+        "CMakeLists.txt",
+        "tests/test_u70b2453c2e_cdr_sentences.cpp",
+        "tests/test_u70b2453c2e_creator_sentences.cpp",
+        "tests/test_u70b2453c2e_receiver_sentences.cpp"
+      ]
     }
   },
   "infra_fails": 0,
