@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T03:17:36.951923164Z"
+    "renewed": "2026-12-25T03:27:21.960770098Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -146,37 +146,25 @@
       "unit_id": "u84ba2789bf"
     }
   },
-  "fix_attempts": {},
+  "fix_attempts": {
+    "p12367bd886": 1
+  },
   "fail_history": {
+    "p12367bd886": [
+      "review_fail"
+    ],
     "u16b21b206a": [
       "review_fail"
     ]
   },
-  "last_failure": {},
-  "passed_pushed": {
+  "last_failure": {
     "p12367bd886": {
-      "pushed": "einsteinOS/dev-d9d856bb1a",
-      "sha": "cd135fc4e7601c531d99c63f5a5c71325060f87c",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T03:16:55.286867121Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "bb37dcad-db1b-4f5f-a60c-360b5714dd96",
-        "existing_code": "true",
-        "smoke": "pass"
-      }
+      "kind": "review_fail",
+      "text": "19 of 21 port-mapped definitions differ in value from the reference (version 0.0.1→1.5.0, ERR_CDRMESSAGE_BUFFER_FULL 101→0x01, all colour escapes changed); the test asserts the wrong values",
+      "base_ref": "einsteinOS/dev-d9d856bb1a"
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "p12367bd886": {
-      "compile": "pass",
-      "dev_conv": "bb37dcad-db1b-4f5f-a60c-360b5714dd96",
-      "existing_code": "true",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p12367bd886",
