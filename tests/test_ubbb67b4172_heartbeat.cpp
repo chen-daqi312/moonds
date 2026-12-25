@@ -100,5 +100,34 @@ int main() {
     // createMessage_length: a full Heartbeat message is exactly 52 octets.
     for (bool E : tf) for (bool F : tf) for (bool L : tf) {
         CHECK(message(sample(E, F, L), 52).size() == 52); CHECK(message(sample(E, F, L), RTPSMESSAGE_MAX_SIZE).size() == 52); }
+
+    // --- Source semantics, one block per sentence, through the sentence-level functions ---
+    // S1: body = readerId ++ writerId ++ firstSN ++ lastSN ++ count: always 28 octets.
+    for (bool E : tf) for (bool F : tf) for (bool L : tf) { SubmsgHeartbeat_t h = sample(E, F, L); CDRMessage_t b;
+      CHECK(C::serializeHeartbeatBody(&b, &h)); CHECK(bytes(b) == body(h)); CHECK(b.w_pos == 28); }
+    // S2: fresh BIGEND buffer before the flags: same octets for E and !E, caller's flags untouched.
+    { SubmsgHeartbeat_t h1 = sample(true, true, false), h0 = sample(false, true, false); h1.SubmessageHeader.flags[7] = true;
+      CDRMessage_t b1, b0; b0.msg_endian = LITTLEEND; C::serializeHeartbeatBody(&b1, &h1); C::serializeHeartbeatBody(&b0, &h0);
+      CHECK(bytes(b1) == bytes(b0)); CHECK(b0.msg_endian == BIGEND); CHECK(h1.SubmessageHeader.flags[7]); }
+    // S3: flags reset to 0, 8 passes, BIT(0) iff E, BIT(1) iff F, BIT(2) iff L, nothing above bit 2.
+    for (bool E : tf) for (bool F : tf) for (bool L : tf) { SubmsgHeartbeat_t h = sample(E, F, L);
+      for (bool& f : h.SubmessageHeader.flags) f = true; C::computeHeartbeatFlags(&h);
+      octet v = h.SubmessageHeader.flagsOctet(); CHECK(v == octet((E ? 1 : 0) | (F ? 2 : 0) | (L ? 4 : 0))); CHECK(v < 8);
+      SubmsgHeartbeat_t one = sample(E, F, L); Endianness_t e1 = BIGEND; C::heartbeatFlagStep(&one, &e1);
+      CHECK(one.SubmessageHeader.flagsOctet() == v); }
+    // S4: E declares BIGEND, otherwise LITTLEEND.
+    for (bool E : tf) for (bool F : tf) for (bool L : tf) { SubmsgHeartbeat_t h = sample(E, F, L);
+      CHECK(C::computeHeartbeatFlags(&h) == (E ? BIGEND : LITTLEEND)); }
+    // S5: header = caller's submessageId, flags, body length 28.
+    { SubmsgHeartbeat_t h = sample(true, true, true); h.SubmessageHeader.submessageId = 0x33;
+      CDRMessage_t m; C::createSubmessageHeartbeat(&m, &h); B s = bytes(m);
+      CHECK((B(s.begin(), s.begin() + 4) == B{0x33, 7, 0, 28})); CHECK(h.SubmessageHeader.submessageLength == 28); }
+    // S6: the 4-octet submessage buffer refuses the body, the 20-octet message buffer the submessage.
+    { SubmsgHeartbeat_t h = sample(true, false, false); CDRMessage_t m; C::initCDRMsg(&m, RTPSMESSAGE_SUBMESSAGEHEADER_SIZE);
+      CHECK(C::createSubmessageHeartbeat(&m, &h)); CHECK((bytes(m) == B{SUBMSG_HEARTBEAT, 1, 0, 28}));
+      CHECK(message(sample(true, false, false), RTPSMESSAGE_HEADER_SIZE) == rtps); }
+    // S7: with capacity >= 52: header ++ submessage header ++ body, exactly 52 octets.
+    for (uint32_t cap : {52u, 64u, uint32_t(RTPSMESSAGE_MAX_SIZE)}) { SubmsgHeartbeat_t h = sample(false, false, true);
+      B m = message(h, cap); CHECK(m == cat(cat(rtps, B{SUBMSG_HEARTBEAT, 4, 0, 28}), body(h))); CHECK(m.size() == 52); }
     DONE();
 }

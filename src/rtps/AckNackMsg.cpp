@@ -12,26 +12,35 @@ void CDRMessageCreator::acknackFlagStep(SubmsgAcknack_t* SubM, Endianness_t* tmp
     if (SubM->finalFlag) sh.flags[1] = true;
 }
 
+// Sentences 1-2: the body is readerId (4) ++ writerId (4) ++ readerSNState (8-octet base, then the
+// bitmap tail) ++ count (int32, 4) = 20 + tail octets, written into a fresh BIGEND buffer before the
+// flags are examined, so its octets do not depend on endiannessFlag.
+bool CDRMessageCreator::serializeAcknackBody(CDRMessage_t* body, const SubmsgAcknack_t* SubM) {
+    body->msg_endian = BIGEND;
+    return addEntityId(body, &SubM->readerId) && addEntityId(body, &SubM->writerId) &&
+           addSequenceNumberSet(body, &SubM->readerSNState) && addLong(body, SubM->count);
+}
+
+// Sentence 3: flags reset to 0 (the caller's previous flags are ignored), then 8 passes OR-ing BIT(0)
+// when endiannessFlag and BIT(1) when finalFlag; 8 passes equal one, no other bit is set.
+// Sentence 4: endiannessFlag declares BIGEND, otherwise LITTLEEND (the receiver reads bit 0 = 1 as
+// little-endian: the opposite mapping).
+Endianness_t CDRMessageCreator::computeAcknackFlags(SubmsgAcknack_t* SubM) {
+    for (bool& f : SubM->SubmessageHeader.flags) f = false;
+    Endianness_t declared = BIGEND;
+    for (int pass = 0; pass < 8; ++pass) acknackFlagStep(SubM, &declared);
+    return declared;
+}
+
 bool CDRMessageCreator::createSubmessageAcknack(CDRMessage_t* msg, SubmsgAcknack_t* SubM) {
-    // The body goes into a fresh temporary, in its initial byte order, before any flag is looked
-    // at: readerId (4), writerId (4), readerSNState (base 8, numBits 4, 4 per bitmap word),
-    // count (4). Neither the flags nor the previous flags octet change these bytes.
     CDRMessage_t body;
-    addEntityId(&body, &SubM->readerId);
-    addEntityId(&body, &SubM->writerId);
-    addSequenceNumberSet(&body, &SubM->readerSNState);
-    addLong(&body, SubM->count);
+    serializeAcknackBody(&body, SubM);                // sentences 1-2
+    body.msg_endian = computeAcknackFlags(SubM);      // sentences 3-4 (declared after the body)
 
-    // Flags octet reset to 0, then the 8-pass loop: bit 0 / BIGEND when endiannessFlag (LITTLEEND
-    // otherwise), bit 1 when finalFlag. One pass equals eight. The flags are computed in the
-    // caller's own header, so they are stored back there.
+    // Sentence 5: the header is the caller's submessageId (not overwritten), the flags and the body
+    // length (16 bits). Sentence 6: a 4-octet output (createSubmessageHeader's size) refuses the body,
+    // leaving only the header; sentence 7: with room for everything, header ++ body.
     SubmessageHeader_t& sh = SubM->SubmessageHeader;
-    for (bool& f : sh.flags) f = false;
-    for (int i = 7; i >= 0; --i) acknackFlagStep(SubM, &body.msg_endian);
-
-    // Submessage header: the id as the caller gave it (not forced to ACKNACK), the computed flags,
-    // the body length in the output's byte order; then the body. The output length is set to its
-    // position.
     sh.submessageLength = body.w_pos;
     createSubmessageHeader(msg, &sh, body.w_pos);
     appendMsg(msg, &body);
@@ -40,6 +49,8 @@ bool CDRMessageCreator::createSubmessageAcknack(CDRMessage_t* msg, SubmsgAcknack
 }
 
 bool CDRMessageCreator::createMessageAcknack(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgAcknack_t* SubM) {
+    // Sentence 6: a 20-octet output (createHeader's size) keeps only the RTPS header; sentence 7:
+    // with room for everything the message is header ++ submessage header ++ body, 44 + tail octets.
     // A default RTPS header (protocol version, vendor unknown) with the 12-octet GUID prefix.
     Header_t h;
     h.guidPrefix = guidprefix;

@@ -88,6 +88,12 @@ public:
     /// One pass of the acknack flag loop: bit 0 and BIGEND when endiannessFlag (LITTLEEND otherwise),
     /// bit 1 when finalFlag. Idempotent: one pass gives the same as eight.
     static void acknackFlagStep(SubmsgAcknack_t* SubM, Endianness_t* tmpEndian);
+    /// AckNackSubmessage, sentences 1-2: readerId (4) ++ writerId (4) ++ readerSNState (base 8 ++ tail)
+    /// ++ count (int32, 4) into `body`, a fresh BIGEND buffer, before any flag is examined.
+    static bool serializeAcknackBody(CDRMessage_t* body, const SubmsgAcknack_t* SubM);
+    /// AckNackSubmessage, sentences 3-4: the flags are reset to 0 (prior flags ignored), the flag loop
+    /// runs 8 times; returns the declared msg_endian (BIGEND when endiannessFlag, else LITTLEEND).
+    static Endianness_t computeAcknackFlags(SubmsgAcknack_t* SubM);
 
     // DATA
     static bool createSubmessageData(CDRMessage_t* msg, SubmsgData_t* SubM);
@@ -99,6 +105,12 @@ public:
     /// One pass of the heartbeat flag loop: bit 0 and BIGEND when endiannessFlag (LITTLEEND otherwise),
     /// bit 1 when finalFlag, bit 2 when livelinessFlag. Idempotent: one pass gives the same as eight.
     static void heartbeatFlagStep(SubmsgHeartbeat_t* SubM, Endianness_t* tmpEndian);
+    /// HeartbeatSubmessage, sentences 1-2: readerId (4) ++ writerId (4) ++ firstSN (8) ++ lastSN (8) ++
+    /// count (int32, 4), always 28 octets, into `body`, a fresh BIGEND buffer, before any flag is examined.
+    static bool serializeHeartbeatBody(CDRMessage_t* body, const SubmsgHeartbeat_t* SubM);
+    /// HeartbeatSubmessage, sentences 3-4: flags reset to 0, the flag loop runs 8 times (BIT(0..2) only);
+    /// returns the declared msg_endian (BIGEND when endiannessFlag, else LITTLEEND).
+    static Endianness_t computeHeartbeatFlags(SubmsgHeartbeat_t* SubM);
 
     // GAP
     static bool createSubmessageGap(CDRMessage_t* msg, SubmsgGap_t* SubM);
