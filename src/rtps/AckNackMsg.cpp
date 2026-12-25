@@ -40,12 +40,8 @@ bool CDRMessageCreator::createSubmessageAcknack(CDRMessage_t* msg, SubmsgAcknack
     // Sentence 5: the header is the caller's submessageId (not overwritten), the flags and the body
     // length (16 bits). Sentence 6: a 4-octet output (createSubmessageHeader's size) refuses the body,
     // leaving only the header; sentence 7: with room for everything, header ++ body.
-    SubmessageHeader_t& sh = SubM->SubmessageHeader;
-    sh.submessageLength = body.w_pos;
-    createSubmessageHeader(msg, &sh, body.w_pos);
-    appendMsg(msg, &body);
-    msg->length = msg->w_pos;
-    return true;  // no step reports failure: the result is always true
+    // Sentences 5-6: header (caller id, flags, body length) then body; a 4-octet output keeps the header.
+    return emitSubmessage(msg, &SubM->SubmessageHeader, &body);
 }
 
 bool CDRMessageCreator::createMessageAcknack(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgAcknack_t* SubM) {

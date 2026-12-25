@@ -41,12 +41,8 @@ bool CDRMessageCreator::createSubmessageHeartbeat(CDRMessage_t* msg, SubmsgHeart
 
     // Sentence 5: the header is the caller's submessageId, the flags and the body length 28.
     // Sentence 6: a 4-octet output refuses the body (bare header); sentence 7: room for all → header ++ body.
-    SubmessageHeader_t& sh = SubM->SubmessageHeader;
-    sh.submessageLength = body.w_pos;
-    createSubmessageHeader(msg, &sh, body.w_pos);
-    appendMsg(msg, &body);
-    msg->length = msg->w_pos;
-    return true;  // the reference's catch(int) path is unreachable
+    // Sentences 5-6: header (caller id, flags, length 28) then body; a 4-octet output keeps the header.
+    return emitSubmessage(msg, &SubM->SubmessageHeader, &body);
 }
 
 bool CDRMessageCreator::createMessageHeartbeat(CDRMessage_t* msg, const GuidPrefix_t& guidprefix,

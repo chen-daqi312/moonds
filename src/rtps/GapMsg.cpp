@@ -22,18 +22,8 @@ bool CDRMessageCreator::createSubmessageGap(CDRMessage_t* msg, SubmsgGap_t* SubM
 
     // Flags octet reset to 0, then the 8-pass loop: bit 0 / BIGEND when endiannessFlag (LITTLEEND
     // otherwise). One pass equals eight. Computed in the caller's header, so stored back there.
-    SubmessageHeader_t& sh = SubM->SubmessageHeader;
-    for (bool& f : sh.flags) f = false;
-    for (int i = 7; i >= 0; --i) gapFlagStep(SubM, &body.msg_endian);
-
-    // Submessage header: the id as the caller gave it (not forced to GAP), the computed flags, the
-    // body length in the output's byte order; then the body. The output length is set to its
-    // position.
-    sh.submessageLength = body.w_pos;
-    createSubmessageHeader(msg, &sh, body.w_pos);
-    appendMsg(msg, &body);
-    msg->length = msg->w_pos;
-    return true;  // no step reports failure: the result is always true
+    // Sentences 5-6: header (caller id, flags, body length) then body; a 4-octet output keeps the header.
+    return emitSubmessage(msg, &SubM->SubmessageHeader, &body);
 }
 
 bool CDRMessageCreator::createMessageGap(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgGap_t* SubM) {
