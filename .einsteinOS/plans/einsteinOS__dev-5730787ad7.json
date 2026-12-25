@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T14:51:09.928798171Z"
+    "renewed": "2026-12-25T15:11:12.590484333Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -87,7 +87,8 @@
         "HeartbeatSubmessage.lean",
         "DataSubmessageSerialization.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "09e90c03-e6b4-4b21-a306-74121687cf64"
     },
     {
       "id": "ucec9b78453",
@@ -135,13 +136,25 @@
       "unit_id": "u2ce3915a26"
     }
   },
-  "fix_attempts": {},
+  "fix_attempts": {
+    "ubbb67b4172": 1
+  },
   "fail_history": {
     "u2ce3915a26": [
       "missing"
+    ],
+    "ubbb67b4172": [
+      "missing"
     ]
   },
-  "last_failure": {},
+  "last_failure": {
+    "ubbb67b4172": {
+      "kind": "missing",
+      "text": "no build.sh was written; the unit cannot be verified",
+      "base_ref": "einsteinOS/dev-5730787ad7-wip-ubbb67b4172",
+      "base_sha": "8a8c71f1c2a2932f594cc506e97ebb12ed8f0518"
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
@@ -167,7 +180,8 @@
     "p9facbf510a": true
   },
   "verify_seen": {
-    "u2ce3915a26": true
+    "u2ce3915a26": true,
+    "ubbb67b4172": true
   },
   "gates": "build+test+gpu+isa+port+integration"
 }
