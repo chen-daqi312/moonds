@@ -14,7 +14,8 @@ add_library(moonds_rtps
   src/rtps/DataMsg.cpp
   src/rtps/GapMsg.cpp
   src/rtps/HeartbeatMsg.cpp
-  src/rtps/MessageReceiver.cpp)
+  src/rtps/MessageReceiver.cpp
+  src/rtps/HistoryCache.cpp)
 target_include_directories(moonds_rtps PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 enable_testing()
@@ -65,6 +66,14 @@ endforeach()
 
 # unit ubbb67b4172: AckNack, Gap, Heartbeat and Data submessage theorem tests
 foreach(t test_ubbb67b4172_acknack test_ubbb67b4172_gap test_ubbb67b4172_heartbeat test_ubbb67b4172_data)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# unit u829a27061d: HistoryCache (one test per theory section)
+set(U829A27061D_TESTS test_u829a27061d_lifecycle test_u829a27061d_seq_num_proj test_u829a27061d_add_change test_u829a27061d_get_change test_u829a27061d_update_min_max test_u829a27061d_remove_by_seqnum test_u829a27061d_remove_by_change test_u829a27061d_round_trip)
+foreach(t ${U829A27061D_TESTS})
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})

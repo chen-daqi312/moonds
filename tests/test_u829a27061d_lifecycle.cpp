@@ -17,11 +17,9 @@ int main() {
     CHECK(h.changes.capacity() >= 7);
     // "Cache.wf: c.log.length ≤ c.cap" holds for the initial state.
     CHECK(h.changes.size() <= h.get_capacity());
-    // default capacity
     HistoryCache d;
     CHECK(d.get_capacity() == HISTORYCACHE_DEFAULT_CAPACITY);
     CHECK(d.changes.empty());
-    // zero capacity is a valid (always-full) cache
     HistoryCache z(0);
     CHECK(z.get_capacity() == 0 && z.changes.empty());
     // the destructor is virtual: deleting through the base runs the derived destructor.
