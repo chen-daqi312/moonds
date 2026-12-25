@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T10:07:37.461176225Z"
+    "renewed": "2026-12-25T10:14:34.32740213Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -100,6 +100,21 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "p9facbf510a": {
+      "pushed": "einsteinOS/dev-10a42aa973",
+      "sha": "c71cd369eb60ea6eae89b61a9fdbfb2821a41083",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T10:14:13.269839009Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "8ea362ea-3d76-4961-a28a-6c7843ab570d",
+        "existing_code": "true",
+        "smoke": "pass"
+      }
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
