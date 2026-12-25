@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T11:02:33.112513907Z"
+    "renewed": "2026-12-25T11:09:52.691751501Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -124,10 +124,10 @@
   "last_failure": {},
   "in_progress": {
     "uad49ca4660": {
-      "kind": "compile_fail",
-      "text": "[THE COMPILER'S ERRORS — every 'error:' line of build.sh's whole output, each with the two lines after it and the notes that follow it, each with its two]\nerror: unrecognized input\nunit uad49ca4660: tree is neither the base (e46b23a) nor the unit's commits\n\n[THE END OF build.sh'S OUTPUT]\nerror: unrecognized input\nunit uad49ca4660: tree is neither the base (e46b23a) nor the unit's commits",
+      "kind": "",
+      "text": "",
       "base_ref": "einsteinOS/dev-10a42aa973-wip-uad49ca4660",
-      "base_sha": "66112313e069c0cb2c309a9786dbe47c74052db4"
+      "base_sha": "8263a2bf4fd3ff2a7ba6d6d1b2c5e6c7cb775da8"
     }
   },
   "infra_fails": 0,
