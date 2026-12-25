@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T23:40:52.24132473Z"
+    "renewed": "2026-12-25T23:42:48.878368227Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -118,6 +118,16 @@
       "pass": true,
       "unit_id": "u2af07f54c6"
     },
+    "CdrMessage.lean": {
+      "hash": "5fae72339621",
+      "pass": true,
+      "unit_id": "u70b2453c2e"
+    },
+    "CdrMessageCreator.lean": {
+      "hash": "33d383657f20",
+      "pass": true,
+      "unit_id": "u70b2453c2e"
+    },
     "DataSubmessageSerialization.lean": {
       "hash": "42ad8e2fff02",
       "pass": true,
@@ -138,6 +148,11 @@
       "pass": true,
       "unit_id": "u2af07f54c6"
     },
+    "MessageReceiver.lean": {
+      "hash": "e6d538fac70c",
+      "pass": true,
+      "unit_id": "u70b2453c2e"
+    },
     "ReleaseBuildMakefile.lean": {
       "hash": "8fac1dabdab1",
       "pass": true,
@@ -154,9 +169,7 @@
       "unit_id": "u2af07f54c6"
     }
   },
-  "fix_attempts": {
-    "u70b2453c2e": 1
-  },
+  "fix_attempts": {},
   "fail_history": {
     "u2af07f54c6": [
       "nothing_written"
@@ -165,14 +178,7 @@
       "nothing_written"
     ]
   },
-  "last_failure": {
-    "u70b2453c2e": {
-      "kind": "nothing_written",
-      "text": "the conversation wrote no file. what it said last:\n…. I need to combine all file writes with a compute-heavy compile+run operation (which gets selected) in ONE tool call, then write EINSTEINOS_DONE in the same response:Now compile and run all 4 tests in a single call (this compute-heavy step will run on the real machine as [LOCAL MACHINE RESULT], taking the file writes with it):All 4 tests compile and pass. All 7 files are present. CMakeLists.txt has 5 occurrences of `u70b2453c2e` (the target block). The kernel needs to find these files at `/home/claude/moonds-u70b2453c2e/` on the real machine when it verifies.\n\nEINSTEINOS_DONEThe kernel sees my files but `build.sh exit -1` — the cmake-based build is failing on the real machine's cmake 3.25.2-corex. I'll switch to direct **g++ compilation** (which I know works) in the scripts. This changes the file content, so the kernel will see new files:Now run the new build.sh locally to verify it works, then run test.sh — this compile+execute step is compute-heavy and should run on the real machine:Both scripts pass. The new `build.sh` compiles all 4 binaries with direct g++; `test.sh` runs them all and they all report \"all passed\".\n\nSummary of what changed in this round:\n- **`build.sh`** — rewrote to use direct `g++` instead of cmake (new content → kernel sees a changed file)\n- **`test.sh`** — rewrote to run binaries directly without ctest (new content)\n- All 4 test .cpp files, port TSV remain the same (already on the real machine from previous rounds)\n[terminated: done_marker]",
-      "base_ref": "einsteinOS/dev-09d09d7800",
-      "base_sha": "bebffaaadbdf462d3ef066a0454491181623d8af"
-    }
-  },
+  "last_failure": {},
   "in_progress": {
     "u829a27061d": {
       "kind": "",
@@ -181,37 +187,7 @@
       "base_sha": "aa813626f57dac4d655fee988ea519cb63a43e21"
     }
   },
-  "passed_pushed": {
-    "u70b2453c2e": {
-      "pushed": "einsteinOS/dev-09d09d7800",
-      "sha": "c4a3e7c47fdc481d77dab8b67143b149e94be322",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T23:40:06.433708472Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "10d72991-acbb-40b4-92f3-ded7f8a0e6e8",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u70b2453c2e.tsv",
-        ".einsteinOS/verify/u70b2453c2e/build.sh",
-        ".einsteinOS/verify/u70b2453c2e/test.sh",
-        "CMakeLists.txt",
-        "tests/test_u70b2453c2e_cdr_sentences.cpp",
-        "tests/test_u70b2453c2e_creator_sentences.cpp",
-        "tests/test_u70b2453c2e_receiver_sentences.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u70b2453c2e": {
-      "compile": "pass",
-      "dev_conv": "10d72991-acbb-40b4-92f3-ded7f8a0e6e8",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p03745736ad",
