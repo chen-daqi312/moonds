@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T15:23:47.002052371Z"
+    "renewed": "2026-12-25T15:25:45.215389756Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -100,15 +100,35 @@
     }
   ],
   "state": {
+    "AckNackSubmessage.lean": {
+      "hash": "d19cd9e1a227",
+      "pass": true,
+      "unit_id": "ubbb67b4172"
+    },
     "CdrMessageBuffer.lean": {
       "hash": "c035274ae162",
       "pass": true,
       "unit_id": "u2ce3915a26"
     },
+    "DataSubmessageSerialization.lean": {
+      "hash": "42ad8e2fff02",
+      "pass": true,
+      "unit_id": "ubbb67b4172"
+    },
     "DebugBuildMakefile.lean": {
       "hash": "3894067ce5e5",
       "pass": true,
       "unit_id": "ucec9b78453"
+    },
+    "GapSubmessage.lean": {
+      "hash": "777468ab2054",
+      "pass": true,
+      "unit_id": "ubbb67b4172"
+    },
+    "HeartbeatSubmessage.lean": {
+      "hash": "12097b3b25a3",
+      "pass": true,
+      "unit_id": "ubbb67b4172"
     },
     "ReleaseBuildMakefile.lean": {
       "hash": "8fac1dabdab1",
@@ -136,9 +156,7 @@
       "unit_id": "u2ce3915a26"
     }
   },
-  "fix_attempts": {
-    "ubbb67b4172": 1
-  },
+  "fix_attempts": {},
   "fail_history": {
     "u2ce3915a26": [
       "missing"
@@ -147,44 +165,8 @@
       "missing"
     ]
   },
-  "last_failure": {
-    "ubbb67b4172": {
-      "kind": "missing",
-      "text": "no build.sh was written; the unit cannot be verified",
-      "base_ref": "einsteinOS/dev-5730787ad7-wip-ubbb67b4172",
-      "base_sha": "8a8c71f1c2a2932f594cc506e97ebb12ed8f0518"
-    }
-  },
-  "passed_pushed": {
-    "ubbb67b4172": {
-      "pushed": "einsteinOS/dev-5730787ad7",
-      "sha": "842a8bda11b6d38b42f5052c4dc18db97511bd0c",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T15:21:42.180035841Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "84ec73db-c720-49f6-aa43-13b1c9c3ad19",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/ubbb67b4172.tsv",
-        ".einsteinOS/verify/ubbb67b4172/build.sh",
-        ".einsteinOS/verify/ubbb67b4172/test.sh",
-        "CMakeLists.txt",
-        "tests/test_ubbb67b4172_acknack.cpp",
-        "tests/test_ubbb67b4172_data.cpp"
-      ]
-    }
-  },
+  "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "ubbb67b4172": {
-      "compile": "pass",
-      "dev_conv": "84ec73db-c720-49f6-aa43-13b1c9c3ad19",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
