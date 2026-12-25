@@ -15,7 +15,10 @@ add_library(moonds_rtps
   src/rtps/GapMsg.cpp
   src/rtps/HeartbeatMsg.cpp
   src/rtps/MessageReceiver.cpp
-  src/rtps/HistoryCache.cpp)
+  src/rtps/Endpoint.cpp
+  src/rtps/RTPSWriter.cpp
+  src/rtps/ReaderLocator.cpp
+  src/rtps/StatelessWriter.cpp)
 target_include_directories(moonds_rtps PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 enable_testing()
@@ -71,9 +74,24 @@ foreach(t test_ubbb67b4172_acknack test_ubbb67b4172_gap test_ubbb67b4172_heartbe
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
-# unit u829a27061d: HistoryCache (one test per theory section)
-set(U829A27061D_TESTS test_u829a27061d_lifecycle test_u829a27061d_seq_num_proj test_u829a27061d_add_change test_u829a27061d_get_change test_u829a27061d_update_min_max test_u829a27061d_remove_by_seqnum test_u829a27061d_remove_by_change test_u829a27061d_round_trip)
-foreach(t ${U829A27061D_TESTS})
+# unit p3288f12ced: Endpoint, RTPSWriter, ReaderLocator and StatelessWriter
+add_executable(test_p3288f12ced_port tests/test_p3288f12ced_port.cpp)
+target_link_libraries(test_p3288f12ced_port moonds_rtps)
+add_test(NAME test_p3288f12ced_port COMMAND test_p3288f12ced_port)
+
+# unit u2af07f54c6: RtpsMessageTypes, RtpsHeaderEncoding, AckNack, Gap, Heartbeat, Data
+foreach(t test_u2af07f54c6_types test_u2af07f54c6_header_encoding
+          test_u2af07f54c6_acknack test_u2af07f54c6_gap
+          test_u2af07f54c6_heartbeat test_u2af07f54c6_data)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# unit u70b2453c2e: CdrMessage.lean (43), CdrMessageCreator.lean (32), MessageReceiver.lean (44) sentences
+foreach(t test_u70b2453c2e_cdr_sentences
+          test_u70b2453c2e_creator_sentences
+          test_u70b2453c2e_receiver_sentences)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
