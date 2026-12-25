@@ -15,19 +15,7 @@ octet byteAt(const CDRMessage_t* m, uint64_t i) { return i < m->buffer.size() ? 
 bool canRead(const CDRMessage_t* m, uint32_t n) { return static_cast<uint64_t>(m->w_pos) + n < m->max_size; }
 }  // namespace
 
-MessageReceiver::MessageReceiver()
-    : sourceVersion(PROTOCOLVERSION),
-      sourceVendorId(VENDORID_UNKNOWN),
-      sourceGuidPrefix(GUIDPREFIX_UNKNOWN),
-      destGuidPrefix(GUIDPREFIX_UNKNOWN),  // storage zero-filled, but marked unset:
-      haveDestGuidPrefix(false),           // the constructor does not bind a destination
-      haveTimestamp(false),
-      timestamp(TIME_INVALID) {
-    // sourceGuidPrefix is assigned unknown a second time, as the source constructor does.
-    sourceGuidPrefix = GUIDPREFIX_UNKNOWN;
-    unicastReplyLocatorList.clear();
-    multicastReplyLocatorList.clear();
-}
+MessageReceiver::MessageReceiver() { reset(); }
 
 MessageReceiver::~MessageReceiver() {
     unicastReplyLocatorList.clear();
@@ -35,14 +23,26 @@ MessageReceiver::~MessageReceiver() {
 }
 
 void MessageReceiver::reset() {
-    // The default reply locator: UDPv4, invalid address, invalid port, appended to both lists.
-    // No field is restored and the lists are not cleared: each call grows both lists by one.
+    // reset_versions: both protocol versions 2.1, vendor id unknown {0,0}.
+    sourceVersion = PROTOCOLVERSION;
+    destVersion = PROTOCOLVERSION;
+    sourceVendorId = VENDORID_UNKNOWN;
+    // reset_prefixes: both guid prefixes are 12 zero octets (no destination bound).
+    sourceGuidPrefix = GUIDPREFIX_UNKNOWN;
+    destGuidPrefix = GUIDPREFIX_UNKNOWN;
+    haveDestGuidPrefix = false;
+    // reset_timestamp: no timestamp, value TIME_INVALID.
+    haveTimestamp = false;
+    timestamp = TIME_INVALID;
+    // reset_locators: each reply list is exactly one default UDPv4 locator (invalid address/port).
+    // The lists are replaced, not appended to, so reset ignores the prior state (reset_ignores_prior)
+    // and reset(reset(s)) == reset(s) (reset_idempotent).
     Locator_t defLoc;
     defLoc.kind = LOCATOR_KIND_UDPv4;
     defLoc.address = LOCATOR_ADDRESS_INVALID;
     defLoc.port = LOCATOR_PORT_INVALID;
-    unicastReplyLocatorList.push_back(defLoc);
-    multicastReplyLocatorList.push_back(defLoc);
+    unicastReplyLocatorList.assign(1, defLoc);
+    multicastReplyLocatorList.assign(1, defLoc);
 }
 
 void MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, const octet* address,

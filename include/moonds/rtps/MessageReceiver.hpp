@@ -53,7 +53,9 @@ public:
     MessageReceiver();
     virtual ~MessageReceiver();
 
-    /// Restores the per-message state before a new message is interpreted.
+    /// reset (theory RtpsMessageReceiver § Receiver state and reset): both versions 2.1, vendor
+    /// {0,0}, both prefixes 12 zero octets, no timestamp (TIME_INVALID), and each reply locator
+    /// list exactly one default UDPv4 locator. The prior state is ignored, so reset is idempotent.
     void reset();
 
     /// Takes one received message. The length is a C `short`: a length above 32767 wraps negative.
@@ -63,11 +65,11 @@ public:
     // Read-only views of the private state, for the transport layer and tests.
     const CDRMessage_t& message() const { return msg; }
     const ProtocolVersion_t& getSourceVersion() const { return sourceVersion; }
+    const ProtocolVersion_t& getDestVersion() const { return destVersion; }
     const VendorId_t& getSourceVendorId() const { return sourceVendorId; }
     const GuidPrefix_t& getSourceGuidPrefix() const { return sourceGuidPrefix; }
     const GuidPrefix_t& getDestGuidPrefix() const { return destGuidPrefix; }
-    /// False from construction until processMsg binds the participant's prefix: the constructor
-    /// leaves destGuidPrefix unset (init_dest); reset() does not change this (reset_keeps).
+    /// True once an admitted message bound the participant's prefix; reset() clears it.
     bool hasDestGuidPrefix() const { return haveDestGuidPrefix; }
     const LocatorList_t& getUnicastReplyLocatorList() const { return unicastReplyLocatorList; }
     const LocatorList_t& getMulticastReplyLocatorList() const { return multicastReplyLocatorList; }
@@ -100,6 +102,7 @@ public:
 private:
     CDRMessage_t msg;
     ProtocolVersion_t sourceVersion;
+    ProtocolVersion_t destVersion;
     VendorId_t sourceVendorId;
     GuidPrefix_t sourceGuidPrefix;   // 12 octets
     GuidPrefix_t destGuidPrefix;     // 12 octets; meaningful only while haveDestGuidPrefix
