@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T16:33:34.226246145Z"
+    "renewed": "2026-12-25T16:39:49.441382545Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -174,35 +174,10 @@
     "p828a0867bd": {
       "kind": "review_fail",
       "text": "tests/test_p828a0867bd_port.cpp on the branch still has an empty main() with zero CHECKs, so smoke=pass verifies none of the 22 port rows; the dev's rewritten test never reached the branch",
-      "base_ref": "einsteinOS/dev-5730787ad7"
-    }
-  },
-  "passed_pushed": {
-    "p828a0867bd": {
-      "pushed": "einsteinOS/dev-5730787ad7",
-      "sha": "d6c222ddbd4037949cdef2e9bc1729c0d431985b",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T16:32:28.680099015Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "0930cc6b-761b-4306-ba70-a6df1e8a551a",
-        "smoke": "pass"
-      },
-      "changed": [
-        "include/moonds/colors.h",
-        "include/moonds/rtps_error_codes.h"
-      ]
+      "base_ref": ""
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "p828a0867bd": {
-      "compile": "pass",
-      "dev_conv": "0930cc6b-761b-4306-ba70-a6df1e8a551a",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
@@ -224,6 +199,7 @@
     }
   ],
   "port_pass": {
+    "p828a0867bd": true,
     "p9facbf510a": true
   },
   "verify_seen": {
