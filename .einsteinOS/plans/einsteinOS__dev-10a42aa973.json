@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T13:09:20.980044719Z"
+    "renewed": "2026-12-25T13:16:52.579644912Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -119,48 +119,47 @@
       "hash": "3894067ce5e5",
       "pass": true,
       "unit_id": "u912dd08698"
+    },
+    "GapSubmessage.lean": {
+      "hash": "777468ab2054",
+      "pass": true,
+      "unit_id": "uad49ca4660"
+    },
+    "HeartbeatSubmessage.lean": {
+      "hash": "12097b3b25a3",
+      "pass": true,
+      "unit_id": "uad49ca4660"
+    },
+    "ReleaseBuildMakefile.lean": {
+      "hash": "8fac1dabdab1",
+      "pass": true,
+      "unit_id": "uad49ca4660"
+    },
+    "RtpsHeaderEncoding.lean": {
+      "hash": "519b29789aed",
+      "pass": true,
+      "unit_id": "uad49ca4660"
+    },
+    "RtpsMessageCreatorContract.lean": {
+      "hash": "cb679360fe1f",
+      "pass": true,
+      "unit_id": "uad49ca4660"
+    },
+    "RtpsMessageReceiver.lean": {
+      "hash": "61bfb40f8f54",
+      "pass": true,
+      "unit_id": "uad49ca4660"
     }
   },
-  "fix_attempts": {
-    "uad49ca4660": 2
-  },
+  "fix_attempts": {},
   "fail_history": {
     "uad49ca4660": [
       "missing",
       "review_fail"
     ]
   },
-  "last_failure": {
-    "uad49ca4660": {
-      "kind": "review_fail",
-      "text": "the review changed the unit's files (Release/makefile), so its PASS was not of the tree the kernel verified; what it changed:\n--- Release/makefile\n-ifneq ($(MAKECMDGOALS),clean)\n-all: eRTPS\n+ifneq ($(MAKECMDGOALS),cleanx)\n+all: eRTPSx",
-      "base_ref": "einsteinOS/dev-10a42aa973"
-    }
-  },
-  "passed_pushed": {
-    "uad49ca4660": {
-      "pushed": "einsteinOS/dev-10a42aa973",
-      "sha": "c75223cec00aaf25e681e2b367cf9b72eaf72128",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T13:08:22.812243995Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "19d87a8f-5164-4e47-84aa-2898defb9025",
-        "existing_code": "true",
-        "smoke": "pass"
-      }
-    }
-  },
+  "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "uad49ca4660": {
-      "compile": "pass",
-      "dev_conv": "19d87a8f-5164-4e47-84aa-2898defb9025",
-      "existing_code": "true",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
