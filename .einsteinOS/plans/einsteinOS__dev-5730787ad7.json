@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T15:20:22.562413797Z"
+    "renewed": "2026-12-25T15:22:49.618783283Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -155,12 +155,26 @@
       "base_sha": "8a8c71f1c2a2932f594cc506e97ebb12ed8f0518"
     }
   },
-  "in_progress": {
+  "passed_pushed": {
     "ubbb67b4172": {
-      "kind": "port_count_in_script",
-      "text": "port_count_in_script: .einsteinOS/verify/ubbb67b4172/test.sh (line 11, 12) read the port map — the kernel checks .einsteinOS/port/ubbb67b4172.tsv against the 9 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
-      "base_ref": "einsteinOS/dev-5730787ad7-wip-ubbb67b4172-cont",
-      "base_sha": "8e93545c5b9abc1bb3d1b9c3ec803f06d63a77d5"
+      "pushed": "einsteinOS/dev-5730787ad7",
+      "sha": "842a8bda11b6d38b42f5052c4dc18db97511bd0c",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T15:21:42.180035841Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "84ec73db-c720-49f6-aa43-13b1c9c3ad19",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/ubbb67b4172.tsv",
+        ".einsteinOS/verify/ubbb67b4172/build.sh",
+        ".einsteinOS/verify/ubbb67b4172/test.sh",
+        "CMakeLists.txt",
+        "tests/test_ubbb67b4172_acknack.cpp",
+        "tests/test_ubbb67b4172_data.cpp"
+      ]
     }
   },
   "infra_fails": 0,
