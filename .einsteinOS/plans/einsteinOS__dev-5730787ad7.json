@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T13:50:12.999274467Z"
+    "renewed": "2026-12-25T14:02:00.724015547Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -111,30 +111,7 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "p9facbf510a": {
-      "pushed": "einsteinOS/dev-5730787ad7",
-      "sha": "2307a7857950bc629a9428e5a9b6356733aea744",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T13:49:04.865496354Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "e0de9dd4-d32a-49a6-8e17-b10dbd12c563",
-        "existing_code": "true",
-        "smoke": "pass"
-      }
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "p9facbf510a": {
-      "compile": "pass",
-      "dev_conv": "e0de9dd4-d32a-49a6-8e17-b10dbd12c563",
-      "existing_code": "true",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
@@ -155,5 +132,8 @@
       ]
     }
   ],
+  "port_pass": {
+    "p9facbf510a": true
+  },
   "gates": "build+test+gpu+isa+port+integration"
 }
