@@ -41,10 +41,13 @@ bool CDRMessageCreator::createSubmessageData(CDRMessage_t* msg, SubmsgData_t* Su
 }
 
 bool CDRMessageCreator::createMessageData(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgData_t* SubM) {
-    // A default RTPS header gets the given GUID prefix and is written first.
+    // A default RTPS header gets the given GUID prefix; it is built in its own buffer and
+    // appended first.
     Header_t h;
     h.guidPrefix = guidprefix;
-    createHeader(msg, &h);
+    CDRMessage_t header;
+    createHeader(&header, &h);
+    appendMsg(msg, &header);
     // The DATA submessage is built in a fresh buffer and appended after the header.
     CDRMessage_t submsg;
     createSubmessageData(&submsg, SubM);

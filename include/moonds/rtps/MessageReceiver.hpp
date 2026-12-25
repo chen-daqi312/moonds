@@ -24,11 +24,7 @@ constexpr std::array<octet, 16> LOCATOR_ADDRESS_INVALID{};
 
 using LocatorList_t = std::vector<Locator_t>;
 
-/// RTPS time: seconds and fraction.
-struct Time_t {
-    int32_t seconds = 0;
-    uint32_t fraction = 0;
-};
+// Time_t (seconds, fraction) is declared in rtps_messages.hpp with SubmsgInfoTS_t.
 constexpr Time_t TIME_INVALID{-1, 0xFFFFFFFFu};
 
 constexpr GuidPrefix_t GUIDPREFIX_UNKNOWN{};

@@ -32,11 +32,11 @@ int main() {
     { CDRMessage_t a; C::addOctet(&a, 1); CDRMessage_t b = a; C::addOctet(&a, 2);
       { CDRMessage_t c = b; C::addOctet(&c, 9); }  // c released
       CHECK((bytes(b) == B{1})); CHECK((bytes(a) == B{1, 2})); }
-    // [CdrMessageBuffer] createHeader / createSubmessageHeader: write the header at w_pos (used by the submessage modules).  → addData_prefix
+    // [RtpsHeaderEncoding] createHeader re-initialises the message (capacity 20) and writes the header
+    // from position 0 (supersedes the earlier append-at-w_pos reading).  → createHeader_length
     { CDRMessage_t m; C::addOctet(&m, 0xEE); Header_t h; C::createHeader(&m, &h);
-      CHECK(m.w_pos == 21 && m.buffer[0] == 0xEE && m.buffer[1] == 'R');
-      SubmessageHeader_t sh; sh.submessageId = GAP; C::createSubmessageHeader(&m, &sh, 4);
-      CHECK(m.w_pos == 25 && m.buffer[21] == GAP && m.buffer[0] == 0xEE); }
+      CHECK(m.w_pos == 20 && m.buffer[0] == 'R' && m.max_size == 20); }
+    // @subheader
     // [CdrMessageBuffer] initCDRMsg(msg,size) / initCDRMsg(msg): empty buffer of the given or default size.  → initWithSize_spec
     { CDRMessage_t m; C::addULong(&m, 5); CHECK(C::initCDRMsg(&m, 64)); CHECK(m.w_pos == 0 && m.buffer.empty() && m.max_size == 64);
       CHECK(C::initCDRMsg(&m)); CHECK(m.w_pos == 0 && m.max_size == RTPSMESSAGE_MAX_SIZE); }

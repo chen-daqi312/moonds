@@ -4,6 +4,11 @@
 namespace moonds {
 namespace rtps {
 
+// The creator holds no state: constructing one allocates and initialises nothing.
+CDRMessageCreator::CDRMessageCreator() {}
+// … and destroying one releases nothing.
+CDRMessageCreator::~CDRMessageCreator() {}
+
 namespace {
 // Most significant byte first for BIGEND, least significant first for LITTLEEND.
 template <typename U>
@@ -60,12 +65,17 @@ bool CDRMessageCreator::addParameter(CDRMessage_t* msg, const Parameter_t* param
            addData(msg, param->value.data(), static_cast<uint32_t>(param->value.size()));
 }
 
-// createHeader: "RTPS", version, vendorId, 12-octet GUID prefix (20 bytes).
+// createHeader: re-initialises msg with capacity RTPSMESSAGE_HEADER_SIZE (20) and writes, octet by
+// octet, 'R','T','P','S', version major, minor, vendorId[0], vendorId[1] and the 12 prefix octets.
+// msg->length = pos = 20; the buffer is then exactly full, so any later non-empty append is refused.
+// No add* throws, so the result is always true.
 bool CDRMessageCreator::createHeader(CDRMessage_t* msg, const Header_t* h) {
-    if (!fits(msg, 20)) return false;
-    const octet magic[4] = {'R', 'T', 'P', 'S'};
-    return addData(msg, magic, 4) && addOctet(msg, h->version.major) && addOctet(msg, h->version.minor) &&
-           addData(msg, h->vendorId.v.data(), 2) && addData(msg, h->guidPrefix.value.data(), 12);
+    initCDRMsg(msg, RTPSMESSAGE_HEADER_SIZE);
+    const octet head[8] = {'R', 'T', 'P', 'S', h->version.major, h->version.minor, h->vendorId.v[0], h->vendorId.v[1]};
+    for (octet o : head) addOctet(msg, o);
+    for (octet o : h->guidPrefix.value) addOctet(msg, o);
+    msg->length = msg->w_pos;
+    return true;
 }
 
 // createSubmessageHeader: id, flags octet (flag i = bit i), 16-bit length in the message's byte order: 4 octets.
