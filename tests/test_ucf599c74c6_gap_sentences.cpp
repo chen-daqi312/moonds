@@ -32,13 +32,13 @@ int main() {
 
     // [Gap] Previous header flag 0 set → the body is BIGEND.  → endian_from_old_flag_set
     { CHECK(slice(body(gap(true, false, 0)), 8, 8) == START_BE); }
-    // [Gap] Previous header flag 0 clear → the body is LITTLEEND.  → endian_from_old_flag_clear
-    { CHECK(slice(body(gap(false, true, 0)), 8, 8) == START_LE); }
+    // Superseded by GapSubmessage (u63167d19aa, body_flag_independent): old flag 0 clear → same body.
+    { CHECK(slice(body(gap(false, true, 0)), 8, 8) == START_BE); }
     // [Gap] The byte order is read before the flags are updated, so endiannessFlag does not affect this call.  → body_ignores_endiannessFlag
     { CHECK(body(gap(true, true, 2)) == body(gap(true, false, 2))); CHECK(body(gap(false, true, 2)) == body(gap(false, false, 2))); }
-    // [Gap] On the updated record the byte order equals endiannessFlag.  → endian_after_update
-    { for (bool e : {true, false}) { SubmsgGap_t g = gap(!e, e, 1); sub(&g);  // first call updates flag 0
-        CHECK(slice(tail(sub(&g), 4), 8, 8) == (e ? START_BE : START_LE)); } }
+    // Superseded by GapSubmessage (u63167d19aa): a second call on the updated record gives the same body.
+    { for (bool e : {true, false}) { SubmsgGap_t g = gap(!e, e, 1); sub(&g);
+        CHECK(slice(tail(sub(&g), 4), 8, 8) == START_BE); } }
     // [Gap] The body starts with readerId then writerId.  → body_starts_with_ids
     { for (bool f : {true, false}) { B b = body(gap(f, f, 1)); CHECK(slice(b, 0, 4) == READER && slice(b, 4, 4) == WRITER); } }
     // [Gap] gapStart (8 bytes) follows at offset 8.  → snBytes_length, gapStart_at_8
@@ -83,8 +83,8 @@ int main() {
       C::createMessageGap(&m, p, &g); B all = bytes(m); CHECK(all[0] == 0xEE); CHECK(tail(all, 21) == sub(gap(true, true, 1))); }
     // [Gap] createMessageGap: no step fails, so the result is true.  → createMessageGap_ok
     { GuidPrefix_t p; SubmsgGap_t g = gap(true, false, 8); CDRMessage_t m; CHECK(C::createMessageGap(&m, p, &g)); }
-    // [Gap] createSubmessageGap: the body's byte order comes from the current header flag 0.  → endian_from_old_flag_set, endian_from_old_flag_clear
-    { CHECK(slice(body(gap(true, false, 0)), 8, 8) == START_BE); CHECK(slice(body(gap(false, true, 0)), 8, 8) == START_LE); }
+    // Superseded by GapSubmessage (u63167d19aa): the body order does not come from the old flag 0.
+    { CHECK(slice(body(gap(true, false, 0)), 8, 8) == START_BE); CHECK(slice(body(gap(false, true, 0)), 8, 8) == START_BE); }
     // [Gap] createSubmessageGap: readerId then writerId are written first.  → body_starts_with_ids
     { B b = body(gap(true, true, 0)); CHECK(slice(b, 0, 8) == B({0, 0, 1, 0x04, 0, 0, 1, 0x03})); }
     // [Gap] createSubmessageGap: gapStart is written.  → gapStart_at_8

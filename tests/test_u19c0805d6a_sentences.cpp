@@ -89,15 +89,16 @@ int main() {
       CHECK((B(m.buffer.begin() + 20, m.buffer.begin() + m.w_pos) == bytes(s))); CHECK(m.w_pos == 20 + s.w_pos); }
     // [AckNackSubmessageSerialization] createMessageAcknack: no step fails, so the result is true.  → createMessageAcknack_ok
     { GuidPrefix_t gp; for (size_t w = 0; w <= 8; ++w) { SubmsgAcknack_t a = ack(w & 1, w & 2, w & 4, w); CDRMessage_t m; CHECK(C::createMessageAcknack(&m, gp, &a)); } }
-    // [AckNackSubmessageSerialization] createSubmessageAcknack: the body's byte order comes from the current header flag 0.  → endian_from_old_flag_set, endian_from_old_flag_clear, body_ignores_endiannessFlag
+    // Superseded by AckNackSubmessage (unit u63167d19aa, body_flag_independent): the body is in the
+    // fresh temporary's initial byte order whatever the old header flag 0 or endiannessFlag.
     { for (int e = 0; e < 2; ++e) {
         SubmsgAcknack_t s = ack(true, e, false, 0); CDRMessage_t ms; C::createSubmessageAcknack(&ms, &s);
         CHECK((B(ms.buffer.end() - 4, ms.buffer.end()) == B{0x0A, 0x0B, 0x0C, 0x0D}));   // flag 0 set → BIGEND
         SubmsgAcknack_t c = ack(false, e, false, 0); CDRMessage_t mc; C::createSubmessageAcknack(&mc, &c);
-        CHECK((B(mc.buffer.end() - 4, mc.buffer.end()) == B{0x0D, 0x0C, 0x0B, 0x0A})); } // clear → LITTLEEND
+        CHECK((B(mc.buffer.end() - 4, mc.buffer.end()) == B{0x0A, 0x0B, 0x0C, 0x0D})); } // clear → same body
       SubmsgAcknack_t u = ack(true, false, false, 0); CDRMessage_t m1, m2; C::createSubmessageAcknack(&m1, &u);
-      C::createSubmessageAcknack(&m2, &u);  // endian_after_update: now follows endiannessFlag (LITTLEEND)
-      CHECK((B(m2.buffer.end() - 4, m2.buffer.end()) == B{0x0D, 0x0C, 0x0B, 0x0A})); }
+      C::createSubmessageAcknack(&m2, &u);  // a second call on the updated record gives the same body
+      CHECK((B(m2.buffer.end() - 4, m2.buffer.end()) == B(m1.buffer.end() - 4, m1.buffer.end()))); }
     // [AckNackSubmessageSerialization] createSubmessageAcknack: readerId then writerId are written first.  → body_starts_with_ids
     { SubmsgAcknack_t a = ack(true, true, false, 1); a.readerId = EntityId_t(1, 2, 3, 4); a.writerId = EntityId_t(5, 6, 7, 8);
       CDRMessage_t m; C::createSubmessageAcknack(&m, &a); CHECK((B(m.buffer.begin() + 4, m.buffer.begin() + 12) == B{1, 2, 3, 4, 5, 6, 7, 8})); }

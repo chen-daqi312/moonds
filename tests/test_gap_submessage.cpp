@@ -26,7 +26,7 @@ int main() {
         CDRMessage_t m;
         CHECK(C::createSubmessageGap(&m, &g));                             // returns true
         B out = bytes(m), body(out.begin() + 4, out.end());
-        const bool big = old;                                               // body order: OLD flag 0
+        const bool big = true;  // GapSubmessage (u63167d19aa): fresh temporary's initial order, flags ignored
         auto u32 = [big](uint32_t v) {
             B b{octet(v >> 24), octet(v >> 16), octet(v >> 8), octet(v)};
             return big ? b : B{b[3], b[2], b[1], b[0]};

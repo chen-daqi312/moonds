@@ -78,6 +78,9 @@ public:
     // ACKNACK
     static bool createSubmessageAcknack(CDRMessage_t* msg, SubmsgAcknack_t* SubM);
     static bool createMessageAcknack(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgAcknack_t* SubM);
+    /// One pass of the acknack flag loop: bit 0 and BIGEND when endiannessFlag (LITTLEEND otherwise),
+    /// bit 1 when finalFlag. Idempotent: one pass gives the same as eight.
+    static void acknackFlagStep(SubmsgAcknack_t* SubM, Endianness_t* tmpEndian);
 
     // DATA
     static bool createSubmessageData(CDRMessage_t* msg, SubmsgData_t* SubM);
@@ -93,6 +96,9 @@ public:
     // GAP
     static bool createSubmessageGap(CDRMessage_t* msg, SubmsgGap_t* SubM);
     static bool createMessageGap(CDRMessage_t* msg, const GuidPrefix_t& guidprefix, SubmsgGap_t* SubM);
+    /// One pass of the gap flag loop: bit 0 and BIGEND when endiannessFlag (LITTLEEND otherwise).
+    /// No other flag bit exists. Idempotent: one pass gives the same as eight.
+    static void gapFlagStep(SubmsgGap_t* SubM, Endianness_t* tmpEndian);
 };
 
 }  // namespace rtps

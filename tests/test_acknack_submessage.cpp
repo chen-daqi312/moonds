@@ -39,14 +39,15 @@ int main() {
         CHECK(a.SubmessageHeader.submessageId == ACKNACK);
         CHECK(m.msg_endian == LITTLEEND);
 
-        // old flag 0 clear → LITTLEEND body
+        // superseded by AckNackSubmessage (unit u63167d19aa): the old flags octet does not
+        // change the body, which stays in the fresh temporary's initial (big) byte order
         SubmsgAcknack_t b = sample(false, true, false, w);
         CDRMessage_t n;
         C::createSubmessageAcknack(&n, &b);
         B o2 = bytes(n);
         CHECK(o2[1] == 0x01);
         CHECK(o2[2] == 0 && o2[3] == body);                               // length big (new flag 0 set)
-        CHECK((B(o2.end() - 4, o2.end()) == B{0x0D, 0x0C, 0x0B, 0x0A}));  // count little
+        CHECK((B(o2.end() - 4, o2.end()) == B{0x0A, 0x0B, 0x0C, 0x0D}));  // count big
         // the second call on the updated record follows endiannessFlag (set → BIGEND)
         CDRMessage_t n2; C::createSubmessageAcknack(&n2, &b);
         B o3 = bytes(n2); CHECK((B(o3.end() - 4, o3.end()) == B{0x0A, 0x0B, 0x0C, 0x0D}));
