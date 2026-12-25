@@ -1,0 +1,104 @@
+{
+  "holder": {
+    "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
+    "pid": 10704,
+    "started": "2026-12-25T01:07:15.244726778Z",
+    "renewed": "2026-12-25T05:07:45.632920164Z"
+  },
+  "version": 1,
+  "ref": "eProsima/Fast-DDS",
+  "ref_sha": "619d4e9233eb0a6b3b1f3d81a63a1df9c0d400b4",
+  "theory_hash": "9898084a7d4a",
+  "modules": {
+    "AckNackSubmessage.lean": {
+      "name": "AckNackSubmessage.lean",
+      "hash": "d19cd9e1a227",
+      "bytes": 9591
+    },
+    "CdrMessageBuffer.lean": {
+      "name": "CdrMessageBuffer.lean",
+      "hash": "c035274ae162",
+      "bytes": 17473
+    },
+    "DataSubmessageSerialization.lean": {
+      "name": "DataSubmessageSerialization.lean",
+      "hash": "42ad8e2fff02",
+      "bytes": 21176
+    },
+    "DebugBuildMakefile.lean": {
+      "name": "DebugBuildMakefile.lean",
+      "hash": "3894067ce5e5",
+      "bytes": 15555
+    },
+    "GapSubmessage.lean": {
+      "name": "GapSubmessage.lean",
+      "hash": "777468ab2054",
+      "bytes": 8560
+    },
+    "HeartbeatSubmessage.lean": {
+      "name": "HeartbeatSubmessage.lean",
+      "hash": "c6572e4c3678",
+      "bytes": 14723
+    },
+    "ReleaseBuildMakefile.lean": {
+      "name": "ReleaseBuildMakefile.lean",
+      "hash": "8fac1dabdab1",
+      "bytes": 15573
+    },
+    "RtpsHeaderEncoding.lean": {
+      "name": "RtpsHeaderEncoding.lean",
+      "hash": "519b29789aed",
+      "bytes": 6608
+    },
+    "RtpsMessageCreatorContract.lean": {
+      "name": "RtpsMessageCreatorContract.lean",
+      "hash": "cb679360fe1f",
+      "bytes": 7254
+    },
+    "RtpsMessageReceiver.lean": {
+      "name": "RtpsMessageReceiver.lean",
+      "hash": "61bfb40f8f54",
+      "bytes": 13092
+    },
+    "RtpsMessageTypes.lean": {
+      "name": "RtpsMessageTypes.lean",
+      "hash": "cdde18ebf285",
+      "bytes": 8460
+    }
+  },
+  "nodes": [
+    {
+      "id": "ucec9b78453",
+      "modules": [
+        "DebugBuildMakefile.lean",
+        "ReleaseBuildMakefile.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u9efc490542",
+      "modules": [
+        "CdrMessageBuffer.lean",
+        "RtpsHeaderEncoding.lean",
+        "RtpsMessageTypes.lean",
+        "DataSubmessageSerialization.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u6c21f98c71",
+      "modules": [
+        "RtpsMessageReceiver.lean",
+        "RtpsMessageCreatorContract.lean",
+        "AckNackSubmessage.lean",
+        "GapSubmessage.lean",
+        "HeartbeatSubmessage.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
