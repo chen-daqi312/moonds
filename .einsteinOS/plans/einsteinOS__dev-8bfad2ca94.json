@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T17:50:00.958910486Z"
+    "renewed": "2026-12-25T18:00:04.209181138Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -173,5 +173,8 @@
       ]
     }
   ],
+  "verify_seen": {
+    "ubbb67b4172": true
+  },
   "gates": "build+test+gpu+isa+port+integration"
 }
