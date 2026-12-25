@@ -78,3 +78,12 @@ endforeach()
 add_executable(test_p3288f12ced_port tests/test_p3288f12ced_port.cpp)
 target_link_libraries(test_p3288f12ced_port moonds_rtps)
 add_test(NAME test_p3288f12ced_port COMMAND test_p3288f12ced_port)
+
+# unit u2af07f54c6: RtpsMessageTypes, RtpsHeaderEncoding, AckNack, Gap, Heartbeat, Data
+foreach(t test_u2af07f54c6_types test_u2af07f54c6_header_encoding
+          test_u2af07f54c6_acknack test_u2af07f54c6_gap
+          test_u2af07f54c6_heartbeat test_u2af07f54c6_data)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
