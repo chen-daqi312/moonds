@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T06:39:57.880268046Z"
+    "renewed": "2026-12-25T06:45:07.732866257Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -125,12 +125,24 @@
       "base_ref": ""
     }
   },
-  "in_progress": {
+  "passed_pushed": {
     "u9efc490542": {
-      "kind": "port_count_in_script",
-      "text": "port_count_in_script: .einsteinOS/verify/u9efc490542/test.sh (line 11, 12) read the port map — the kernel checks .einsteinOS/port/u9efc490542.tsv against the 29 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)\nport_incomplete: 2 of the 29 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  src/cpp/CDRMessageCreator.cpp func CDRMessageCreator::CDRMessageCreator → src/rtps/CDRMessageCreator.cpp:CDRMessageCreator::CDRMessageCreator: only declared there — a function's counterpart is its definition, with its body, in the file the row names\n  src/cpp/CDRMessageCreator.cpp func CDRMessageCreator::~CDRMessageCreator → src/rtps/CDRMessageCreator.cpp:CDRMessageCreator::~CDRMessageCreator: only declared there — a function's counterpart is its definition, with its body, in the file the row names",
-      "base_ref": "einsteinOS/dev-01ca252b4b-wip-u9efc490542-cont",
-      "base_sha": "f7baa4edb42945f70a2a2b212a13abe33904bc8b"
+      "pushed": "einsteinOS/dev-01ca252b4b",
+      "sha": "7aa2bc15f0504d722eab86527e1b7e40767f9a7f",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T06:44:23.518024531Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "e4c18d05-5b03-4cc2-8336-885016a70151",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/verify/u9efc490542/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/rtps/rtps_messages.hpp",
+        "src/rtps/CDRMessageCreator.cpp"
+      ]
     }
   },
   "infra_fails": 0,
