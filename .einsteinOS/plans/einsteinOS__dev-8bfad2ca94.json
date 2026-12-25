@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T18:00:30.983497801Z"
+    "renewed": "2026-12-25T18:10:57.734729537Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -88,7 +88,7 @@
         "DataSubmessageSerialization.lean"
       ],
       "reason": "initial plan",
-      "conv": "f56958ed-19b3-4d07-8b53-2c3c4a84f010"
+      "conv": "a9c4e526-5ba0-4326-b692-4da9f2367c6f"
     },
     {
       "id": "ucec9b78453",
@@ -137,27 +137,21 @@
     }
   },
   "fix_attempts": {
-    "ubbb67b4172": 2
+    "ubbb67b4172": 3
   },
   "fail_history": {
     "ubbb67b4172": [
       "review_fail",
-      "review_fail"
+      "review_fail",
+      "compile_fail"
     ]
   },
   "last_failure": {
     "ubbb67b4172": {
-      "kind": "review_fail",
-      "text": "the dev conversation's 4 commits (05e56dd..589f6ff, one function per sentence) never reached einsteinOS/dev-8bfad2ca94, which is still at e5e0ccb, and the dev stopped without finishing",
-      "base_ref": "einsteinOS/dev-8bfad2ca94"
-    }
-  },
-  "in_progress": {
-    "ubbb67b4172": {
       "kind": "compile_fail",
-      "text": "[THE COMPILER'S ERRORS — every 'error:' line of build.sh's whole output, each with the two lines after it and the notes that follow it, each with its two]\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/HeartbeatMsg.cpp:45:12: error: 'emitSubmessage' was not declared in this scope\n   45 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/AckNackMsg.cpp:44:12: error: 'emitSubmessage' was not declared in this scope\n   44 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/GapMsg.cpp:26:12: error: 'emitSubmessage' was not declared in this scope\n   26 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n[THE END OF build.sh'S OUTPUT]\n-- Configuring done\n-- Generating done\n-- Build files have been written to: /tmp/einsteinos_verify_ubbb67b4172/build/ubbb67b4172\n[  1%] Building CXX object CMakeFiles/moonds_rtps.dir/src/rtps/AckNackMsg.cpp.o\n[  3%] Building CXX object CMakeFiles/moonds_rtps.dir/src/rtps/HeartbeatMsg.cpp.o\n[  3%] Building CXX object CMakeFiles/moonds_rtps.dir/src/rtps/GapMsg.cpp.o\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/HeartbeatMsg.cpp: In static member function 'static bool moonds::rtps::CDRMessageCreator::createSubmessageHeartbeat(moonds::rtps::CDRMessage_t*, moonds::rtps::SubmsgHeartbeat_t*)':\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/HeartbeatMsg.cpp:45:12: error: 'emitSubmessage' was not declared in this scope\n   45 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/AckNackMsg.cpp: In static member function 'static bool moonds::rtps::CDRMessageCreator::createSubmessageAcknack(moonds::rtps::CDRMessage_t*, moonds::rtps::SubmsgAcknack_t*)':\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/AckNackMsg.cpp:44:12: error: 'emitSubmessage' was not declared in this scope\n   44 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/GapMsg.cpp: In static member function 'static bool moonds::rtps::CDRMessageCreator::createSubmessageGap(moonds::rtps::CDRMessage_t*, moonds::rtps::SubmsgGap_t*)':\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/GapMsg.cpp:26:12: error: 'emitSubmessage' was not declared in this scope\n   26 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\nmake[2]: *** [CMakeFiles/moonds_rtps.dir/build.make:146: CMakeFiles/moonds_rtps.dir/src/rtps/HeartbeatMsg.cpp.o] Error 1\nmake[2]: *** Waiting for unfinished jobs....\nmake[2]: *** [CMakeFiles/moonds_rtps.dir/build.make:104: CMakeFiles/moonds_rtps.dir/src/rtps/AckNackMsg.cpp.o] Error 1\nmake[2]: *** [CMakeFiles/moonds_rtps.dir/build.make:132: CMakeFiles/moonds_rtps.dir/src/rtps/GapMsg.cpp.o] Error 1\nmake[1]: *** [CMakeFiles/Makefile2:179: CMakeFiles/moonds_rtps.dir/all] Error 2\nmake: *** [Makefile:101: all] Error 2",
+      "text": "build.sh exit=2: [THE COMPILER'S ERRORS — every 'error:' line of build.sh's whole output, each with the two lines after it and the notes that follow it, each with its two]\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/GapMsg.cpp:26:12: error: 'emitSubmessage' was not declared in this scope\n   26 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/HeartbeatMsg.cpp:45:12: error: 'emitSubmessage' was not declared in this scope\n   45 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/AckNackMsg.cpp:44:12: error: 'emitSubmessage' was not declared in this scope\n   44 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n[THE END OF build.sh'S OUTPUT]\n-- Configuring done\n-- Generating done\n-- Build files have been written to: /tmp/einsteinos_verify_ubbb67b4172/build/ubbb67b4172\n[  1%] Building CXX object CMakeFiles/moonds_rtps.dir/src/rtps/AckNackMsg.cpp.o\n[  2%] Building CXX object CMakeFiles/moonds_rtps.dir/src/rtps/GapMsg.cpp.o\n[  3%] Building CXX object CMakeFiles/moonds_rtps.dir/src/rtps/HeartbeatMsg.cpp.o\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/GapMsg.cpp: In static member function 'static bool moonds::rtps::CDRMessageCreator::createSubmessageGap(moonds::rtps::CDRMessage_t*, moonds::rtps::SubmsgGap_t*)':\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/GapMsg.cpp:26:12: error: 'emitSubmessage' was not declared in this scope\n   26 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/HeartbeatMsg.cpp: In static member function 'static bool moonds::rtps::CDRMessageCreator::createSubmessageHeartbeat(moonds::rtps::CDRMessage_t*, moonds::rtps::SubmsgHeartbeat_t*)':\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/HeartbeatMsg.cpp:45:12: error: 'emitSubmessage' was not declared in this scope\n   45 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/AckNackMsg.cpp: In static member function 'static bool moonds::rtps::CDRMessageCreator::createSubmessageAcknack(moonds::rtps::CDRMessage_t*, moonds::rtps::SubmsgAcknack_t*)':\n/tmp/einsteinos_verify_ubbb67b4172/src/rtps/AckNackMsg.cpp:44:12: error: 'emitSubmessage' was not declared in this scope\n   44 |     return emitSubmessage(msg, \u0026SubM-\u003eSubmessageHeader, \u0026body);\n      |            ^~~~~~~~~~~~~~\nmake[2]: *** [CMakeFiles/moonds_rtps.dir/build.make:132: CMakeFiles/moonds_rtps.dir/src/rtps/GapMsg.cpp.o] Error 1\nmake[2]: *** Waiting for unfinished jobs....\nmake[2]: *** [CMakeFiles/moonds_rtps.dir/build.make:146: CMakeFiles/moonds_rtps.dir/src/rtps/HeartbeatMsg.cpp.o] Error 1\nmake[2]: *** [CMakeFiles/moonds_rtps.dir/build.make:104: CMakeFiles/moonds_rtps.dir/src/rtps/AckNackMsg.cpp.o] Error 1\nmake[1]: *** [CMakeFiles/Makefile2:179: CMakeFiles/moonds_rtps.dir/all] Error 2\nmake: *** [Makefile:101: all] Error 2",
       "base_ref": "einsteinOS/dev-8bfad2ca94-wip-ubbb67b4172",
-      "base_sha": "f8389cca151c17fc41979099cbb1abb12f6a0234"
+      "base_sha": "21185d62903898edf0268566f326be9cc13dcffe"
     }
   },
   "infra_fails": 0,
