@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T11:53:31.681322835Z"
+    "renewed": "2026-12-25T11:57:07.751469249Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -122,55 +122,22 @@
     }
   },
   "fix_attempts": {
-    "uad49ca4660": 1
+    "uad49ca4660": 2
   },
   "fail_history": {
     "uad49ca4660": [
-      "missing"
+      "missing",
+      "review_fail"
     ]
   },
   "last_failure": {
     "uad49ca4660": {
-      "kind": "missing",
-      "text": "no build.sh was written; the unit cannot be verified",
-      "base_ref": "einsteinOS/dev-10a42aa973-wip-uad49ca4660",
-      "base_sha": "ff84ea80295ee242de76802ba6def5af195bbf5c"
-    }
-  },
-  "passed_pushed": {
-    "uad49ca4660": {
-      "pushed": "einsteinOS/dev-10a42aa973",
-      "sha": "0398580e3af252070cf5b49dcce0dbb6cb606b2b",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T11:52:06.995942753Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "6a0d492b-b851-4db1-96c3-bbedb17336a5",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/uad49ca4660.tsv",
-        ".einsteinOS/verify/uad49ca4660/build.sh",
-        ".einsteinOS/verify/uad49ca4660/test.sh",
-        "CMakeLists.txt",
-        "tests/test_uad49ca4660_creator_contract_sentences.cpp",
-        "tests/test_uad49ca4660_gap_sentences.cpp",
-        "tests/test_uad49ca4660_header_encoding_sentences.cpp",
-        "tests/test_uad49ca4660_heartbeat_sentences.cpp",
-        "tests/test_uad49ca4660_receiver_sentences.cpp",
-        "tests/test_uad49ca4660_release_makefile.sh"
-      ]
+      "kind": "review_fail",
+      "text": "the review changed the unit's files (Release/makefile), so its PASS was not of the tree the kernel verified; what it changed:\n--- Release/makefile\n-ifneq ($(MAKECMDGOALS),clean)\n-all: eRTPS\n+ifneq ($(MAKECMDGOALS),cleanx)\n+all: eRTPSx",
+      "base_ref": "einsteinOS/dev-10a42aa973"
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "uad49ca4660": {
-      "compile": "pass",
-      "dev_conv": "6a0d492b-b851-4db1-96c3-bbedb17336a5",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
