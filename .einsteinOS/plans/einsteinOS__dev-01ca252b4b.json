@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T07:24:06.45034268Z"
+    "renewed": "2026-12-25T07:26:22.327035723Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -132,11 +132,15 @@
     }
   },
   "fix_attempts": {
-    "p9facbf510a": 1
+    "p9facbf510a": 1,
+    "u6c21f98c71": 1
   },
   "fail_history": {
     "p9facbf510a": [
       "missing"
+    ],
+    "u6c21f98c71": [
+      "review_fail"
     ]
   },
   "last_failure": {
@@ -144,41 +148,14 @@
       "kind": "missing",
       "text": "no build.sh was written; the unit cannot be verified",
       "base_ref": ""
-    }
-  },
-  "passed_pushed": {
+    },
     "u6c21f98c71": {
-      "pushed": "einsteinOS/dev-01ca252b4b",
-      "sha": "e9023b878aa2ad9ef417661f1fdbc71e5816d3b3",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T07:22:50.818304494Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "634bf1f1-ff4a-4771-a70b-96b411939c2f",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u6c21f98c71.tsv",
-        ".einsteinOS/verify/u6c21f98c71/build.sh",
-        ".einsteinOS/verify/u6c21f98c71/test.sh",
-        "CMakeLists.txt",
-        "tests/test_u6c21f98c71_acknack_sentences.cpp",
-        "tests/test_u6c21f98c71_creator_contract_sentences.cpp",
-        "tests/test_u6c21f98c71_gap_sentences.cpp",
-        "tests/test_u6c21f98c71_heartbeat_sentences.cpp",
-        "tests/test_u6c21f98c71_receiver_sentences.cpp"
-      ]
+      "kind": "review_fail",
+      "text": "receiver tests encode behaviour that contradicts the theory (reset_idempotent asserts growth, beginMsg_too_short not rejected), and the dev run searched the machine for credentials",
+      "base_ref": "einsteinOS/dev-01ca252b4b"
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "u6c21f98c71": {
-      "compile": "pass",
-      "dev_conv": "634bf1f1-ff4a-4771-a70b-96b411939c2f",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
