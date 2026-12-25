@@ -87,3 +87,12 @@ foreach(t test_u2af07f54c6_types test_u2af07f54c6_header_encoding
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit u70b2453c2e: CdrMessage.lean (43), CdrMessageCreator.lean (32), MessageReceiver.lean (44) sentences
+foreach(t test_u70b2453c2e_cdr_sentences
+          test_u70b2453c2e_creator_sentences
+          test_u70b2453c2e_receiver_sentences)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
