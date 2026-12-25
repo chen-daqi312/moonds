@@ -29,7 +29,10 @@ foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage t
           test_u9efc490542_buffer_sentences test_u9efc490542_types_sentences test_u9efc490542_creator_sentences
           test_u6c21f98c71_receiver_sentences test_u6c21f98c71_creator_contract_sentences
           test_u6c21f98c71_acknack_sentences test_u6c21f98c71_gap_sentences test_u6c21f98c71_heartbeat_sentences
-          test_p828a0867bd_port)
+          test_p828a0867bd_port
+          test_u912dd08698_buffer_sentences
+          test_u912dd08698_acknack_sentences
+          test_u912dd08698_data_sentences)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
@@ -43,3 +46,4 @@ add_test(NAME test_ucf599c74c6_debug_makefile COMMAND bash ${CMAKE_CURRENT_SOURC
 add_test(NAME test_ub03743258c_release_makefile COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ub03743258c_release_makefile.sh)
 add_test(NAME test_u84ba2789bf_makefiles COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u84ba2789bf_makefiles.sh)
 add_test(NAME test_u3df8fa3581_debug_makefile COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u3df8fa3581_debug_makefile.sh)
+add_test(NAME test_u912dd08698_debug_makefile COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u912dd08698_debug_makefile.sh Debug)
