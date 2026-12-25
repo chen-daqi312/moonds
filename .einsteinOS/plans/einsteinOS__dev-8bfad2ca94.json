@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T19:01:07.1833277Z"
+    "renewed": "2026-12-25T19:18:49.750308192Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -167,12 +167,26 @@
     ]
   },
   "last_failure": {},
-  "in_progress": {
+  "passed_pushed": {
     "u19db082816": {
-      "kind": "",
-      "text": "",
-      "base_ref": "einsteinOS/dev-8bfad2ca94-wip-u19db082816",
-      "base_sha": "1b0c442c84e2b491020ca992ea1dc527340d4531"
+      "pushed": "einsteinOS/dev-8bfad2ca94",
+      "sha": "ba34be3061a2ac51b77a1f6352977f158eb3a8b3",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T19:18:11.619943953Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "18342f72-3968-49bd-8f66-d7ed80e37db4",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u19db082816.tsv",
+        ".einsteinOS/verify/u19db082816/build.sh",
+        ".einsteinOS/verify/u19db082816/test.sh",
+        "tests/test_u19db082816_acknack_sentences.cpp",
+        "tests/test_u19db082816_gap_sentences.cpp",
+        "tests/test_u19db082816_heartbeat_sentences.cpp"
+      ]
     }
   },
   "infra_fails": 0,
