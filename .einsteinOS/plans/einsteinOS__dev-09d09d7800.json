@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T20:35:58.138719804Z"
+    "renewed": "2026-12-25T20:38:45.29387742Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -129,6 +129,36 @@
       "text": "",
       "base_ref": "einsteinOS/dev-09d09d7800-wip-u829a27061d",
       "base_sha": "aa813626f57dac4d655fee988ea519cb63a43e21"
+    }
+  },
+  "passed_pushed": {
+    "p3288f12ced": {
+      "pushed": "einsteinOS/dev-09d09d7800",
+      "sha": "a74b180df3aab1c1020e96acc43c0f5990c2443e",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T20:38:12.837985818Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "4896580f-8924-4c23-a9a4-d6769143310f",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/p3288f12ced.tsv",
+        ".einsteinOS/verify/p3288f12ced/build.sh",
+        ".einsteinOS/verify/p3288f12ced/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/rtps/CacheChange.hpp",
+        "include/moonds/rtps/Endpoint.hpp",
+        "include/moonds/rtps/RTPSWriter.hpp",
+        "include/moonds/rtps/ReaderLocator.hpp",
+        "include/moonds/rtps/StatelessWriter.hpp",
+        "src/rtps/Endpoint.cpp",
+        "src/rtps/RTPSWriter.cpp",
+        "src/rtps/ReaderLocator.cpp",
+        "src/rtps/StatelessWriter.cpp",
+        "tests/test_p3288f12ced_port.cpp"
+      ]
     }
   },
   "infra_fails": 0,
