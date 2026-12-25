@@ -26,7 +26,9 @@ foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage t
           test_u79c2973e99_writer_sentences test_u79c2973e99_reader_sentences test_u79c2973e99_acknack_sentences test_u79c2973e99_data_sentences
           test_u3df8fa3581_gap_sentences test_u3df8fa3581_heartbeat_sentences test_u3df8fa3581_state_sentences
           test_p9facbf510a_version
-          test_u9efc490542_buffer_sentences test_u9efc490542_types_sentences test_u9efc490542_creator_sentences)
+          test_u9efc490542_buffer_sentences test_u9efc490542_types_sentences test_u9efc490542_creator_sentences
+          test_u6c21f98c71_receiver_sentences test_u6c21f98c71_creator_contract_sentences
+          test_u6c21f98c71_acknack_sentences test_u6c21f98c71_gap_sentences test_u6c21f98c71_heartbeat_sentences)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
