@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T17:43:49.547963661Z"
+    "renewed": "2026-12-25T17:50:00.958910486Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -137,29 +137,22 @@
     }
   },
   "fix_attempts": {
-    "ubbb67b4172": 1
+    "ubbb67b4172": 2
   },
   "fail_history": {
     "ubbb67b4172": [
+      "review_fail",
       "review_fail"
     ]
   },
   "last_failure": {
     "ubbb67b4172": {
       "kind": "review_fail",
-      "text": "branch holds the earlier unit version; dev conversation 2f9d81de's four commits (sentence-level refactor of src/include and tests) were never pushed, so the verified tree is not that conversation's work",
+      "text": "the dev conversation's 4 commits (05e56dd..589f6ff, one function per sentence) never reached einsteinOS/dev-8bfad2ca94, which is still at e5e0ccb, and the dev stopped without finishing",
       "base_ref": "einsteinOS/dev-8bfad2ca94"
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "ubbb67b4172": {
-      "compile": "pass",
-      "dev_conv": "f56958ed-19b3-4d07-8b53-2c3c4a84f010",
-      "existing_code": "true",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
