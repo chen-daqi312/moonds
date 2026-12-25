@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T11:57:07.751469249Z"
+    "renewed": "2026-12-25T13:08:53.631601568Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -135,6 +135,21 @@
       "kind": "review_fail",
       "text": "the review changed the unit's files (Release/makefile), so its PASS was not of the tree the kernel verified; what it changed:\n--- Release/makefile\n-ifneq ($(MAKECMDGOALS),clean)\n-all: eRTPS\n+ifneq ($(MAKECMDGOALS),cleanx)\n+all: eRTPSx",
       "base_ref": "einsteinOS/dev-10a42aa973"
+    }
+  },
+  "passed_pushed": {
+    "uad49ca4660": {
+      "pushed": "einsteinOS/dev-10a42aa973",
+      "sha": "c75223cec00aaf25e681e2b367cf9b72eaf72128",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T13:08:22.812243995Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "19d87a8f-5164-4e47-84aa-2898defb9025",
+        "existing_code": "true",
+        "smoke": "pass"
+      }
     }
   },
   "infra_fails": 0,
