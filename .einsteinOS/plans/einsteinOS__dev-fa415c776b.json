@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T04:21:40.207781739Z"
+    "renewed": "2026-12-25T04:28:12.600246879Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -116,6 +116,30 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "u3df8fa3581": {
+      "pushed": "einsteinOS/dev-fa415c776b",
+      "sha": "c76f040239682ec0854d583a6c5344ae77339ce3",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T04:27:47.475079458Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "50389a44-4b5f-4446-8341-d2e8d3bc5f1b",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u3df8fa3581.tsv",
+        ".einsteinOS/verify/u3df8fa3581/build.sh",
+        ".einsteinOS/verify/u3df8fa3581/test.sh",
+        "CMakeLists.txt",
+        "tests/test_u3df8fa3581_debug_makefile.sh",
+        "tests/test_u3df8fa3581_gap_sentences.cpp",
+        "tests/test_u3df8fa3581_heartbeat_sentences.cpp",
+        "tests/test_u3df8fa3581_state_sentences.cpp"
+      ]
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
