@@ -1,48 +1,27 @@
 // moonds — ANSI terminal color escape macros.
-// Clean-room implementation; behaviour from RTPS reference colors.h.
+// Clean-room implementation; each value is the SGR sequence the reference colors.h emits
+// (ESC '[' params 'm', with the bold variants written colour-first as "<colour>;1").
 #pragma once
 
-/** Reset / default formatting. */
-#define DEF     "\x1b[0m"
+/** Reset: ESC [ m (empty parameter list resets all attributes). */
+#define DEF       "\x1b[m"
 
-/** Bold / bright attribute (combine with a colour, e.g. BRIGHT RED). */
-#define BRIGHT  "\x1b[1m"
+/** Bold / bright attribute on its own. */
+#define BRIGHT    "\x1b[1m"
 
-/** Foreground red. */
-#define RED     "\x1b[0;31m"
+/** Foreground colours (SGR 31..37). */
+#define RED       "\x1b[31m"
+#define GREEN     "\x1b[32m"
+#define YELLOW    "\x1b[33m"
+#define BLUE      "\x1b[34m"
+#define MAGENTA   "\x1b[35m"
+#define CYAN      "\x1b[36m"
+#define WHITE     "\x1b[37m"
 
-/** Foreground green. */
-#define GREEN   "\x1b[0;32m"
-
-/** Foreground yellow. */
-#define YELLOW  "\x1b[0;33m"
-
-/** Foreground blue. */
-#define BLUE    "\x1b[0;34m"
-
-/** Foreground magenta. */
-#define MAGENTA "\x1b[0;35m"
-
-/** Foreground cyan. */
-#define CYAN    "\x1b[0;36m"
-
-/** Foreground white. */
-#define WHITE   "\x1b[0;37m"
-
-/** Bold foreground red. */
-#define B_RED     "\x1b[1;31m"
-
-/** Bold foreground green. */
-#define B_GREEN   "\x1b[1;32m"
-
-/** Bold foreground yellow. */
-#define B_YELLOW  "\x1b[1;33m"
-
-/** Bold foreground blue. */
-#define B_BLUE    "\x1b[1;34m"
-
-/** Bold foreground magenta. */
-#define B_MAGENTA "\x1b[1;35m"
-
-/** Bold foreground white. */
-#define B_WHITE   "\x1b[1;37m"
+/** Bold foreground colours: colour first, then the bold attribute. (No bold cyan.) */
+#define B_RED     "\x1b[31;1m"
+#define B_GREEN   "\x1b[32;1m"
+#define B_YELLOW  "\x1b[33;1m"
+#define B_BLUE    "\x1b[34;1m"
+#define B_MAGENTA "\x1b[35;1m"
+#define B_WHITE   "\x1b[37;1m"

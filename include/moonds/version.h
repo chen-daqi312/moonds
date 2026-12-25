@@ -1,15 +1,15 @@
 // moonds — library version macros.
-// Tracks the DDS implementation version; built against Fast-RTPS 1.5.0 ABI.
+// Values follow the reference eprosimartps_version.h at the ported revision: 0.0.1.
 #pragma once
 
+/** Version as a string literal, "MAJOR.MINOR.RELEA". */
+#define VERSION_STR "0.0.1"
+
 /** Major version number. */
-#define VERSION_MAJOR 1
+#define VERSION_MAJOR 0
 
 /** Minor version number. */
-#define VERSION_MINOR 5
+#define VERSION_MINOR 0
 
-/** Patch / release number. */
-#define VERSION_RELEA 0
-
-/** Version as a string literal. */
-#define VERSION_STR "1.5.0"
+/** Release (patch) number. */
+#define VERSION_RELEA 1
