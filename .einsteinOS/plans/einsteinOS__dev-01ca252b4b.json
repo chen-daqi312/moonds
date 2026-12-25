@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T07:46:19.609373484Z"
+    "renewed": "2026-12-25T09:37:01.803956373Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -157,9 +157,13 @@
     }
   },
   "fix_attempts": {
+    "p828a0867bd": 1,
     "p9facbf510a": 1
   },
   "fail_history": {
+    "p828a0867bd": [
+      "smoke_fail"
+    ],
     "p9facbf510a": [
       "missing"
     ],
@@ -168,6 +172,12 @@
     ]
   },
   "last_failure": {
+    "p828a0867bd": {
+      "kind": "smoke_fail",
+      "text": "test.sh exit=1: port table has 0 rows, want 22",
+      "base_ref": "einsteinOS/dev-01ca252b4b-wip-p828a0867bd",
+      "base_sha": "b42017a810dfeb76914b2714e4ec77f077ba403d"
+    },
     "p9facbf510a": {
       "kind": "missing",
       "text": "no build.sh was written; the unit cannot be verified",
@@ -199,6 +209,7 @@
     "p9facbf510a": true
   },
   "verify_seen": {
+    "p828a0867bd": true,
     "p9facbf510a": true,
     "u6c21f98c71": true,
     "u9efc490542": true
