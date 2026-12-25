@@ -47,3 +47,11 @@ add_test(NAME test_ub03743258c_release_makefile COMMAND bash ${CMAKE_CURRENT_SOU
 add_test(NAME test_u84ba2789bf_makefiles COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u84ba2789bf_makefiles.sh)
 add_test(NAME test_u3df8fa3581_debug_makefile COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u3df8fa3581_debug_makefile.sh)
 add_test(NAME test_u912dd08698_debug_makefile COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u912dd08698_debug_makefile.sh Debug)
+add_test(NAME test_uad49ca4660_release_makefile COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uad49ca4660_release_makefile.sh)
+
+# unit uad49ca4660 sentence tests
+foreach(t test_uad49ca4660_gap_sentences test_uad49ca4660_heartbeat_sentences test_uad49ca4660_header_encoding_sentences test_uad49ca4660_creator_contract_sentences test_uad49ca4660_receiver_sentences)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
