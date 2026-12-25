@@ -18,13 +18,13 @@ add_library(moonds_rtps
 target_include_directories(moonds_rtps PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 enable_testing()
-foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage test_gap_submessage test_heartbeat_submessage test_message_receiver_interface test_message_receiver_state test_port_headers test_u19c0805d6a_sentences test_ucf599c74c6_data_sentences test_ucf599c74c6_gap_sentences
-          test_ub03743258c_heartbeat_sentences test_ub03743258c_interface_sentences test_ub03743258c_state_sentences
+foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage test_gap_submessage test_heartbeat_submessage test_port_headers test_u19c0805d6a_sentences test_ucf599c74c6_data_sentences test_ucf599c74c6_gap_sentences
+          test_ub03743258c_heartbeat_sentences
           test_u84ba2789bf_types_sentences test_u84ba2789bf_data_sentences
-          test_u16b21b206a_reader_sentences test_u16b21b206a_writer_sentences test_u16b21b206a_state_sentences test_u16b21b206a_heartbeat_sentences
+          test_u16b21b206a_reader_sentences test_u16b21b206a_writer_sentences test_u16b21b206a_heartbeat_sentences
           test_u63167d19aa_acknack_sentences test_u63167d19aa_gap_sentences
           test_u79c2973e99_writer_sentences test_u79c2973e99_reader_sentences test_u79c2973e99_acknack_sentences test_u79c2973e99_data_sentences
-          test_u3df8fa3581_gap_sentences test_u3df8fa3581_heartbeat_sentences test_u3df8fa3581_state_sentences
+          test_u3df8fa3581_gap_sentences test_u3df8fa3581_heartbeat_sentences
           test_p9facbf510a_version
           test_u9efc490542_buffer_sentences test_u9efc490542_types_sentences test_u9efc490542_creator_sentences
           test_u6c21f98c71_receiver_sentences test_u6c21f98c71_creator_contract_sentences

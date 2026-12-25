@@ -15,19 +15,7 @@ octet byteAt(const CDRMessage_t* m, uint64_t i) { return i < m->buffer.size() ? 
 bool canRead(const CDRMessage_t* m, uint32_t n) { return static_cast<uint64_t>(m->w_pos) + n < m->max_size; }
 }  // namespace
 
-MessageReceiver::MessageReceiver()
-    : sourceVersion(PROTOCOLVERSION),
-      sourceVendorId(VENDORID_UNKNOWN),
-      sourceGuidPrefix(GUIDPREFIX_UNKNOWN),
-      destGuidPrefix(GUIDPREFIX_UNKNOWN),  // storage zero-filled, but marked unset:
-      haveDestGuidPrefix(false),           // the constructor does not bind a destination
-      haveTimestamp(false),
-      timestamp(TIME_INVALID) {
-    // sourceGuidPrefix is assigned unknown a second time, as the source constructor does.
-    sourceGuidPrefix = GUIDPREFIX_UNKNOWN;
-    unicastReplyLocatorList.clear();
-    multicastReplyLocatorList.clear();
-}
+MessageReceiver::MessageReceiver() { reset(); }
 
 MessageReceiver::~MessageReceiver() {
     unicastReplyLocatorList.clear();
@@ -35,41 +23,153 @@ MessageReceiver::~MessageReceiver() {
 }
 
 void MessageReceiver::reset() {
-    // The default reply locator: UDPv4, invalid address, invalid port, appended to both lists.
-    // No field is restored and the lists are not cleared: each call grows both lists by one.
+    // reset_versions: both protocol versions 2.1, vendor id unknown {0,0}.
+    sourceVersion = PROTOCOLVERSION;
+    destVersion = PROTOCOLVERSION;
+    sourceVendorId = VENDORID_UNKNOWN;
+    // reset_prefixes: both guid prefixes are 12 zero octets (no destination bound).
+    sourceGuidPrefix = GUIDPREFIX_UNKNOWN;
+    destGuidPrefix = GUIDPREFIX_UNKNOWN;
+    haveDestGuidPrefix = false;
+    // reset_timestamp: no timestamp, value TIME_INVALID.
+    haveTimestamp = false;
+    timestamp = TIME_INVALID;
+    // reset_locators: each reply list is exactly one default UDPv4 locator (invalid address/port).
+    // The lists are replaced, not appended to, so reset ignores the prior state (reset_ignores_prior)
+    // and reset(reset(s)) == reset(s) (reset_idempotent).
     Locator_t defLoc;
     defLoc.kind = LOCATOR_KIND_UDPv4;
     defLoc.address = LOCATOR_ADDRESS_INVALID;
     defLoc.port = LOCATOR_PORT_INVALID;
-    unicastReplyLocatorList.push_back(defLoc);
-    multicastReplyLocatorList.push_back(defLoc);
+    unicastReplyLocatorList.assign(1, defLoc);
+    multicastReplyLocatorList.assign(1, defLoc);
 }
 
-void MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, const octet* address,
+bool readRtpsHeader(octet destMajor, const octet* buf, size_t len, Header_t* H, ReceiverError* err) {
+    auto fail = [err](ReceiverError e) { if (err != nullptr) *err = e; return false; };
+    // readHeader_bad_magic: without 'R','T','P','S' (and the 8 octets the match needs) the
+    // header is incorrect.
+    if (buf == nullptr || len < 8 || !rtpsMagicOk(buf, len)) return fail(ReceiverError::IncorrectHeader);
+    // readHeader_version_unsupported: a major version above destVersion.major is refused.
+    if (buf[4] > destMajor) return fail(ReceiverError::VersionUnsupported);
+    // readHeader_ok: version (major, minor), vendor (2 octets), prefix (up to 12 octets).
+    Header_t h;
+    h.version.major = buf[4];
+    h.version.minor = buf[5];
+    h.vendorId.v = {{buf[6], buf[7]}};
+    const size_t pfx = std::min<size_t>(12, len - 8);
+    std::copy(buf + 8, buf + 8 + pfx, h.guidPrefix.value.begin());
+    if (H != nullptr) *H = h;
+    if (err != nullptr) *err = ReceiverError::None;
+    return true;
+}
+
+bool readSubmsgHeader(const octet* buf, size_t len, size_t pos, SubmessageHeaderView* h, size_t* next,
+                      ReceiverError* err) {
+    // readSubmsgHeader_short: fewer than 4 octets remain.
+    if (buf == nullptr || pos > len || len - pos < 4) {
+        if (err != nullptr) *err = ReceiverError::SubmsgHeaderTooShort;
+        return false;
+    }
+    // readSubmsgHeader_ok / endian_bit0: id, flags, then the length in the flags' byte order.
+    SubmessageHeaderView v;
+    v.id = buf[pos];
+    v.flags = buf[pos + 1];
+    v.endian = endianOfFlags(v.flags);
+    v.length = decU16(v.endian, buf[pos + 2], buf[pos + 3]);
+    if (h != nullptr) *h = v;
+    // readSubmsgHeader_pos: exactly 4 octets consumed.
+    if (next != nullptr) *next = pos + 4;
+    if (err != nullptr) *err = ReceiverError::None;
+    return true;
+}
+
+bool stepSubmessage(const octet* buf, size_t len, size_t pos, SubmessageHeaderView* h, size_t* body,
+                    size_t* next, ReceiverError* err) {
+    SubmessageHeaderView v;
+    size_t p = 0;
+    if (!readSubmsgHeader(buf, len, pos, &v, &p, err)) return false;
+    // step_length_invalid: the body may not run past the message end.
+    if (p + v.length > len) {
+        if (err != nullptr) *err = ReceiverError::SubmsgLengthInvalid;
+        return false;
+    }
+    // step_progress / step_in_bounds: pos + 4 <= next = body + length <= len.
+    if (h != nullptr) *h = v;
+    if (body != nullptr) *body = p;
+    if (next != nullptr) *next = p + v.length;
+    if (err != nullptr) *err = ReceiverError::None;
+    return true;
+}
+
+SubmessageAction dispatchSubmessage(uint32_t id) {
+    SubmessageAction a;
+    a.handled = true;
+    switch (id) {
+        case SUBMSG_DATA:           a.handler = SubmessageHandler::Data; break;
+        case SUBMSG_GAP:            a.handler = SubmessageHandler::Gap; break;
+        case SUBMSG_ACKNACK:        a.handler = SubmessageHandler::AckNack; break;
+        case SUBMSG_HEARTBEAT:      a.handler = SubmessageHandler::Heartbeat; break;
+        case SUBMSG_PAD:            a.handler = SubmessageHandler::Pad; break;
+        case SUBMSG_INFO_DST:       a.handler = SubmessageHandler::InfoDst; break;
+        case SUBMSG_INFO_SRC:       a.handler = SubmessageHandler::InfoSrc; break;
+        case SUBMSG_INFO_TS:        a.handler = SubmessageHandler::InfoTs; break;
+        case SUBMSG_INFO_REPLY:     a.handler = SubmessageHandler::InfoReply; break;
+        case SUBMSG_INFO_REPLY_IP4: a.handler = SubmessageHandler::InfoReplyIp4; break;
+        default:                    a = SubmessageAction{};  // dispatch_frag_skipped / _large_skipped
+    }
+    return a;
+}
+
+bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, const octet* address,
                                  const octet* data, short length) {
+    const uint16_t n = static_cast<uint16_t>(length);
+    // beginMsg_too_short: rejected before reset, so the state is left as it was.
+    if (data == nullptr || n < RTPSMESSAGE_HEADER_SIZE) {
+        lastErr = ReceiverError::TooShort;
+        return false;
+    }
     reset();
+    dispatchedList.clear();
+    // beginMsg_sets_state: destination is the local participant, the sender address is the
+    // first unicast reply locator.
     destGuidPrefix = participantguidprefix;
     haveDestGuidPrefix = true;
-    // Unicast reply locator 0 exists after reset; it takes the sender's 16-octet address.
-    if (!unicastReplyLocatorList.empty() && address != nullptr)
-        std::copy(address, address + 16, unicastReplyLocatorList[0].address.begin());
-    // The buffer points at the data; the short length is stored into the uint16 max_size, so a
-    // negative (wrapped) length becomes n mod 65536 >= 32768: that many received octets are kept.
-    const uint16_t n = static_cast<uint16_t>(length);
-    msg.buffer.assign(data, data == nullptr ? data : data + n);
+    if (address != nullptr) std::copy(address, address + 16, unicastReplyLocatorList[0].address.begin());
+    msg.buffer.assign(data, data + n);
     msg.max_size = n;
     msg.w_pos = 0;
+    // The header becomes the source state.
+    Header_t h;
+    if (!extractHeader(&msg, &h)) return false;  // lastErr set by extractHeader
+    sourceVersion = h.version;
+    sourceVendorId = h.vendorId;
+    sourceGuidPrefix = h.guidPrefix;
+    // Submessage loop: each step advances by at least 4 octets (step_progress), so it ends.
+    dispatchedList.clear();
+    size_t pos = msg.w_pos;
+    while (pos < n) {
+        DispatchedSubmessage d;
+        size_t next = 0;
+        if (!stepSubmessage(msg.buffer.data(), n, pos, &d.header, &d.body, &next, &lastErr)) return false;
+        msg.msg_endian = d.header.endian;
+        d.action = dispatchSubmessage(d.header.id);
+        dispatchedList.push_back(d);
+        // A skipped submessage lands on the next one (skip_lands_on_next); a handled one is
+        // consumed over the same span.
+        pos = d.action.handled ? next : skipTo(d.body, d.header);
+        msg.w_pos = static_cast<uint32_t>(pos);
+    }
+    lastErr = ReceiverError::None;
+    return true;
 }
 
 bool MessageReceiver::extractHeader(CDRMessage_t* m, Header_t* H) {
-    // Compares the absolute octets 0..3 with 'R','T','P','S' (82,84,80,83), whatever the read
-    // position; false on mismatch. Otherwise true: no field is parsed, H and the state are untouched.
-    (void)H;
-    return byteAt(m, 0) == RTPS_MAGIC[0] && byteAt(m, 1) == RTPS_MAGIC[1] && byteAt(m, 2) == RTPS_MAGIC[2] &&
-           byteAt(m, 3) == RTPS_MAGIC[3];
+    const size_t len = std::min<size_t>(m->buffer.size(), m->max_size);
+    if (!readRtpsHeader(destVersion.major, m->buffer.data(), len, H, &lastErr)) return false;
+    m->w_pos = RTPSMESSAGE_HEADER_SIZE;
+    return true;
 }
-
-
 
 // readData: n octets from pos, in order; no bound check and no advance.
 bool MessageReceiver::readData(CDRMessage_t* m, octet* o, uint32_t length) {

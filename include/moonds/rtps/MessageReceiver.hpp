@@ -45,6 +45,71 @@ inline bool rtpsMagicOk(const octet* b, size_t len) {
     return len >= 4 && b[0] == RTPS_MAGIC[0] && b[1] == RTPS_MAGIC[1] && b[2] == RTPS_MAGIC[2] && b[3] == RTPS_MAGIC[3];
 }
 
+/// Why a message or submessage was rejected (theory RtpsMessageReceiver.Err).
+enum class ReceiverError : uint8_t {
+    None = 0,
+    TooShort,              // message shorter than the 20-octet header
+    IncorrectHeader,       // no "RTPS" magic
+    VersionUnsupported,    // major version above destVersion.major
+    SubmsgHeaderTooShort,  // fewer than 4 octets left for a submessage header
+    SubmsgLengthInvalid    // submessage body runs past the message end
+};
+
+/// readHeader: magic "RTPS" (else IncorrectHeader), major <= destMajor (else VersionUnsupported),
+/// then minor, 2 vendor octets and the 12-octet prefix. H is written only on success.
+bool readRtpsHeader(octet destMajor, const octet* buf, size_t len, Header_t* H, ReceiverError* err);
+
+/// A submessage header as read off the wire (theory SubHdr).
+struct SubmessageHeaderView {
+    octet id = 0;
+    octet flags = 0;
+    uint16_t length = 0;
+    Endianness_t endian = BIGEND;
+};
+
+/// endianOfFlags: flags bit 0 set = little-endian, clear = big-endian.
+constexpr Endianness_t endianOfFlags(octet flags) { return (flags & 1u) ? LITTLEEND : BIGEND; }
+/// decU16: the 16-bit value of (b0, b1) in the given byte order.
+constexpr uint16_t decU16(Endianness_t e, octet b0, octet b1) {
+    return e == BIGEND ? static_cast<uint16_t>(b0 * 256u + b1) : static_cast<uint16_t>(b1 * 256u + b0);
+}
+
+/// readSubmsgHeader: needs 4 octets at pos (else SubmsgHeaderTooShort); reads id, flags and the
+/// length in the flags' byte order. *next is always pos + 4 on success.
+bool readSubmsgHeader(const octet* buf, size_t len, size_t pos, SubmessageHeaderView* h, size_t* next,
+                      ReceiverError* err);
+
+/// step: one loop iteration. Reads the header; a body running past len is SubmsgLengthInvalid.
+/// On success *body = pos + 4 and *next = *body + length, so pos + 4 <= *next <= len.
+bool stepSubmessage(const octet* buf, size_t len, size_t pos, SubmessageHeaderView* h, size_t* body,
+                    size_t* next, ReceiverError* err);
+
+/// The handlers the receiver's submessage switch reaches (theory Handler).
+enum class SubmessageHandler : uint8_t { Data, Gap, AckNack, Heartbeat, Pad, InfoDst, InfoSrc, InfoTs, InfoReply, InfoReplyIp4 };
+
+/// dispatch result: handled by `handler`, or skipped by its length (theory Action).
+struct SubmessageAction {
+    bool handled = false;
+    SubmessageHandler handler = SubmessageHandler::Pad;
+};
+inline bool operator==(const SubmessageAction& a, const SubmessageAction& b) {
+    return a.handled == b.handled && (!a.handled || a.handler == b.handler);
+}
+
+/// dispatch: DATA, GAP, ACKNACK, HEARTBEAT, PAD, INFO_DST, INFO_SRC, INFO_TS, INFO_REPLY,
+/// INFO_REPLY_IP4 go to their handlers; every other id (the *_FRAG ids included) is skipped.
+SubmessageAction dispatchSubmessage(uint32_t id);
+
+/// skipTo: a skipped submessage moves the cursor to the end of its body.
+constexpr size_t skipTo(size_t body, const SubmessageHeaderView& h) { return body + h.length; }
+
+/// One interpreted submessage: its header, where its body starts, and what dispatch decided.
+struct DispatchedSubmessage {
+    SubmessageHeaderView header;
+    size_t body = 0;
+    SubmessageAction action;
+};
+
 /// Interprets one received RTPS message. Per-message state: source/destination prefixes,
 /// unicast and multicast reply locator lists (separate), and a timestamp that only counts while
 /// haveTimestamp is set.
@@ -53,24 +118,32 @@ public:
     MessageReceiver();
     virtual ~MessageReceiver();
 
-    /// Restores the per-message state before a new message is interpreted.
+    /// reset (theory RtpsMessageReceiver § Receiver state and reset): both versions 2.1, vendor
+    /// {0,0}, both prefixes 12 zero octets, no timestamp (TIME_INVALID), and each reply locator
+    /// list exactly one default UDPv4 locator. The prior state is ignored, so reset is idempotent.
     void reset();
 
-    /// Takes one received message. The length is a C `short`: a length above 32767 wraps negative.
-    void processMsg(const GuidPrefix_t& participantguidprefix, const octet* address, const octet* data,
+    /// beginMsg: a message shorter than 20 octets is rejected (TooShort) before anything changes.
+    /// Otherwise reset(), destGuidPrefix := participant, unicast reply locator 0 := sender address,
+    /// then the header is read and becomes the source state. Returns false on rejection; the
+    /// reason is lastError(). The length is a C `short` taken mod 65536.
+    bool processMsg(const GuidPrefix_t& participantguidprefix, const octet* address, const octet* data,
                     short length);
 
     // Read-only views of the private state, for the transport layer and tests.
     const CDRMessage_t& message() const { return msg; }
     const ProtocolVersion_t& getSourceVersion() const { return sourceVersion; }
+    const ProtocolVersion_t& getDestVersion() const { return destVersion; }
     const VendorId_t& getSourceVendorId() const { return sourceVendorId; }
     const GuidPrefix_t& getSourceGuidPrefix() const { return sourceGuidPrefix; }
     const GuidPrefix_t& getDestGuidPrefix() const { return destGuidPrefix; }
-    /// False from construction until processMsg binds the participant's prefix: the constructor
-    /// leaves destGuidPrefix unset (init_dest); reset() does not change this (reset_keeps).
+    /// True once an admitted message bound the participant's prefix; reset() clears it.
     bool hasDestGuidPrefix() const { return haveDestGuidPrefix; }
     const LocatorList_t& getUnicastReplyLocatorList() const { return unicastReplyLocatorList; }
     const LocatorList_t& getMulticastReplyLocatorList() const { return multicastReplyLocatorList; }
+    ReceiverError lastError() const { return lastErr; }
+    /// The submessages of the last processed message, in order, with dispatch's decision.
+    const std::vector<DispatchedSubmessage>& dispatched() const { return dispatchedList; }
     bool getHaveTimestamp() const { return haveTimestamp; }
     /// The timestamp, or TIME_INVALID when haveTimestamp is clear.
     Time_t getTimestamp() const { return haveTimestamp ? timestamp : TIME_INVALID; }
@@ -100,6 +173,7 @@ public:
 private:
     CDRMessage_t msg;
     ProtocolVersion_t sourceVersion;
+    ProtocolVersion_t destVersion;
     VendorId_t sourceVendorId;
     GuidPrefix_t sourceGuidPrefix;   // 12 octets
     GuidPrefix_t destGuidPrefix;     // 12 octets; meaningful only while haveDestGuidPrefix
@@ -108,8 +182,11 @@ private:
     LocatorList_t multicastReplyLocatorList;
     bool haveTimestamp;
     Time_t timestamp;
+    ReceiverError lastErr = ReceiverError::None;
+    std::vector<DispatchedSubmessage> dispatchedList;
 
-    /// Reads the RTPS header from msg into H; H is written only when this returns true.
+    /// Reads the RTPS header at the start of msg into H (readRtpsHeader with destVersion.major);
+    /// on success the read position moves past the 20 header octets.
     bool extractHeader(CDRMessage_t* msg, Header_t* H);
 
     friend struct MessageReceiverTestAccess;

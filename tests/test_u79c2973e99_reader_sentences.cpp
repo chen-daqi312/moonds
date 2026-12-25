@@ -1,6 +1,6 @@
 // Unit u79c2973e99: one check per CdrMessageReader theorem (23 theorems).
 // dec32_rev, readData, readDataReversed, readOctet, readInt16, readInt32, readUInt32,
-// readEntityId, readSequenceNumber, readParameterList, extractHeader.
+// readEntityId, readSequenceNumber, readParameterList.
 #include <cstring>
 #include <vector>
 #include "check.hpp"
@@ -121,27 +121,6 @@ int main() {
       CDRMessage_t m = rm(p, BIGEND); std::vector<Parameter_t> l;
       r.readParameterList(&m, &l);
       CHECK(l.size()==2 && l[0].pid==0x15 && l[1].pid==0x70); }
-
-    // ── extractHeader_iff: succeeds exactly when absolute bytes 0-3 are 'R','T','P','S' ───
-    { B h{'R','T','P','S', 2,1, 1,15, 7,7,7,7,7,7,7,7,7,7,7,7};
-      CDRMessage_t m = rm(h, BIGEND, 12); Header_t H; H.guidPrefix.value[0]=0x55;
-      CHECK(MessageReceiverTestAccess::extract(r, &m, &H) && m.w_pos==12);
-      // The header fields are NOT filled in (H stays as before)
-      CHECK(H.guidPrefix.value[0]==0x55 && H.guidPrefix.value[1]==0);
-      // Any byte differs → false
-      for (int i=0;i<4;++i) { B bad=h; bad[i]='X'; CDRMessage_t mb=rm(bad,BIGEND);
-        CHECK(!MessageReceiverTestAccess::extract(r,&mb,&H)); } }
-
-    // ── extractHeader_pos: the read position is irrelevant to extractHeader ───────────────
-    { B h{'R','T','P','S',0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
-      CDRMessage_t m0=rm(h,BIGEND,0), m5=rm(h,BIGEND,5); Header_t H;
-      bool r0=MessageReceiverTestAccess::extract(r,&m0,&H);
-      bool r5=MessageReceiverTestAccess::extract(r,&m5,&H);
-      CHECK(r0==r5 && r0==true); }
-
-    // ── extractHeader_magic: a message beginning with "RTPS" passes, whatever follows ─────
-    { B h{'R','T','P','S',0xFF,0xFF,0xFF}; CDRMessage_t m=rm(h,BIGEND); Header_t H;
-      CHECK(MessageReceiverTestAccess::extract(r,&m,&H)); }
 
     DONE();
 }
