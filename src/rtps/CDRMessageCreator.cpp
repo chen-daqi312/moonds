@@ -5,9 +5,9 @@ namespace moonds {
 namespace rtps {
 
 // The creator holds no state: constructing one allocates and initialises nothing.
-CDRMessageCreator::CDRMessageCreator() = default;
+CDRMessageCreator::CDRMessageCreator() {}
 // … and destroying one releases nothing.
-CDRMessageCreator::~CDRMessageCreator() = default;
+CDRMessageCreator::~CDRMessageCreator() {}
 
 namespace {
 // Most significant byte first for BIGEND, least significant first for LITTLEEND.

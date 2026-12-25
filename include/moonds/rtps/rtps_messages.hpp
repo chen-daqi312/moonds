@@ -84,31 +84,44 @@ inline bool operator==(const Header_t& a, const Header_t& b) {
 }
 inline bool operator!=(const Header_t& a, const Header_t& b) { return !(a == b); }
 
-/// Submessage kinds and their one-octet wire codes.
+/// Submessage kinds — typed enumerators; the macros below name each one.
 enum SubmessageKind : octet {
-    SUBMSG_PAD = 0x01,
-    ACKNACK = 0x06,
-    HEARTBEAT = 0x07,
-    GAP = 0x08,
-    INFO_TS = 0x09,
-    INFO_SRC = 0x0c,
-    INFO_REPLY_IP4 = 0x0d,
-    INFO_DST = 0x0e,
-    INFO_REPLY = 0x0f,
-    NACK_FRAG = 0x12,
-    HEARTBEAT_FRAG = 0x13,
-    SUBMSG_DATA = 0x15,
-    DATA_FRAG = 0x16
+    SUBMSG_PAD          = 0x01,
+    SUBMSG_ACKNACK      = 0x06,
+    SUBMSG_HEARTBEAT    = 0x07,
+    SUBMSG_GAP          = 0x08,
+    SUBMSG_INFO_TS      = 0x09,
+    SUBMSG_INFO_SRC     = 0x0c,
+    SUBMSG_INFO_REPLY_IP4 = 0x0d,
+    SUBMSG_INFO_DST     = 0x0e,
+    SUBMSG_INFO_REPLY   = 0x0f,
+    SUBMSG_NACK_FRAG    = 0x12,
+    SUBMSG_HEARTBEAT_FRAG = 0x13,
+    SUBMSG_DATA         = 0x15,
+    SUBMSG_DATA_FRAG    = 0x16
 };
 
 /// Submessage id macros: each names its SubmessageKind enumerator (rtps_messages.h defines
 /// the ids as macros; moonds keeps the typed enumerator behind each one).
-#define PAD SUBMSG_PAD  // 0x01
-#define DATA SUBMSG_DATA  // 0x15
+#define PAD            SUBMSG_PAD            // 0x01
+#define ACKNACK        SUBMSG_ACKNACK        // 0x06
+#define HEARTBEAT      SUBMSG_HEARTBEAT      // 0x07
+#define GAP            SUBMSG_GAP            // 0x08
+#define INFO_TS        SUBMSG_INFO_TS        // 0x09
+#define INFO_SRC       SUBMSG_INFO_SRC       // 0x0c
+#define INFO_REPLY_IP4 SUBMSG_INFO_REPLY_IP4 // 0x0d
+#define INFO_DST       SUBMSG_INFO_DST       // 0x0e
+#define INFO_REPLY     SUBMSG_INFO_REPLY     // 0x0f
+#define NACK_FRAG      SUBMSG_NACK_FRAG      // 0x12
+#define HEARTBEAT_FRAG SUBMSG_HEARTBEAT_FRAG // 0x13
+#define DATA           SUBMSG_DATA           // 0x15
+#define DATA_FRAG      SUBMSG_DATA_FRAG      // 0x16
 
 /// The thirteen kinds, in declaration order.
-constexpr SubmessageKind kAllSubmessageKinds[13] = {PAD, ACKNACK, HEARTBEAT, GAP, INFO_TS, INFO_SRC,
-    INFO_REPLY_IP4, INFO_DST, INFO_REPLY, NACK_FRAG, HEARTBEAT_FRAG, DATA, DATA_FRAG};
+constexpr SubmessageKind kAllSubmessageKinds[13] = {
+    SUBMSG_PAD, SUBMSG_ACKNACK, SUBMSG_HEARTBEAT, SUBMSG_GAP, SUBMSG_INFO_TS, SUBMSG_INFO_SRC,
+    SUBMSG_INFO_REPLY_IP4, SUBMSG_INFO_DST, SUBMSG_INFO_REPLY, SUBMSG_NACK_FRAG,
+    SUBMSG_HEARTBEAT_FRAG, SUBMSG_DATA, SUBMSG_DATA_FRAG};
 
 /// Codes are pairwise distinct (the code determines the kind); every code fits one octet.
 constexpr bool submessageCodesDistinct() {
@@ -124,9 +137,10 @@ static_assert(sizeof(SubmessageKind) == 1, "a SubmessageKind is one octet on the
 /// for any other octet, such as 0x00 or 0x02. Decoding inverts the encoding.
 inline bool submessageKindFromCode(octet code, SubmessageKind* kind) {
     switch (code) {
-        case PAD: case ACKNACK: case HEARTBEAT: case GAP: case INFO_TS: case INFO_SRC:
-        case INFO_REPLY_IP4: case INFO_DST: case INFO_REPLY: case NACK_FRAG: case HEARTBEAT_FRAG:
-        case DATA: case DATA_FRAG:
+        case SUBMSG_PAD: case SUBMSG_ACKNACK: case SUBMSG_HEARTBEAT: case SUBMSG_GAP:
+        case SUBMSG_INFO_TS: case SUBMSG_INFO_SRC: case SUBMSG_INFO_REPLY_IP4:
+        case SUBMSG_INFO_DST: case SUBMSG_INFO_REPLY: case SUBMSG_NACK_FRAG:
+        case SUBMSG_HEARTBEAT_FRAG: case SUBMSG_DATA: case SUBMSG_DATA_FRAG:
             if (kind != nullptr) *kind = static_cast<SubmessageKind>(code);
             return true;
         default:
@@ -161,7 +175,7 @@ struct SubmsgData_t {
     SequenceNumber_t writerSN;
     std::vector<Parameter_t> inlineQos;
     std::vector<octet> serializedPayload;
-    SubmsgData_t() { SubmessageHeader.submessageId = DATA; }
+    SubmsgData_t() { SubmessageHeader.submessageId = SUBMSG_DATA; }
     /// DATA carries four flags, endianness first.
     static constexpr int kNumFlags = 4;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, inlineQosFlag, dataFlag, keyFlag}}; }
@@ -178,7 +192,7 @@ struct SubmsgHeartbeat_t {
     EntityId_t readerId, writerId;
     SequenceNumber_t firstSN, lastSN;
     int32_t count = 0;
-    SubmsgHeartbeat_t() { SubmessageHeader.submessageId = HEARTBEAT; }
+    SubmsgHeartbeat_t() { SubmessageHeader.submessageId = SUBMSG_HEARTBEAT; }
     /// HEARTBEAT carries three flags, endianness first.
     static constexpr int kNumFlags = 3;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, finalFlag, livelinessFlag}}; }
@@ -194,7 +208,7 @@ struct SubmsgAcknack_t {
     EntityId_t readerId, writerId;
     SequenceNumberSet_t readerSNState;
     int32_t count = 0;
-    SubmsgAcknack_t() { SubmessageHeader.submessageId = ACKNACK; }
+    SubmsgAcknack_t() { SubmessageHeader.submessageId = SUBMSG_ACKNACK; }
     /// ACKNACK carries two flags, endianness first.
     static constexpr int kNumFlags = 2;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, finalFlag}}; }
@@ -208,7 +222,7 @@ struct SubmsgGap_t {
     EntityId_t readerId, writerId;
     SequenceNumber_t gapStart;
     SequenceNumberSet_t gapList;
-    SubmsgGap_t() { SubmessageHeader.submessageId = GAP; }
+    SubmsgGap_t() { SubmessageHeader.submessageId = SUBMSG_GAP; }
     /// GAP carries only the endianness flag.
     static constexpr int kNumFlags = 1;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag}}; }
@@ -226,7 +240,7 @@ struct Time_t {
 struct SubmsgInfoTS_t {
     SubmessageHeader_t SubmessageHeader;
     Time_t timestamp;
-    SubmsgInfoTS_t() { SubmessageHeader.submessageId = INFO_TS; }
+    SubmsgInfoTS_t() { SubmessageHeader.submessageId = SUBMSG_INFO_TS; }
     static constexpr int kNumFlags = 0;
 };
 
