@@ -55,3 +55,10 @@ foreach(t test_uad49ca4660_gap_sentences test_uad49ca4660_heartbeat_sentences te
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit u2ce3915a26: port-definition behaviour test and the creator-contract / receiver sentence tests
+foreach(t test_u2ce3915a26_port test_u2ce3915a26_creator_contract_sentences test_u2ce3915a26_receiver_sentences)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
