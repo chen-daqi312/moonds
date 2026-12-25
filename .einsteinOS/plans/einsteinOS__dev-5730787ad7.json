@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T15:50:34.731997955Z"
+    "renewed": "2026-12-25T16:32:58.421642296Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -177,12 +177,22 @@
       "base_ref": "einsteinOS/dev-5730787ad7"
     }
   },
-  "in_progress": {
+  "passed_pushed": {
     "p828a0867bd": {
-      "kind": "compile_fail",
-      "text": "…at_submessage\n[ 19%] Built target test_ucf599c74c6_data_sentences\n[ 22%] Building CXX object CMakeFiles/test_port_headers.dir/tests/test_port_headers.cpp.o\n[ 22%] Built target test_u19c0805d6a_sentences\n[ 28%] Built target test_ucf599c74c6_gap_sentences\n[ 28%] Built target test_ub03743258c_heartbeat_sentences\n[ 29%] Built target test_u84ba2789bf_types_sentences\n[ 30%] Built target test_u84ba2789bf_data_sentences\n[ 33%] Built target test_u16b21b206a_reader_sentences\n[ 33%] Built target test_u16b21b206a_writer_sentences\n[ 37%] Built target test_u16b21b206a_heartbeat_sentences\n[ 37%] Built target test_u63167d19aa_acknack_sentences\n[ 41%] Built target test_u79c2973e99_acknack_sentences\n[ 43%] Built target test_u79c2973e99_reader_sentences\n[ 43%] Built target test_u63167d19aa_gap_sentences\n[ 46%] Built target test_u79c2973e99_writer_sentences\n[ 47%] Built target test_u79c2973e99_data_sentences\n[ 53%] Built target test_u9efc490542_types_sentences\n[ 53%] Built target test_p9facbf510a_version\n[ 54%] Built target test_u3df8fa3581_heartbeat_sentences\n[ 54%] Built target test_u3df8fa3581_gap_sentences\n[ 57%] Built target test_u9efc490542_creator_sentences\n[ 58%] Built target test_u9efc490542_buffer_sentences\n[ 62%] Built target test_u6c21f98c71_receiver_sentences\n[ 63%] Building CXX object CMakeFiles/test_p828a0867bd_port.dir/tests/test_p828a0867bd_port.cpp.o\n[ 63%] Built target test_u6c21f98c71_creator_contract_sentences\n[ 67%] Built target test_u6c21f98c71_acknack_sentences\n[ 67%] Built target test_u6c21f98c71_heartbeat_sentences\n[ 71%] Built target test_u6c21f98c71_gap_sentences\n[ 74%] Built target test_u912dd08698_acknack_sentences\n[ 74%] Built target test_u912dd08698_buffer_sentences\n[ 74%] Built target test_uad49ca4660_heartbeat_sentences\n[ 79%] Built target test_uad49ca4660_gap_sentences\n[ 81%] Built target test_u912dd08698_data_sentences\n[ 82%] Built target test_uad49ca4660_creator_contract_sentences\n[ 84%] Built target test_uad49ca4660_header_encoding_sentences\n[ 85%] Built target test_u2ce3915a26_creator_contract_sentences\n[ 86%] Built target test_uad49ca4660_receiver_sentences\n[ 88%] Built target test_ubbb67b4172_gap\n[ 94%] Built target test_u2ce3915a26_receiver_sentences\n[ 94%] Built target test_u2ce3915a26_port\n[ 94%] Built target test_ubbb67b4172_acknack\n[ 98%] Built target test_ubbb67b4172_heartbeat\n[ 98%] Built target test_ubbb67b4172_data\n/tmp/einsteinos_verify_p828a0867bd/tests/test_port_headers.cpp:18:42: error: static assertion failed: ERR_CDRMESSAGE_BUFFER_FULL\n   18 | static_assert(ERR_CDRMESSAGE_BUFFER_FULL == 101, \"ERR_CDRMESSAGE_BUFFER_FULL\");\nmake[2]: *** [CMakeFiles/test_port_headers.dir/build.make:76: CMakeFiles/test_port_headers.dir/tests/test_port_headers.cpp.o] Error 1\nmake[1]: *** [CMakeFiles/Makefile2:335: CMakeFiles/test_port_headers.dir/all] Error 2\nmake[1]: *** Waiting for unfinished jobs....\n[ 99%] Linking CXX executable test_p828a0867bd_port\n[ 99%] Built target test_p828a0867bd_port\nmake: *** [Makefile:101: all] Error 2",
-      "base_ref": "einsteinOS/dev-5730787ad7-wip-p828a0867bd",
-      "base_sha": "cba1538a9f41d9caeecd29c8966cf4d81bca24d6"
+      "pushed": "einsteinOS/dev-5730787ad7",
+      "sha": "d6c222ddbd4037949cdef2e9bc1729c0d431985b",
+      "kernel": "executable ad894944889e",
+      "at": "2026-12-25T16:32:28.680099015Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "0930cc6b-761b-4306-ba70-a6df1e8a551a",
+        "smoke": "pass"
+      },
+      "changed": [
+        "include/moonds/colors.h",
+        "include/moonds/rtps_error_codes.h"
+      ]
     }
   },
   "infra_fails": 0,
