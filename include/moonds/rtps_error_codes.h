@@ -3,7 +3,7 @@
 #pragma once
 
 /** Returned when a CDRMessage write would exceed the buffer capacity. */
-#define ERR_CDRMESSAGE_BUFFER_FULL 101
+#define ERR_CDRMESSAGE_BUFFER_FULL 0x01
 
 /** Returned when the incoming byte stream is shorter than a valid RTPS header. */
 #define ERR_MESSAGE_TOO_SHORT 201

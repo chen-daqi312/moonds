@@ -19,7 +19,7 @@
 #define WHITE     "\x1b[37m"
 
 /** Bold foreground colours: colour first, then the bold attribute. (No bold cyan.) */
-#define B_RED     "\x1b[31;1m"
+#define B_RED     "\x1b[1;31m"
 #define B_GREEN   "\x1b[32;1m"
 #define B_YELLOW  "\x1b[33;1m"
 #define B_BLUE    "\x1b[34;1m"
