@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T15:11:12.590484333Z"
+    "renewed": "2026-12-25T15:17:03.466814097Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -153,6 +153,14 @@
       "text": "no build.sh was written; the unit cannot be verified",
       "base_ref": "einsteinOS/dev-5730787ad7-wip-ubbb67b4172",
       "base_sha": "8a8c71f1c2a2932f594cc506e97ebb12ed8f0518"
+    }
+  },
+  "in_progress": {
+    "ubbb67b4172": {
+      "kind": "",
+      "text": "",
+      "base_ref": "einsteinOS/dev-5730787ad7-wip-ubbb67b4172-cont",
+      "base_sha": "7d8d24702a3fd0480d2c7df612f3f5a4e5bfb438"
     }
   },
   "infra_fails": 0,
