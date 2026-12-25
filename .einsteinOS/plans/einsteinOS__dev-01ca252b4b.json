@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T05:40:34.092752162Z"
+    "renewed": "2026-12-25T05:44:56.332016241Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -121,8 +121,7 @@
     "p9facbf510a": {
       "kind": "missing",
       "text": "no build.sh was written; the unit cannot be verified",
-      "base_ref": "einsteinOS/dev-01ca252b4b-wip-p9facbf510a",
-      "base_sha": "94b916e93eeaf6c1e96f443e60f5797e1308f7b1"
+      "base_ref": ""
     }
   },
   "in_progress": {
@@ -133,35 +132,7 @@
       "base_sha": "668882c6810fc7a485f6dc68b6686a2ba4c99db5"
     }
   },
-  "passed_pushed": {
-    "p9facbf510a": {
-      "pushed": "einsteinOS/dev-01ca252b4b",
-      "sha": "9237d5e029f87002020cafd75828050228ceb022",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-25T05:39:23.892014156Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "0a5af84f-d11f-45c5-886b-b6cecb107edf",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/p9facbf510a.tsv",
-        ".einsteinOS/verify/p9facbf510a/build.sh",
-        ".einsteinOS/verify/p9facbf510a/test.sh",
-        "CMakeLists.txt",
-        "tests/test_p9facbf510a_version.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "p9facbf510a": {
-      "compile": "pass",
-      "dev_conv": "0a5af84f-d11f-45c5-886b-b6cecb107edf",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p9facbf510a",
@@ -182,6 +153,9 @@
       ]
     }
   ],
+  "port_pass": {
+    "p9facbf510a": true
+  },
   "verify_seen": {
     "p9facbf510a": true,
     "u9efc490542": true
