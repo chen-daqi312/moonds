@@ -1,5 +1,6 @@
-// moonds — RTPS error code macros.
-// Clean-room; values follow the reference rtps_error_codes.h at 619d4e9233eb.
+// moonds - RTPS error code macros.
+// Clean-room port of eprosimartps/common/rtps_error_codes.h (reference at 43aeed6f680a).
+// ERR_CDRMESSAGE_BUFFER_FULL=101  ERR_MESSAGE_TOO_SHORT=201..ERR_SUBMSG_LENGTH_INVALID=205
 #pragma once
 
 /** Returned when a CDRMessage write would exceed the buffer capacity. */
