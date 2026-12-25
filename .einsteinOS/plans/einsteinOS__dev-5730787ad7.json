@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T15:25:45.215389756Z"
+    "renewed": "2026-12-25T15:30:38.43932231Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -191,6 +191,7 @@
     "p9facbf510a": true
   },
   "verify_seen": {
+    "p828a0867bd": true,
     "u2ce3915a26": true,
     "ubbb67b4172": true
   },
