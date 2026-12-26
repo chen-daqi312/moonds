@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-26T02:30:22.340047575Z"
+    "renewed": "2026-12-26T02:30:48.201266489Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -106,6 +106,14 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
+  "in_progress": {
+    "u0b0549cb82": {
+      "kind": "",
+      "text": "",
+      "base_ref": "einsteinOS/dev-6367447f46-wip-u0b0549cb82",
+      "base_sha": "43860657759aa1b33fe4468dddd5e3ad1cf06027"
+    }
+  },
   "passed_pushed": {
     "p3288f12ced": {
       "pushed": "einsteinOS/dev-6367447f46",
