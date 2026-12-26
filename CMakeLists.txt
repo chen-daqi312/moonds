@@ -112,3 +112,10 @@ endforeach()
 add_executable(test_p03745736ad_port tests/test_p03745736ad_port.cpp)
 target_link_libraries(test_p03745736ad_port moonds_rtps)
 add_test(NAME test_p03745736ad_port COMMAND test_p03745736ad_port)
+
+# unit ub0f13bf4f2: CdrMessage, CdrMessageCreator and DataSubmessageSerialization theorem tests
+foreach(t test_ub0f13bf4f2_cdr_message test_ub0f13bf4f2_cdr_message_creator)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
