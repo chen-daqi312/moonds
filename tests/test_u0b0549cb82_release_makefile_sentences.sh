@@ -142,7 +142,8 @@ check field_secondary 'grep -qx ".SECONDARY:" makefile'
 check field_all_deps 'grep -q "all: eRTPS" makefile'
 check field_target 'grep -q "eRTPS:" makefile'
 check field_link_recipe 'grep -q "g++  -o \"eRTPS\"" makefile'
-check field_clean_recipe 'grep -q "^\t-\$(RM)" makefile'
+# clean recipe line starts with a real TAB (BRE has no \t escape), then -$(RM)
+check field_clean_recipe 'grep -q "^$(printf "\t")-\$(RM)" makefile'
 
 [ $fail = 0 ] && echo "$CONFIG makefile sentences (u0b0549cb82): all passed" || echo "$fail failure(s)"
 exit $fail
