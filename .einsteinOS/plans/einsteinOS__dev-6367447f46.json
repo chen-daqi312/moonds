@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-26T02:40:32.668324478Z"
+    "renewed": "2026-12-26T02:41:12.322372227Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -104,7 +104,33 @@
       "reason": "initial plan"
     }
   ],
-  "state": {},
+  "state": {
+    "AckNackSubmessage.lean": {
+      "hash": "d19cd9e1a227",
+      "pass": true,
+      "unit_id": "udd8b2335bf"
+    },
+    "GapSubmessage.lean": {
+      "hash": "777468ab2054",
+      "pass": true,
+      "unit_id": "udd8b2335bf"
+    },
+    "HeartbeatSubmessage.lean": {
+      "hash": "12097b3b25a3",
+      "pass": true,
+      "unit_id": "udd8b2335bf"
+    },
+    "RtpsHeaderEncoding.lean": {
+      "hash": "519b29789aed",
+      "pass": true,
+      "unit_id": "udd8b2335bf"
+    },
+    "RtpsMessageTypes.lean": {
+      "hash": "67bf50231a00",
+      "pass": true,
+      "unit_id": "udd8b2335bf"
+    }
+  },
   "fix_attempts": {},
   "last_failure": {},
   "in_progress": {
@@ -113,30 +139,6 @@
       "text": "",
       "base_ref": "einsteinOS/dev-6367447f46-wip-u0b0549cb82",
       "base_sha": "43860657759aa1b33fe4468dddd5e3ad1cf06027"
-    }
-  },
-  "passed_pushed": {
-    "udd8b2335bf": {
-      "pushed": "einsteinOS/dev-6367447f46",
-      "sha": "e439c5cfbee98c03e2f59628f7ad66f3d2626d67",
-      "kernel": "executable ad894944889e",
-      "at": "2026-12-26T02:34:31.962790584Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "9627ba28-f59c-4a01-af04-35043476985d",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/udd8b2335bf.tsv",
-        ".einsteinOS/verify/udd8b2335bf/build.sh",
-        ".einsteinOS/verify/udd8b2335bf/test.sh",
-        "tests/test_udd8b2335bf_acknack.cpp",
-        "tests/test_udd8b2335bf_gap.cpp",
-        "tests/test_udd8b2335bf_header_encoding.cpp",
-        "tests/test_udd8b2335bf_heartbeat.cpp",
-        "tests/test_udd8b2335bf_types.cpp"
-      ]
     }
   },
   "infra_fails": 0,
