@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-26T01:08:29.554792107Z"
+    "renewed": "2026-12-26T01:13:53.105323663Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -189,10 +189,10 @@
   "last_failure": {},
   "in_progress": {
     "pee4a72ad1b": {
-      "kind": "",
-      "text": "",
+      "kind": "port_extra",
+      "text": "port_extra: 21 line(s) of .einsteinOS/port/pee4a72ad1b.tsv name no definition this unit ports — the map holds exactly the 24 the kernel measured from the reference:\n  include/eprosimartps/common/colors.h BLUE → include/moonds/colors.h:BLUE: a second line for a definition line 1 already maps\n  include/eprosimartps/common/colors.h BRIGHT → include/moonds/colors.h:BRIGHT: a second line for a definition line 2 already maps\n  include/eprosimartps/common/colors.h B_BLUE → include/moonds/colors.h:B_BLUE: a second line for a definition line 3 already maps\n  include/eprosimartps/common/colors.h B_GREEN → include/moonds/colors.h:B_GREEN: a second line for a definition line 4 already maps\n  include/eprosimartps/common/colors.h B_MAGENTA → include/moonds/colors.h:B_MAGENTA: a second line for a definition line 5 already maps\n  include/eprosimartps/common/colors.h B_RED → include/moonds/colors.h:B_RED: a second line for a definition line 6 already maps\n  include/eprosimartps/common/colors.h B_WHITE → include/moonds/colors.h:B_WHITE: a second line for a definition line 7 already maps\n  include/eprosimartps/common/colors.h B_YELLOW → include/moonds/colors.h:B_YELLOW: a second line for a definition line 8 already maps\n  include/eprosimartps/common/colors.h CYAN → include/moonds/colors.h:CYAN: a second line for a definition line 9 already maps\n  include/eprosimartps/common/colors.h DEF → include/moonds/colors.h:DEF: a second line for a definition line 10 already maps\n  include/eprosimartps/common/colors.h GREEN → include/moonds/colors.h:GREEN: a second line for a definition line 11 already maps\n  include/eprosimartps/common/colors.h MAGENTA → include/moonds/colors.h:MAGENTA: a second line for a definition line 12 already maps\n  include/eprosimartps/common/colors.h RED → include/moonds/colors.h:RED: a second line for a definition line 13 already maps\n  include/eprosimartps/common/colors.h WHITE → include/moonds/colors.h:WHITE: a second line for a definition line 14 already maps\n  include/eprosimartps/common/colors.h YELLOW → include/moonds/colors.h:YELLOW: a second line for a definition line 15 already maps\n  include/eprosimartps/common/rtps_error_codes.h ERR_CDRMESSAGE_BUFFER_FULL → include/moonds/rtps_error_codes.h:ERR_CDRMESSAGE_BUFFER_FULL: a second line for a definition line 16 already maps\n  include/eprosimartps/common/rtps_error_codes.h ERR_MESSAGE_NOT_RTPS → include/moonds/rtps_error_codes.h:ERR_MESSAGE_NOT_RTPS: a second line for a definition line 17 already maps\n  include/eprosimartps/common/rtps_error_codes.h ERR_MESSAGE_TOO_SHORT → include/moonds/rtps_error_codes.h:ERR_MESSAGE_TOO_SHORT: a second line for a definition line 18 already maps\n  include/eprosimartps/common/rtps_error_codes.h ERR_MESSAGE_VERSION_UNSUPPORTED → include/moonds/rtps_error_codes.h:ERR_MESSAGE_VERSION_UNSUPPORTED: a second line for a definition line 19 already maps\n  include/eprosimartps/common/rtps_error_codes.h ERR_SUBMSGHEADER_TOO_SHORT → include/moonds/rtps_error_codes.h:ERR_SUBMSGHEADER_TOO_SHORT: a second line for a definition line 20 already maps\n  include/eprosimartps/common/rtps_error_codes.h ERR_SUBMSG_LENGTH_INVALID → include/moonds/rtps_error_codes.h:ERR_SUBMSG_LENGTH_INVALID: a second line for a definition line 21 already maps\nport_incomplete: 2 of the 24 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  include/eprosimartps/common/CacheChange.h type ChangeKind_t: no line in .einsteinOS/port/pee4a72ad1b.tsv\n  include/eprosimartps/common/CacheChange.h alias InstanceHandle_t: no line in .einsteinOS/port/pee4a72ad1b.tsv",
       "base_ref": "einsteinOS/dev-09d09d7800-wip-pee4a72ad1b",
-      "base_sha": "e6405b15d4062300ea466470d745a611416e542e"
+      "base_sha": "f83795957508d520a1ce7ad51f730947087d9a84"
     }
   },
   "infra_fails": 0,
