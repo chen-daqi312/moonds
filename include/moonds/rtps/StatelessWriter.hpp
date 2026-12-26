@@ -14,6 +14,8 @@ public:
     StatelessWriter(const GUID_t& guid, TopicKind_t topicKind, ReliabilityKind_t reliabilityKind,
                     const LocatorList_t& unicastLocatorList, const LocatorList_t& multicastLocatorList,
                     bool pushMode, std::size_t historyDepth);
+    /// Builds from params; the state kind is always STATELESS, whatever params.stateKind says.
+    StatelessWriter(const GUID_t& guid, const WriterParams& params);
     ~StatelessWriter() override;
 
     /// Adds a locator to send to; already present → false, unchanged.

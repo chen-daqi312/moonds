@@ -106,3 +106,9 @@ foreach(t test_u829a27061d_lifecycle test_u829a27061d_seq_num_proj test_u829a270
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit p03745736ad: writer-side port rows (Endpoint, RTPSWriter, WriterParams, ReaderLocator,
+# StatelessWriter, version macros, Endianness_t)
+add_executable(test_p03745736ad_port tests/test_p03745736ad_port.cpp)
+target_link_libraries(test_p03745736ad_port moonds_rtps)
+add_test(NAME test_p03745736ad_port COMMAND test_p03745736ad_port)

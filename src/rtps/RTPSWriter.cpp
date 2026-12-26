@@ -18,6 +18,16 @@ RTPSWriter::RTPSWriter(const GUID_t& guid_, TopicKind_t topicKind_, ReliabilityK
       lastChangeSequenceNumber(),
       writer_cache(historyDepth) {}
 
+RTPSWriter::RTPSWriter(const GUID_t& guid_, const WriterParams& params)
+    : Endpoint(guid_, params.topicKind, params.reliabilityKind, params.stateKind, params.unicastLocatorList,
+               params.multicastLocatorList),
+      pushMode(params.pushMode),
+      heartbeatPeriod(params.heartbeatPeriod),
+      nackResponseDelay(params.nackResponseDelay),
+      nackSuppressionDuration(params.nackSuppressionDuration),
+      lastChangeSequenceNumber(),
+      writer_cache(params.historySize) {}
+
 CacheChange_t RTPSWriter::new_change(ChangeKind_t kind, const std::vector<octet>& data,
                                      const InstanceHandle_t& handle) {
     lastChangeSequenceNumber = fromInt64(toInt64(lastChangeSequenceNumber) + 1);

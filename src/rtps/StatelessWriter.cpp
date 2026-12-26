@@ -17,6 +17,16 @@ StatelessWriter::StatelessWriter(const GUID_t& guid_, TopicKind_t topicKind_, Re
                  pushMode_, historyDepth),
       reader_locators() {}
 
+namespace {
+WriterParams asStateless(WriterParams params) {
+    params.stateKind = STATELESS;
+    return params;
+}
+}  // namespace
+
+StatelessWriter::StatelessWriter(const GUID_t& guid_, const WriterParams& params)
+    : RTPSWriter(guid_, asStateless(params)), reader_locators() {}
+
 bool StatelessWriter::reader_locator_add(const Locator_t& locator, bool expectsInlineQos) {
     for (const ReaderLocator& rl : reader_locators)
         if (rl.locator == locator) return false;
