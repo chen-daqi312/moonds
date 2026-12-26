@@ -4,7 +4,7 @@
 using namespace moonds::rtps;
 
 static CacheChange_t ch(int64_t n, uint8_t tag = 0) {
-    CacheChange_t c; c.sequenceNumber = make_seq_num(n); c.serializedPayload = {tag}; return c;
+    CacheChange_t c; c.sequenceNumber = make_seq_num(n); c.data = {tag}; return c;
 }
 
 int main() {
@@ -18,7 +18,7 @@ int main() {
     CHECK(h.remove_change(make_seq_num(4)));
     CHECK(h.changes.size() == 4);
     // first match only, order kept
-    CHECK(to_int64(h.changes[0].sequenceNumber) == 9 && h.changes[1].serializedPayload[0] == 3);
+    CHECK(to_int64(h.changes[0].sequenceNumber) == 9 && h.changes[1].data[0] == 3);
     CHECK(to_int64(h.changes[2].sequenceNumber) == 1 && to_int64(h.changes[3].sequenceNumber) == 6);
     // min/max recomputed
     CHECK(to_int64(h.get_seq_num_min()) == 1 && to_int64(h.get_seq_num_max()) == 9);

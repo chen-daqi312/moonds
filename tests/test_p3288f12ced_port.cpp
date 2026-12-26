@@ -49,10 +49,10 @@ int main() {
         CHECK(w.unicastLocatorList.size() == 1 && w.multicastLocatorList.empty());
         CHECK(w.pushMode);
         CHECK(toInt64(w.lastChangeSequenceNumber) == 0);
-        CHECK(w.writer_cache.changes().empty() && w.writer_cache.capacity() == 5);
+        CHECK(w.writer_cache.changes.empty() && w.writer_cache.get_capacity() == 5);
         CHECK(w.heartbeatPeriod.seconds == 3 && w.nackResponseDelay.fraction == 858993459u);
         RTPSWriter w2(makeGuid(), WITH_KEY, RELIABLE, STATEFUL, LocatorList_t{}, LocatorList_t{}, false, 1);
-        CHECK(!w2.pushMode && w2.writer_cache.capacity() == 1);
+        CHECK(!w2.pushMode && w2.writer_cache.get_capacity() == 1);
     }
 
     // RTPSWriter::new_change: sequence numbers count 1, 2, 3...; the change carries kind, writer GUID, handle and data;
@@ -68,7 +68,7 @@ int main() {
         CacheChange_t c2 = w.new_change(NOT_ALIVE_DISPOSED, {}, h);
         CHECK(toInt64(c2.sequenceNumber) == 2 && c2.kind == NOT_ALIVE_DISPOSED && c2.data.empty());
         CHECK(toInt64(w.lastChangeSequenceNumber) == 2);
-        CHECK(w.writer_cache.changes().empty());
+        CHECK(w.writer_cache.changes.empty());
         w.lastChangeSequenceNumber = fromInt64(0xFFFFFFFFLL);
         CacheChange_t c3 = w.new_change(ALIVE, {}, h);  // carries into the high word
         CHECK(c3.sequenceNumber.high == 1 && c3.sequenceNumber.low == 0);
@@ -142,7 +142,7 @@ int main() {
         StatelessWriter* sw = static_cast<StatelessWriter*>(e);
         CHECK(sw->stateKind == STATELESS);
         CHECK(sw->guid == makeGuid() && sw->topicKind == NO_KEY && sw->reliabilityKind == BEST_EFFORT);
-        CHECK(sw->pushMode && sw->writer_cache.capacity() == 3);
+        CHECK(sw->pushMode && sw->writer_cache.get_capacity() == 3);
         CHECK(sw->reader_locators.empty());
         CHECK(toInt64(sw->lastChangeSequenceNumber) == 0);
         delete e;

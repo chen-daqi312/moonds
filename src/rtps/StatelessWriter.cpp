@@ -33,7 +33,7 @@ bool StatelessWriter::reader_locator_remove(const Locator_t& locator) {
 }
 
 void StatelessWriter::unsent_changes_reset() {
-    for (ReaderLocator& rl : reader_locators) rl.unsent_changes = writer_cache.changes();
+    for (ReaderLocator& rl : reader_locators) rl.unsent_changes = writer_cache.changes;
 }
 
 }  // namespace rtps

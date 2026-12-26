@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "moonds/rtps/rtps_messages.hpp"
+#include "moonds/rtps/CacheChange.hpp"
 
 namespace moonds {
 namespace rtps {
@@ -25,14 +25,8 @@ inline bool seq_eq(const SequenceNumber_t& a, const SequenceNumber_t& b) { retur
 inline bool seq_lt(const SequenceNumber_t& a, const SequenceNumber_t& b) { return to_int64(a) < to_int64(b); }
 inline bool seq_gt(const SequenceNumber_t& a, const SequenceNumber_t& b) { return to_int64(a) > to_int64(b); }
 
-/// "structure Change where seqNum : SeqNum": the proof-relevant field is the sequence number;
-/// the record also carries the writer it came from and its serialized payload.
-struct CacheChange_t {
-    SequenceNumber_t sequenceNumber;
-    GuidPrefix_t writerGuidPrefix;
-    EntityId_t writerEntityId;
-    std::vector<octet> serializedPayload;
-};
+/// "structure Change where seqNum : SeqNum": CacheChange_t (CacheChange.hpp) carries the sequence number
+/// that identifies the change, plus its kind, writer, instance and payload.
 
 /// Capacity reserved when no capacity is given.
 constexpr std::size_t HISTORYCACHE_DEFAULT_CAPACITY = 50;
@@ -56,7 +50,7 @@ public:
 
     /// "get_change performs a linear scan and copies the first entry whose sequenceNumber == seqNum
     /// into the out-parameter; returns false if absent."
-    bool get_change(SequenceNumber_t seqNum, CacheChange_t* change);
+    bool get_change(SequenceNumber_t seqNum, CacheChange_t* change) const;
 
     /// "remove_change(SequenceNumber_t) linearly scans, erases the first match, then calls
     /// updateMaxMinSeqNum; returns false if absent."

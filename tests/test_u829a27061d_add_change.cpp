@@ -36,7 +36,7 @@ int main() {
     HistoryCache z(0);
     CHECK(!z.add_change(ch(1)) && z.changes.empty() && to_int64(z.get_seq_num_max()) == 0);
     HistoryCache p(1);
-    CacheChange_t c = ch(5); c.serializedPayload = {1, 2, 3};
-    CHECK(p.add_change(c) && p.changes[0].serializedPayload.size() == 3 && p.changes[0].serializedPayload[2] == 3);
+    CacheChange_t c = ch(5); c.data = {1, 2, 3};
+    CHECK(p.add_change(c) && p.changes[0].data.size() == 3 && p.changes[0].data[2] == 3);
     DONE();
 }

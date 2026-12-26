@@ -56,55 +56,5 @@ struct CacheChange_t {
     std::vector<octet> data;
 };
 
-/// A bounded, insertion-ordered log of changes with tracked min/max sequence numbers.
-class HistoryCache {
-public:
-    explicit HistoryCache(std::size_t cap) : cap_(cap) { changes_.reserve(cap); }
-
-    /// Appends when there is room and records the new maximum; full → false, unchanged.
-    bool add_change(const CacheChange_t& c) {
-        if (changes_.size() >= cap_) return false;
-        changes_.push_back(c);
-        maxSeqNum_ = c.sequenceNumber;
-        if (changes_.size() == 1) minSeqNum_ = c.sequenceNumber;
-        return true;
-    }
-    /// Copies the first change with this sequence number; absent → false.
-    bool get_change(const SequenceNumber_t& sn, CacheChange_t& out) const {
-        for (const CacheChange_t& c : changes_)
-            if (c.sequenceNumber == sn) { out = c; return true; }
-        return false;
-    }
-    /// Erases the first change with this sequence number and rescans min/max; absent → false.
-    bool remove_change(const SequenceNumber_t& sn) {
-        for (auto it = changes_.begin(); it != changes_.end(); ++it) {
-            if (it->sequenceNumber == sn) {
-                changes_.erase(it);
-                updateMaxMinSeqNum();
-                return true;
-            }
-        }
-        return false;
-    }
-    const std::vector<CacheChange_t>& changes() const { return changes_; }
-    std::size_t capacity() const { return cap_; }
-    SequenceNumber_t get_seq_num_min() const { return minSeqNum_; }
-    SequenceNumber_t get_seq_num_max() const { return maxSeqNum_; }
-
-private:
-    void updateMaxMinSeqNum() {
-        if (changes_.empty()) { minSeqNum_ = SequenceNumber_t{}; maxSeqNum_ = SequenceNumber_t{}; return; }
-        minSeqNum_ = maxSeqNum_ = changes_[0].sequenceNumber;
-        for (const CacheChange_t& c : changes_) {
-            if (c.sequenceNumber < minSeqNum_) minSeqNum_ = c.sequenceNumber;
-            if (maxSeqNum_ < c.sequenceNumber) maxSeqNum_ = c.sequenceNumber;
-        }
-    }
-    std::size_t cap_;
-    std::vector<CacheChange_t> changes_;
-    SequenceNumber_t minSeqNum_;
-    SequenceNumber_t maxSeqNum_;
-};
-
 }  // namespace rtps
 }  // namespace moonds

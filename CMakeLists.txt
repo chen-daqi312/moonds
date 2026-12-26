@@ -18,7 +18,8 @@ add_library(moonds_rtps
   src/rtps/Endpoint.cpp
   src/rtps/RTPSWriter.cpp
   src/rtps/ReaderLocator.cpp
-  src/rtps/StatelessWriter.cpp)
+  src/rtps/StatelessWriter.cpp
+  src/rtps/HistoryCache.cpp)
 target_include_directories(moonds_rtps PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 enable_testing()
@@ -92,6 +93,15 @@ endforeach()
 foreach(t test_u70b2453c2e_cdr_sentences
           test_u70b2453c2e_creator_sentences
           test_u70b2453c2e_receiver_sentences)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# unit u829a27061d: HistoryCache (one test per theory section)
+foreach(t test_u829a27061d_lifecycle test_u829a27061d_seq_num_proj test_u829a27061d_add_change
+          test_u829a27061d_get_change test_u829a27061d_update_min_max test_u829a27061d_remove_by_seqnum
+          test_u829a27061d_remove_by_change test_u829a27061d_round_trip)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})

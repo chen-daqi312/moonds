@@ -4,7 +4,7 @@
 using namespace moonds::rtps;
 
 static CacheChange_t ch(int64_t n, uint8_t tag = 0) {
-    CacheChange_t c; c.sequenceNumber = make_seq_num(n); c.serializedPayload = {tag}; return c;
+    CacheChange_t c; c.sequenceNumber = make_seq_num(n); c.data = {tag}; return c;
 }
 
 int main() {
@@ -14,7 +14,7 @@ int main() {
         CacheChange_t c = ch(123, 9), out;
         CHECK(h.add_change(c));
         CHECK(h.get_change(c.sequenceNumber, &out));
-        CHECK(seq_eq(out.sequenceNumber, c.sequenceNumber) && out.serializedPayload == c.serializedPayload);
+        CHECK(seq_eq(out.sequenceNumber, c.sequenceNumber) && out.data == c.data);
     }
     // addChange_then_mem
     HistoryCache m(4);

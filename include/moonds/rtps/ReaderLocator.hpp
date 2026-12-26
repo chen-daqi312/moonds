@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "moonds/rtps/CacheChange.hpp"
+#include "moonds/rtps/HistoryCache.hpp"
 
 namespace moonds {
 namespace rtps {

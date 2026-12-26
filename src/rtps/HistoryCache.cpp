@@ -27,7 +27,7 @@ bool HistoryCache::add_change(CacheChange_t a_change) {
     return true;
 }
 
-bool HistoryCache::get_change(SequenceNumber_t seqNum, CacheChange_t* change) {
+bool HistoryCache::get_change(SequenceNumber_t seqNum, CacheChange_t* change) const {
     // "for(it = changes.begin(); it != changes.end(); it++)" — first match wins (find?).
     for (auto it = changes.begin(); it != changes.end(); ++it) {
         // "if(it->sequenceNumber == seqNum) { *change = *it; return true; }"
