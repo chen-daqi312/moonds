@@ -112,3 +112,15 @@ endforeach()
 add_executable(test_p03745736ad_port tests/test_p03745736ad_port.cpp)
 target_link_libraries(test_p03745736ad_port moonds_rtps)
 add_test(NAME test_p03745736ad_port COMMAND test_p03745736ad_port)
+
+# unit u0b0549cb82: HistoryCache (25), MessageReceiver (44), DebugBuildMakefile (58),
+# ReleaseBuildMakefile (58) sentences
+foreach(t test_u0b0549cb82_history_cache_sentences test_u0b0549cb82_message_receiver_sentences)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+add_test(NAME test_u0b0549cb82_debug_makefile_sentences
+  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u0b0549cb82_debug_makefile_sentences.sh Debug)
+add_test(NAME test_u0b0549cb82_release_makefile_sentences
+  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u0b0549cb82_release_makefile_sentences.sh Release)
