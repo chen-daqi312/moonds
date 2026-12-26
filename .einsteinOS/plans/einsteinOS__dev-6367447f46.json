@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-26T02:58:32.486126226Z"
+    "renewed": "2026-12-26T03:03:16.283614595Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -101,7 +101,8 @@
         "MessageReceiver.lean",
         "ReleaseBuildMakefile.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "9fb30a4d-3b47-4c9b-955a-c9bb416ac323"
     }
   ],
   "state": {
@@ -131,15 +132,23 @@
       "unit_id": "udd8b2335bf"
     }
   },
-  "fix_attempts": {},
-  "last_failure": {},
-  "in_progress": {
+  "fix_attempts": {
+    "u0b0549cb82": 1
+  },
+  "fail_history": {
+    "u0b0549cb82": [
+      "smoke_fail"
+    ]
+  },
+  "last_failure": {
     "u0b0549cb82": {
-      "kind": "",
-      "text": "",
+      "kind": "smoke_fail",
+      "text": "test.sh exit=1: [THE LINES OF test.sh'S OUTPUT THAT TELL OF A FAILURE — every one of its whole output, each under the last \"== \" line before it]\n  FAIL field_clean_recipe\n  1 failure(s)\n[THE END OF test.sh'S OUTPUT]\nall passed\nall passed\nFAIL field_clean_recipe\n1 failure(s)",
       "base_ref": "einsteinOS/dev-6367447f46-wip-u0b0549cb82",
-      "base_sha": "9751a46f41845f84f64ba2be45ab014911c42d2a"
-    },
+      "base_sha": "78bb75be9e18d3ad9ed8f5443397827ed6446a66"
+    }
+  },
+  "in_progress": {
     "ub0f13bf4f2": {
       "kind": "",
       "text": "",
