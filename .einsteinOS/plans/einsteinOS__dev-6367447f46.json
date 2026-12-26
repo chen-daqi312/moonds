@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-26T02:41:12.322372227Z"
+    "renewed": "2026-12-26T02:43:30.754940034Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -135,10 +135,10 @@
   "last_failure": {},
   "in_progress": {
     "u0b0549cb82": {
-      "kind": "",
-      "text": "",
+      "kind": "compile_fail",
+      "text": "-- Configuring done\nCMake Error at CMakeLists.txt:119 (add_executable):\n  Cannot find source file:\n\n    tests/test_u0b0549cb82_history_cache_sentences.cpp\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:119 (add_executable):\n  Cannot find source file:\n\n    tests/test_u0b0549cb82_message_receiver_sentences.cpp\n\n  Tried extensions .c .C .c++ .cc .cpp .cxx .cu .mpp .m .M .mm .ixx .cppm .h\n  .hh .h++ .hm .hpp .hxx .in .txx .f .F .for .f77 .f90 .f95 .f03 .hip .ispc\n\n\nCMake Error at CMakeLists.txt:119 (add_executable):\n  No SOURCES given to target: test_u0b0549cb82_history_cache_sentences\n\n\nCMake Error at CMakeLists.txt:119 (add_executable):\n  No SOURCES given to target: test_u0b0549cb82_message_receiver_sentences\n\n\nCMake Generate step failed.  Build files cannot be regenerated correctly.",
       "base_ref": "einsteinOS/dev-6367447f46-wip-u0b0549cb82",
-      "base_sha": "43860657759aa1b33fe4468dddd5e3ad1cf06027"
+      "base_sha": "c0ed27ab41551195f638a65473b3b5b99f3b10ea"
     }
   },
   "infra_fails": 0,
