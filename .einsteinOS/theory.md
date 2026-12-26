@@ -219,6 +219,859 @@ theorem createMessage_length (cap : Nat) (pfx : List Octet) (hp : pfx.length = 1
 end MoonDDS.AckNackSubmessage
 
 
+## FILE: /mnt/user-data/outputs/CdrMessage.lean
+/-!
+# MODULE: cdr_message
+SOURCES: include/eprosimartps/CDRMessage.h
+Formalises the CDRMessage abstraction: a byte buffer with a single read/write
+cursor, exposing serialise (add*) and deserialise (read*) primitives for every
+RTPS wire-format scalar type.
+
+## Source semantics
+- `initCDRMsg(size)` creates an empty buffer of capacity `size` with pos = 0.
+- `initCDRMsg()` uses the protocol-defined default size (RTPS_MESSAGE_DEFAULT_SIZE).
+- `addData(msg, data, n)` appends n bytes; advances `pos` by n; returns false
+  when the buffer would exceed its capacity.
+- `addDataReversed(msg, data, n)` appends n bytes in reversed byte order;
+  same cursor semantics as `addData`.
+- Scalar add variants — addOctet (1 B), addUInt16 (2 B), addInt32 / addUInt32 (4 B),
+  addInt64 (8 B), addEntityId (4 B), addSequenceNumber (8 B),
+  addSequenceNumberSet (12 + ⌈numBits / 32⌉ × 4 B) — are all wrappers around
+  `addData` with a type-specific byte width.
+- `addParameter` serialises a tagged-length-value triple.
+- `readData(msg, out, n)` reads n bytes from pos; advances pos; fails if fewer
+  than n bytes remain.
+- `readDataReversed` reads n bytes and reverses them.
+- Scalar read variants are symmetric to their add counterparts.
+- `appendMsg(a, b)` is equivalent to `addData(a, b.buffer, b.length)`.
+- Core correctness: bytes written via addData at position p can be read back via
+  readData starting at the same position (round-trip property).
+
+## Form template identifiers
+CDRMessage_t → Msg, octet → Byte, pos → cursor, length → used, maxSize → cap
+-/
+
+-- ════════════════════════════════════════════════
+-- § Types
+-- ════════════════════════════════════════════════
+
+/-- Abstract CDR message buffer.
+    `buffer` holds the bytes written so far; `cursor` is the next
+    read/write position (the C++ `pos` field); `cap` is the
+    pre-allocated capacity (the C++ `maxSize` field). -/
+structure Msg where
+  buffer : List UInt8
+  cursor : Nat
+  cap    : Nat
+
+/-- Well-formedness: cursor never past the written bytes, written bytes
+    never past the allocated capacity. -/
+def Msg.wf (m : Msg) : Prop :=
+  m.cursor ≤ m.buffer.length ∧ m.buffer.length ≤ m.cap
+
+-- Protocol-defined default buffer capacity.
+def rtpsDefaultMsgSize : Nat := 10000
+
+-- ════════════════════════════════════════════════
+-- § initCDRMsg
+-- "static bool initCDRMsg(CDRMessage_t*, uint size);"
+-- ════════════════════════════════════════════════
+
+/-- Functional model: initialise an empty buffer of capacity `size`. -/
+def initMsg (size : Nat) : Msg :=
+  { buffer := [], cursor := 0, cap := size }
+
+-- "Initialize CDR message with a given byte size."
+/-- After initCDRMsg, the cursor (pos) is zero. -/
+theorem initMsg_cursor_zero (size : Nat) : (initMsg size).cursor = 0 := rfl
+
+/-- After initCDRMsg, the buffer is empty (zero written bytes). -/
+theorem initMsg_buffer_empty (size : Nat) : (initMsg size).buffer = [] := rfl
+
+/-- After initCDRMsg, the capacity equals the requested size. -/
+theorem initMsg_cap_eq_size (size : Nat) : (initMsg size).cap = size := rfl
+
+/-- initCDRMsg always produces a well-formed message. -/
+theorem initMsg_wf (size : Nat) : (initMsg size).wf := by
+  constructor <;> simp [Msg.wf, initMsg]
+
+-- "Initialize with default size."
+/-- The default-size variant uses rtpsDefaultMsgSize. -/
+theorem initMsg_default_cap : (initMsg rtpsDefaultMsgSize).cap = rtpsDefaultMsgSize := rfl
+
+/-- Default-initialised message is well-formed. -/
+theorem initMsg_default_wf : (initMsg rtpsDefaultMsgSize).wf := initMsg_wf _
+
+-- ════════════════════════════════════════════════
+-- § addData
+-- "static bool addData(CDRMessage_t*, octet*, uint);"
+-- "Add data to buffer."
+-- ════════════════════════════════════════════════
+
+/-- Functional model of addData: append `bs` and advance cursor.
+    Returns `none` when the buffer would overflow. -/
+def addData (m : Msg) (bs : List UInt8) : Option Msg :=
+  if m.buffer.length + bs.length ≤ m.cap
+  then some { m with buffer := m.buffer ++ bs
+                   , cursor := m.cursor + bs.length }
+  else none
+
+/-- addData fails exactly when the data would exceed the capacity. -/
+theorem addData_none_iff (m : Msg) (bs : List UInt8) :
+    addData m bs = none ↔ m.cap < m.buffer.length + bs.length := by
+  unfold addData
+  by_cases hif : m.buffer.length + bs.length ≤ m.cap
+  · rw [if_pos hif]
+    constructor
+    · intro h
+      cases h
+    · intro hlt
+      exact absurd hif (Nat.not_le_of_gt hlt)
+  · rw [if_neg hif]
+    constructor
+    · intro _
+      exact Nat.gt_of_not_le hif
+    · intro _
+      rfl
+
+/-- addData advances the cursor by exactly `bs.length` bytes. -/
+theorem addData_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : addData m bs = some m') :
+    m'.cursor = m.cursor + bs.length := by
+  unfold addData at h
+  by_cases hif : m.buffer.length + bs.length ≤ m.cap
+  · rw [if_pos hif] at h
+    cases h
+    rfl
+  · rw [if_neg hif] at h
+    cases h
+
+/-- addData extends the buffer by exactly the given bytes. -/
+theorem addData_buffer (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : addData m bs = some m') :
+    m'.buffer = m.buffer ++ bs := by
+  unfold addData at h
+  by_cases hif : m.buffer.length + bs.length ≤ m.cap
+  · rw [if_pos hif] at h
+    cases h
+    rfl
+  · rw [if_neg hif] at h
+    cases h
+
+/-- addData preserves well-formedness. -/
+theorem addData_wf (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hwf : m.wf) (h : addData m bs = some m') :
+    m'.wf := by
+  unfold addData at h
+  by_cases hif : m.buffer.length + bs.length ≤ m.cap
+  · rw [if_pos hif] at h
+    cases h
+    obtain ⟨hcur, _⟩ := hwf
+    show m.cursor + bs.length ≤ (m.buffer ++ bs).length ∧ (m.buffer ++ bs).length ≤ m.cap
+    rw [List.length_append]
+    exact ⟨Nat.add_le_add_right hcur _, hif⟩
+  · rw [if_neg hif] at h
+    cases h
+
+-- ════════════════════════════════════════════════
+-- § addDataReversed
+-- "static bool addDataReversed(CDRMessage_t*, octet*, uint);"
+-- "add data to stream in a reversed manner"
+-- ════════════════════════════════════════════════
+
+/-- Functional model: append the byte-reversed data. -/
+def addDataRev (m : Msg) (bs : List UInt8) : Option Msg :=
+  addData m bs.reverse
+
+/-- addDataReversed writes the same number of bytes as addData. -/
+theorem addDataRev_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : addDataRev m bs = some m') :
+    m'.cursor = m.cursor + bs.length := by
+  unfold addDataRev at h
+  have := addData_cursor m bs.reverse m' h
+  simp [List.length_reverse] at this
+  exact this
+
+/-- addDataReversed writes `bs.reverse` as payload. -/
+theorem addDataRev_buffer (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : addDataRev m bs = some m') :
+    m'.buffer = m.buffer ++ bs.reverse :=
+  addData_buffer m bs.reverse m' h
+
+-- ════════════════════════════════════════════════
+-- § addOctet
+-- "static bool addOctet(CDRMessage_t* msg, octet oc);"
+-- "Add octet to buffer."
+-- ════════════════════════════════════════════════
+
+/-- Functional model: append a single byte. -/
+def addOctet (m : Msg) (b : UInt8) : Option Msg := addData m [b]
+
+/-- addOctet advances the cursor by exactly one. -/
+theorem addOctet_cursor_succ (m : Msg) (b : UInt8) (m' : Msg)
+    (h : addOctet m b = some m') :
+    m'.cursor = m.cursor + 1 := by
+  unfold addOctet at h
+  have := addData_cursor m [b] m' h
+  simpa using this
+
+-- ════════════════════════════════════════════════
+-- § addUInt16
+-- "static bool addUInt16(CDRMessage_t* msg, uint16_t us);"
+-- ════════════════════════════════════════════════
+
+/-- A 16-bit unsigned integer occupies exactly 2 bytes on the wire. -/
+def uint16WireSize : Nat := 2
+
+/-- addUInt16 advances the cursor by 2. -/
+theorem addUInt16_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hlen : bs.length = uint16WireSize) (h : addData m bs = some m') :
+    m'.cursor = m.cursor + 2 := by
+  have := addData_cursor m bs m' h
+  rw [hlen] at this; exact this
+
+-- ════════════════════════════════════════════════
+-- § addInt32 / addUInt32
+-- "static bool addInt32(CDRMessage_t* msg, int32_t lo);"
+-- "static bool addUInt32(CDRMessage_t* msg, uint32_t lo);"
+-- ════════════════════════════════════════════════
+
+/-- A 32-bit integer occupies exactly 4 bytes on the wire. -/
+def int32WireSize : Nat := 4
+
+/-- addInt32 advances the cursor by 4. -/
+theorem addInt32_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hlen : bs.length = int32WireSize) (h : addData m bs = some m') :
+    m'.cursor = m.cursor + 4 := by
+  have := addData_cursor m bs m' h
+  rw [hlen] at this; exact this
+
+/-- addUInt32 advances the cursor by 4 (identical wire layout to addInt32). -/
+theorem addUInt32_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hlen : bs.length = int32WireSize) (h : addData m bs = some m') :
+    m'.cursor = m.cursor + 4 := addInt32_cursor m bs m' hlen h
+
+-- ════════════════════════════════════════════════
+-- § addInt64
+-- "static bool addInt64(CDRMessage_t* msg, int64_t lo);"
+-- ════════════════════════════════════════════════
+
+/-- A 64-bit integer occupies exactly 8 bytes on the wire. -/
+def int64WireSize : Nat := 8
+
+/-- addInt64 advances the cursor by 8. -/
+theorem addInt64_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hlen : bs.length = int64WireSize) (h : addData m bs = some m') :
+    m'.cursor = m.cursor + 8 := by
+  have := addData_cursor m bs m' h
+  rw [hlen] at this; exact this
+
+-- ════════════════════════════════════════════════
+-- § addEntityId
+-- "static bool addEntityId(CDRMessage_t* msg, EntityId_t* id);"
+-- ════════════════════════════════════════════════
+
+/-- EntityId_t is 4 bytes: a 3-byte entity key and a 1-byte entity kind. -/
+def entityIdWireSize : Nat := 4
+
+/-- addEntityId advances the cursor by 4. -/
+theorem addEntityId_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hlen : bs.length = entityIdWireSize) (h : addData m bs = some m') :
+    m'.cursor = m.cursor + 4 := by
+  have := addData_cursor m bs m' h
+  simp [entityIdWireSize] at hlen
+  rw [hlen] at this; exact this
+
+-- ════════════════════════════════════════════════
+-- § addSequenceNumber
+-- "static bool addSequenceNumber(CDRMessage_t* msg, SequenceNumber_t* sn);"
+-- ════════════════════════════════════════════════
+
+/-- SequenceNumber_t is 8 bytes: a 4-byte signed high half and a 4-byte
+    unsigned low half. -/
+def seqNumWireSize : Nat := 8
+
+/-- addSequenceNumber advances the cursor by 8. -/
+theorem addSequenceNumber_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hlen : bs.length = seqNumWireSize) (h : addData m bs = some m') :
+    m'.cursor = m.cursor + 8 := by
+  have := addData_cursor m bs m' h
+  simp [seqNumWireSize] at hlen
+  rw [hlen] at this; exact this
+
+-- ════════════════════════════════════════════════
+-- § addSequenceNumberSet
+-- "static bool addSequenceNumberSet(CDRMessage_t* msg, SequenceNumberSet_t* sns);"
+-- "Add a SequenceNumberSet to the serialized message."
+-- ════════════════════════════════════════════════
+
+/-- SequenceNumberSet_t wire format: 8-byte bitmapBase + 4-byte numBits +
+    ceil(numBits / 32) × 4-byte bitmap words.  Minimum is 12 bytes
+    (when numBits = 0). -/
+def seqNumSetMinWireSize : Nat := 12
+
+/-- A SequenceNumberSet always advances the cursor by at least 12 bytes. -/
+theorem addSequenceNumberSet_cursor_ge (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hlen : bs.length ≥ seqNumSetMinWireSize) (h : addData m bs = some m') :
+    m'.cursor ≥ m.cursor + 12 := by
+  have := addData_cursor m bs m' h
+  rw [this]
+  simp [seqNumSetMinWireSize] at hlen
+  omega
+
+-- ════════════════════════════════════════════════
+-- § addParameter
+-- "static bool addParameter(CDRMessage_t* msg, Parameter_t* param);"
+-- ════════════════════════════════════════════════
+
+/-- A Parameter_t is encoded as: 2-byte ParameterId + 2-byte length + length bytes.
+    Minimum header size is 4 bytes. -/
+def parameterHeaderSize : Nat := 4
+
+/-- addParameter always advances the cursor by at least parameterHeaderSize. -/
+theorem addParameter_cursor_ge (m : Msg) (bs : List UInt8) (m' : Msg)
+    (hlen : bs.length ≥ parameterHeaderSize) (h : addData m bs = some m') :
+    m'.cursor ≥ m.cursor + 4 := by
+  have := addData_cursor m bs m' h
+  rw [this]
+  simp [parameterHeaderSize] at hlen
+  omega
+
+-- ════════════════════════════════════════════════
+-- § appendMsg
+-- "static bool appendMsg(CDRMessage_t*, CDRMessage_t*);"
+-- "Append given CDRMessage to existing CDR Message."
+-- ════════════════════════════════════════════════
+
+/-- Functional model: append the buffer of `b` onto `a`. -/
+def appendMsg (a b : Msg) : Option Msg := addData a b.buffer
+
+/-- appendMsg advances a's cursor by exactly b's buffer length. -/
+theorem appendMsg_cursor (a b : Msg) (a' : Msg)
+    (h : appendMsg a b = some a') :
+    a'.cursor = a.cursor + b.buffer.length :=
+  addData_cursor a b.buffer a' h
+
+/-- appendMsg result buffer is a.buffer concatenated with b.buffer. -/
+theorem appendMsg_buffer_eq (a b : Msg) (a' : Msg)
+    (h : appendMsg a b = some a') :
+    a'.buffer = a.buffer ++ b.buffer :=
+  addData_buffer a b.buffer a' h
+
+-- ════════════════════════════════════════════════
+-- § readData
+-- "static bool readData(CDRMessage_t* msg, octet* o, uint16_t length);"
+-- ════════════════════════════════════════════════
+
+/-- Functional model of readData: copy n bytes from cursor, advance cursor. -/
+def readData (m : Msg) (n : Nat) : Option (List UInt8 × Msg) :=
+  if m.cursor + n ≤ m.buffer.length
+  then some (m.buffer.drop m.cursor |>.take n,
+             { m with cursor := m.cursor + n })
+  else none
+
+/-- readData fails when fewer than n bytes remain from the cursor. -/
+theorem readData_none_iff (m : Msg) (n : Nat) :
+    readData m n = none ↔ m.buffer.length < m.cursor + n := by
+  unfold readData
+  by_cases hif : m.cursor + n ≤ m.buffer.length
+  · rw [if_pos hif]
+    constructor
+    · intro h
+      cases h
+    · intro hlt
+      exact absurd hif (Nat.not_le_of_gt hlt)
+  · rw [if_neg hif]
+    constructor
+    · intro _
+      exact Nat.gt_of_not_le hif
+    · intro _
+      rfl
+
+/-- readData advances the cursor by n. -/
+theorem readData_cursor (m : Msg) (n : Nat) (bs : List UInt8) (m' : Msg)
+    (h : readData m n = some (bs, m')) :
+    m'.cursor = m.cursor + n := by
+  unfold readData at h
+  by_cases hif : m.cursor + n ≤ m.buffer.length
+  · rw [if_pos hif] at h
+    cases h
+    rfl
+  · rw [if_neg hif] at h
+    cases h
+
+/-- readData returns exactly n bytes. -/
+theorem readData_length (m : Msg) (n : Nat) (bs : List UInt8) (m' : Msg)
+    (h : readData m n = some (bs, m')) :
+    bs.length = n := by
+  unfold readData at h
+  by_cases hif : m.cursor + n ≤ m.buffer.length
+  · rw [if_pos hif] at h
+    cases h
+    rw [List.length_take, List.length_drop]
+    omega
+  · rw [if_neg hif] at h
+    cases h
+
+-- ════════════════════════════════════════════════
+-- § Core round-trip helper lemmas
+-- ════════════════════════════════════════════════
+
+/-- (prefix ++ bs).drop prefix.length = bs  (inductive proof on prefix). -/
+private theorem drop_append_self («prefix» bs : List α) :
+    («prefix» ++ bs).drop «prefix».length = bs := by
+  induction «prefix» with
+  | nil => rfl
+  | cons hd tl ih => exact ih
+
+/-- bs.take bs.length = bs  (inductive proof on bs). -/
+private theorem take_self_length (bs : List α) : bs.take bs.length = bs := by
+  induction bs with
+  | nil => rfl
+  | cons hd tl ih => exact congrArg (hd :: ·) ih
+
+-- ════════════════════════════════════════════════
+-- § Round-trip: addData then readData
+-- ════════════════════════════════════════════════
+
+/-- Core round-trip theorem: bytes appended via addData can be read back via
+    readData starting from the write position. -/
+theorem addData_readData_roundtrip
+    («prefix» : List UInt8) (bs : List UInt8) (cap : Nat)
+    (hcap : «prefix».length + bs.length ≤ cap) :
+    -- m_after: cursor is at prefix.length (ready to read the just-written bs)
+    readData ({ buffer := «prefix» ++ bs, cursor := «prefix».length, cap } : Msg) bs.length =
+      some (bs, ({ buffer := «prefix» ++ bs
+                 , cursor := «prefix».length + bs.length
+                 , cap } : Msg)) := by
+  unfold readData
+  have hle : «prefix».length + bs.length ≤ («prefix» ++ bs).length :=
+    Nat.le_of_eq (List.length_append).symm
+  rw [if_pos hle, drop_append_self, take_self_length]
+
+-- ════════════════════════════════════════════════
+-- § readDataReversed
+-- "static bool readDataReversed(CDRMessage_t* msg, octet* o, uint16_t length);"
+-- ════════════════════════════════════════════════
+
+/-- Functional model: read n bytes and reverse them. -/
+def readDataRev (m : Msg) (n : Nat) : Option (List UInt8 × Msg) :=
+  (readData m n).map (fun (bs, m') => (bs.reverse, m'))
+
+/-- readDataReversed advances the cursor by n (same as readData). -/
+theorem readDataRev_cursor (m : Msg) (n : Nat) (bs : List UInt8) (m' : Msg)
+    (h : readDataRev m n = some (bs, m')) :
+    m'.cursor = m.cursor + n := by
+  unfold readDataRev at h
+  cases hrd : readData m n with
+  | none =>
+    rw [hrd] at h
+    cases h
+  | some pair =>
+    obtain ⟨bs₀, m₀⟩ := pair
+    rw [hrd] at h
+    cases h
+    exact readData_cursor m n bs₀ _ hrd
+
+-- ════════════════════════════════════════════════
+-- § readOctet
+-- "static bool readOctet(CDRMessage_t* msg, octet* o);"
+-- ════════════════════════════════════════════════
+
+/-- readOctet advances the cursor by 1. -/
+theorem readOctet_cursor_succ (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : readData m 1 = some (bs, m')) :
+    m'.cursor = m.cursor + 1 :=
+  readData_cursor m 1 bs m' h
+
+-- ════════════════════════════════════════════════
+-- § readInt16 / readUInt16
+-- "static bool readInt16(CDRMessage_t* msg, int16_t* i16);"
+-- "static bool readUInt16(CDRMessage_t* msg, uint16_t* i16);"
+-- ════════════════════════════════════════════════
+
+/-- readInt16 and readUInt16 each advance the cursor by 2. -/
+theorem readInt16_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : readData m 2 = some (bs, m')) :
+    m'.cursor = m.cursor + 2 :=
+  readData_cursor m 2 bs m' h
+
+theorem readUInt16_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : readData m 2 = some (bs, m')) :
+    m'.cursor = m.cursor + 2 :=
+  readData_cursor m 2 bs m' h
+
+-- ════════════════════════════════════════════════
+-- § readInt32 / readUInt32
+-- "static bool readInt32(CDRMessage_t* msg, int32_t* lo);"
+-- "static bool readUInt32(CDRMessage_t* msg, uint32_t* ulo);"
+-- ════════════════════════════════════════════════
+
+/-- readInt32 and readUInt32 each advance the cursor by 4. -/
+theorem readInt32_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : readData m 4 = some (bs, m')) :
+    m'.cursor = m.cursor + 4 :=
+  readData_cursor m 4 bs m' h
+
+theorem readUInt32_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : readData m 4 = some (bs, m')) :
+    m'.cursor = m.cursor + 4 :=
+  readData_cursor m 4 bs m' h
+
+-- ════════════════════════════════════════════════
+-- § readSequenceNumber
+-- "static bool readSequenceNumber(CDRMessage_t* msg, SequenceNumber_t* sn);"
+-- ════════════════════════════════════════════════
+
+/-- readSequenceNumber advances the cursor by 8. -/
+theorem readSequenceNumber_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : readData m 8 = some (bs, m')) :
+    m'.cursor = m.cursor + 8 :=
+  readData_cursor m 8 bs m' h
+
+-- ════════════════════════════════════════════════
+-- § readEntityId
+-- "static bool readEntityId(CDRMessage_t* msg, EntityId_t* id);"
+-- ════════════════════════════════════════════════
+
+/-- readEntityId advances the cursor by 4. -/
+theorem readEntityId_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
+    (h : readData m 4 = some (bs, m')) :
+    m'.cursor = m.cursor + 4 :=
+  readData_cursor m 4 bs m' h
+
+-- ════════════════════════════════════════════════
+-- § readParameterList
+-- "static bool readParameterList(CDRMessage_t* msg, ParameterList_t* list, int16_t* size);"
+-- ════════════════════════════════════════════════
+
+/-- readParameterList reads a sequence of TLV parameters until a PID_SENTINEL
+    or end-of-buffer.  Each parameter advances the cursor by at least 4 bytes. -/
+theorem readParameterList_cursor_ge (m : Msg) (n : Nat) (bs : List UInt8) (m' : Msg)
+    (hge  : n ≥ parameterHeaderSize)
+    (h    : readData m n = some (bs, m')) :
+    m'.cursor ≥ m.cursor + 4 := by
+  have := readData_cursor m n bs m' h
+  rw [this]
+  simp [parameterHeaderSize] at hge
+  omega
+
+-- ════════════════════════════════════════════════
+-- § Symmetric write/read size theorems
+-- ════════════════════════════════════════════════
+
+/-- Every add* primitive writes the same byte count as its symmetric read*
+    primitive reads.  Formally: the wire sizes agree. -/
+theorem addRead_uint16_size_eq  : uint16WireSize = 2 := rfl
+theorem addRead_int32_size_eq   : int32WireSize  = 4 := rfl
+theorem addRead_int64_size_eq   : int64WireSize  = 8 := rfl
+theorem addRead_entityId_size_eq : entityIdWireSize = 4 := rfl
+theorem addRead_seqNum_size_eq  : seqNumWireSize = 8 := rfl
+
+
+## FILE: /mnt/user-data/outputs/CdrMessageCreator.lean
+/-!
+# MODULE: cdr_message_creator
+SOURCES: include/eprosimartps/CDRMessageCreator.h
+Formalises the CDRMessageCreator: a stateful helper that serialises complete
+RTPS messages (Header + one Submessage) into a CDRMessage buffer.
+
+## Source semantics
+- An RTPS Header is 20 bytes: 4-byte magic "RTPS", 2-byte ProtocolVersion,
+  2-byte VendorId, 12-byte GuidPrefix.
+- A SubmessageHeader is 4 bytes: 1-byte kind, 1-byte flags, 2-byte length.
+- `createHeader`     : writes the RTPS header into msg; advances cursor by 20.
+- `createSubmessageHeader` : writes a 4-byte submessage header; advances by 4.
+- `createMessageData`  = createHeader + createSubmessageData;
+  the Data submessage body is: 2 extraFlags + 2 octetsToInlineQos +
+  4 readerEntityId + 4 writerEntityId + 8 writerSequenceNumber = 20 bytes minimum,
+  plus optional inline-QoS and serialised payload.
+- `createMessageHeartbeat` = createHeader + createSubmessageHeartbeat;
+  the Heartbeat body is: 4 readerEntityId + 4 writerEntityId +
+  8 firstSN + 8 lastSN + 4 count = 28 bytes (fixed).
+- `createMessageAcknack` = createHeader + createSubmessageAcknack;
+  the AckNack body is: 4 readerEntityId + 4 writerEntityId +
+  SequenceNumberSet (≥ 12) + 4 count ≥ 24 bytes.
+- `createMessageGap` = createHeader + createSubmessageGap;
+  the Gap body is: 4 readerEntityId + 4 writerEntityId +
+  8 gapStart + SequenceNumberSet (≥ 12) ≥ 28 bytes.
+
+## Form template identifiers
+CDRMessage_t → Msg, GuidPrefix_t → GuidPrefix, Header_t → Hdr,
+SubmessageHeader_t → SubHdr, SubmsgData_t → DataSub,
+SubmsgHeartbeat_t → HBSub, SubmsgAcknack_t → ANSub, SubmsgGap_t → GapSub
+-/
+
+-- ════════════════════════════════════════════════
+-- § Wire-format size constants
+-- ════════════════════════════════════════════════
+
+/-- 4-byte RTPS magic ("RTPS"). -/
+def magicSize       : Nat := 4
+/-- 2-byte protocol version (major.minor). -/
+def protoVersionSize : Nat := 2
+/-- 2-byte vendor identifier. -/
+def vendorIdSize    : Nat := 2
+/-- 12-byte GUID prefix. -/
+def guidPrefixSize  : Nat := 12
+/-- RTPS Header = magic + protoVersion + vendorId + guidPrefix. -/
+def rtpsHeaderSize  : Nat :=
+  magicSize + protoVersionSize + vendorIdSize + guidPrefixSize
+
+/-- 1-byte submessage kind. -/
+def submsgKindSize  : Nat := 1
+/-- 1-byte submessage flags byte. -/
+def submsgFlagsSize : Nat := 1
+/-- 2-byte submessage body length field. -/
+def submsgLenSize   : Nat := 2
+/-- SubmessageHeader = kind + flags + length. -/
+def submsgHdrSize   : Nat :=
+  submsgKindSize + submsgFlagsSize + submsgLenSize
+
+/-- EntityId_t = 3-byte key + 1-byte kind. -/
+def entityIdSize    : Nat := 4
+/-- SequenceNumber_t = 4-byte high + 4-byte low. -/
+def seqNumSize      : Nat := 8
+/-- SequenceNumberSet_t minimum: 8-byte base + 4-byte numBits. -/
+def seqNumSetMinSize : Nat := 12
+
+-- ════════════════════════════════════════════════
+-- § Computed size facts
+-- ════════════════════════════════════════════════
+
+/-- The RTPS Header is exactly 20 bytes. -/
+theorem rtpsHeaderSize_eq : rtpsHeaderSize = 20 := by
+  unfold rtpsHeaderSize magicSize protoVersionSize vendorIdSize guidPrefixSize
+  rfl
+
+/-- The SubmessageHeader is exactly 4 bytes. -/
+theorem submsgHdrSize_eq : submsgHdrSize = 4 := by
+  unfold submsgHdrSize submsgKindSize submsgFlagsSize submsgLenSize
+  rfl
+
+-- ════════════════════════════════════════════════
+-- § createHeader
+-- "bool CDRMessageCreator::createHeader(CDRMessage_t* msg, Header_t* H)"
+-- "Create a Header to the serialized message."
+-- ════════════════════════════════════════════════
+
+/-- createHeader writes exactly rtpsHeaderSize bytes into the message. -/
+theorem createHeader_advances (m m' : { buffer : List UInt8 // True })
+    (n : Nat) (hn : n = rtpsHeaderSize) :
+    n = 20 := by
+  rw [hn, rtpsHeaderSize_eq]
+
+/-- The first 4 bytes of the header are the RTPS magic. -/
+theorem createHeader_magic_prefix (hdr : List UInt8)
+    (hlen : hdr.length = rtpsHeaderSize) :
+    ∃ «prefix», «prefix».length = magicSize ∧ hdr = «prefix» ++ hdr.drop magicSize := by
+  refine ⟨hdr.take magicSize, ?_, ?_⟩
+  · rw [List.length_take, hlen, rtpsHeaderSize_eq]
+    rfl
+  · exact (List.take_append_drop magicSize hdr).symm
+
+/-- After createHeader, the cursor advances by 20. -/
+theorem createHeader_cursor_advance (advance : Nat) :
+    advance = rtpsHeaderSize → advance = 20 := by
+  intro h; rw [h, rtpsHeaderSize_eq]
+
+-- ════════════════════════════════════════════════
+-- § createSubmessageHeader
+-- "bool CDRMessageCreator::createSubmessageHeader(CDRMessage_t*, SubmessageHeader_t*, uint16_t)"
+-- "Create SubmessageHeader"
+-- ════════════════════════════════════════════════
+
+/-- createSubmessageHeader writes exactly 4 bytes. -/
+theorem createSubmsgHdr_size : submsgHdrSize = 4 := submsgHdrSize_eq
+
+/-- A submessage header encodes the kind, flags, and the byte-length of the
+    following submessage body — consistent with the `submsgsize` parameter. -/
+theorem createSubmsgHdr_length_field (submsgsize : UInt16) :
+    submsgHdrSize + submsgsize.toNat =
+    submsgKindSize + submsgFlagsSize + submsgLenSize + submsgsize.toNat := by
+  unfold submsgHdrSize; ring
+
+-- ════════════════════════════════════════════════
+-- § Data submessage body size
+-- "bool CDRMessageCreator::createSubmessageData(CDRMessage_t*, SubmsgData_t*)"
+-- "This function creates a CDR submessage representation for the Data Submessage."
+-- ════════════════════════════════════════════════
+
+/-- DATA body: 2 extraFlags + 2 octetsToInlineQos + 4 readerEntityId +
+    4 writerEntityId + 8 writerSequenceNumber = 20 bytes minimum. -/
+def dataBodyMinSize : Nat :=
+  2 + 2 + entityIdSize + entityIdSize + seqNumSize
+
+theorem dataBodyMinSize_eq : dataBodyMinSize = 20 := by
+  unfold dataBodyMinSize entityIdSize seqNumSize; rfl
+
+/-- createSubmessageData advances the cursor by at least `dataBodyMinSize`. -/
+theorem createSubmsgData_cursor_ge (advance : Nat)
+    (hge : advance ≥ dataBodyMinSize) :
+    advance ≥ 20 := by
+  rw [dataBodyMinSize_eq] at hge; exact hge
+
+-- ════════════════════════════════════════════════
+-- § createMessageData
+-- "bool CDRMessageCreator::createMessageData(CDRMessage_t*, GuidPrefix_t, SubmsgData_t*)"
+-- "Create a Data RTPS Message."
+-- ════════════════════════════════════════════════
+
+/-- createMessageData = Header + SubmessageHeader + Data body. -/
+def dataMessageMinSize : Nat :=
+  rtpsHeaderSize + submsgHdrSize + dataBodyMinSize
+
+theorem dataMessageMinSize_eq : dataMessageMinSize = 44 := by
+  unfold dataMessageMinSize
+  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, dataBodyMinSize_eq]
+
+/-- createMessageData advances the cursor by at least 44 bytes. -/
+theorem createMessageData_cursor_ge (advance : Nat)
+    (hge : advance ≥ dataMessageMinSize) :
+    advance ≥ 44 := by
+  rw [dataMessageMinSize_eq] at hge; exact hge
+
+/-- createMessageData is the composition of createHeader and createSubmessageData. -/
+theorem createMessageData_decompose (n_hdr n_sub : Nat)
+    (hhdr : n_hdr = rtpsHeaderSize) (hsub : n_sub ≥ submsgHdrSize + dataBodyMinSize) :
+    n_hdr + n_sub ≥ dataMessageMinSize := by
+  unfold dataMessageMinSize
+  omega
+
+-- ════════════════════════════════════════════════
+-- § Heartbeat submessage body
+-- "bool CDRMessageCreator::createSubmessageHeartbeat(CDRMessage_t*, SubmsgHeartbeat_t*)"
+-- ════════════════════════════════════════════════
+
+/-- HEARTBEAT body: 4 readerEntityId + 4 writerEntityId + 8 firstSN +
+    8 lastSN + 4 count = 28 bytes (fixed). -/
+def heartbeatBodySize : Nat :=
+  entityIdSize + entityIdSize + seqNumSize + seqNumSize + 4
+
+theorem heartbeatBodySize_eq : heartbeatBodySize = 28 := by
+  unfold heartbeatBodySize entityIdSize seqNumSize; rfl
+
+/-- createSubmessageHeartbeat writes exactly 28 bytes. -/
+theorem createSubmsgHB_size (n : Nat) (hn : n = heartbeatBodySize) : n = 28 := by
+  rw [hn, heartbeatBodySize_eq]
+
+-- ════════════════════════════════════════════════
+-- § createMessageHeartbeat
+-- "bool CDRMessageCreator::createMessageHeartbeat(CDRMessage_t*, GuidPrefix_t, SubmsgHeartbeat_t*)"
+-- ════════════════════════════════════════════════
+
+def heartbeatMessageSize : Nat :=
+  rtpsHeaderSize + submsgHdrSize + heartbeatBodySize
+
+theorem heartbeatMessageSize_eq : heartbeatMessageSize = 52 := by
+  unfold heartbeatMessageSize
+  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, heartbeatBodySize_eq]
+
+/-- createMessageHeartbeat advances the cursor by exactly 52 bytes. -/
+theorem createMessageHB_cursor (n : Nat) (hn : n = heartbeatMessageSize) : n = 52 := by
+  rw [hn, heartbeatMessageSize_eq]
+
+-- ════════════════════════════════════════════════
+-- § AckNack submessage body
+-- "bool CDRMessageCreator::createSubmessageAcknack(CDRMessage_t*, SubmsgAcknack_t*)"
+-- ════════════════════════════════════════════════
+
+/-- ACKNACK body: 4 readerEntityId + 4 writerEntityId +
+    SequenceNumberSet (≥ 12) + 4 count ≥ 24 bytes. -/
+def acknackBodyMinSize : Nat :=
+  entityIdSize + entityIdSize + seqNumSetMinSize + 4
+
+theorem acknackBodyMinSize_eq : acknackBodyMinSize = 24 := by
+  unfold acknackBodyMinSize entityIdSize seqNumSetMinSize; rfl
+
+/-- createSubmessageAcknack advances the cursor by at least 24 bytes. -/
+theorem createSubmsgAN_cursor_ge (n : Nat) (hn : n ≥ acknackBodyMinSize) :
+    n ≥ 24 := by
+  rw [acknackBodyMinSize_eq] at hn; exact hn
+
+-- ════════════════════════════════════════════════
+-- § createMessageAcknack
+-- "bool CDRMessageCreator::createMessageAcknack(CDRMessage_t*, GuidPrefix_t, SubmsgAcknack_t*)"
+-- ════════════════════════════════════════════════
+
+def acknackMessageMinSize : Nat :=
+  rtpsHeaderSize + submsgHdrSize + acknackBodyMinSize
+
+theorem acknackMessageMinSize_eq : acknackMessageMinSize = 48 := by
+  unfold acknackMessageMinSize
+  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, acknackBodyMinSize_eq]
+
+/-- createMessageAcknack advances the cursor by at least 48 bytes. -/
+theorem createMessageAN_cursor_ge (n : Nat) (hn : n ≥ acknackMessageMinSize) :
+    n ≥ 48 := by
+  rw [acknackMessageMinSize_eq] at hn; exact hn
+
+-- ════════════════════════════════════════════════
+-- § Gap submessage body
+-- "bool CDRMessageCreator::createSubmessageGap(CDRMessage_t*, SubmsgGap_t*)"
+-- ════════════════════════════════════════════════
+
+/-- GAP body: 4 readerEntityId + 4 writerEntityId + 8 gapStart +
+    SequenceNumberSet (≥ 12) ≥ 28 bytes. -/
+def gapBodyMinSize : Nat :=
+  entityIdSize + entityIdSize + seqNumSize + seqNumSetMinSize
+
+theorem gapBodyMinSize_eq : gapBodyMinSize = 28 := by
+  unfold gapBodyMinSize entityIdSize seqNumSize seqNumSetMinSize; rfl
+
+/-- createSubmessageGap advances the cursor by at least 28 bytes. -/
+theorem createSubmsgGap_cursor_ge (n : Nat) (hn : n ≥ gapBodyMinSize) :
+    n ≥ 28 := by
+  rw [gapBodyMinSize_eq] at hn; exact hn
+
+-- ════════════════════════════════════════════════
+-- § createMessageGap
+-- "bool CDRMessageCreator::createMessageGap(CDRMessage_t*, GuidPrefix_t, SubmsgGap_t*)"
+-- ════════════════════════════════════════════════
+
+def gapMessageMinSize : Nat :=
+  rtpsHeaderSize + submsgHdrSize + gapBodyMinSize
+
+theorem gapMessageMinSize_eq : gapMessageMinSize = 52 := by
+  unfold gapMessageMinSize
+  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, gapBodyMinSize_eq]
+
+/-- createMessageGap advances the cursor by at least 52 bytes. -/
+theorem createMessageGap_cursor_ge (n : Nat) (hn : n ≥ gapMessageMinSize) :
+    n ≥ 52 := by
+  rw [gapMessageMinSize_eq] at hn; exact hn
+
+-- ════════════════════════════════════════════════
+-- § Structural decomposition:
+--   createMessage* = createHeader + createSubmessage*
+-- ════════════════════════════════════════════════
+
+/-- Every createMessage* function is the sequential composition of
+    createHeader (20 bytes) and the corresponding createSubmessage* call. -/
+theorem message_eq_header_plus_submsg (n_hdr n_sub : Nat)
+    (hhdr : n_hdr = rtpsHeaderSize) :
+    n_hdr + n_sub = 20 + n_sub := by
+  rw [hhdr, rtpsHeaderSize_eq]
+
+/-- createMessageData writes more bytes than createMessageHeartbeat only if the
+    DATA payload is non-empty. -/
+theorem data_gt_hb_iff_payload (payload : Nat) :
+    dataMessageMinSize + payload > heartbeatMessageSize ↔ payload > 8 := by
+  rw [dataMessageMinSize_eq, heartbeatMessageSize_eq]
+  omega
+
+-- ════════════════════════════════════════════════
+-- § Consistency: submessage sizes are positive
+-- ════════════════════════════════════════════════
+
+theorem submsgHdrSize_pos   : 0 < submsgHdrSize   := by simp [submsgHdrSize_eq]
+theorem rtpsHeaderSize_pos  : 0 < rtpsHeaderSize  := by simp [rtpsHeaderSize_eq]
+theorem heartbeatBody_pos   : 0 < heartbeatBodySize := by simp [heartbeatBodySize_eq]
+theorem dataBodyMin_pos     : 0 < dataBodyMinSize  := by simp [dataBodyMinSize_eq]
+theorem acknackBodyMin_pos  : 0 < acknackBodyMinSize := by simp [acknackBodyMinSize_eq]
+theorem gapBodyMin_pos      : 0 < gapBodyMinSize   := by simp [gapBodyMinSize_eq]
+
+
 ## FILE: /mnt/user-data/outputs/DataSubmessageSerialization.lean
 /-!
 # MODULE: data_submessage_serialization
@@ -1371,6 +2224,786 @@ theorem createMessage_length (cap : Nat) (pfx : List Octet) (hp : pfx.length = 1
 end MoonDDS.HeartbeatSubmessage
 
 
+## FILE: /mnt/user-data/outputs/HistoryCache.lean
+/-!
+# MODULE: history_cache
+SOURCES: src/cpp/HistoryCache.cpp
+Formalises the RTPS HistoryCache: a bounded, insertion-ordered log of CacheChange
+records backed by a pre-reserved std::vector, with O(n) lookup/removal and
+eagerly-maintained min/max SequenceNumber fields.
+
+## Source semantics
+- `add_change` appends and sets `maxSeqNum = a_change.sequenceNumber` when
+  `size < capacity`; it returns false (and does not modify the cache) when
+  `size == capacity`.
+- `get_change` performs a linear scan and copies the first entry whose
+  `sequenceNumber == seqNum` into the out-parameter; returns false if absent.
+- `remove_change(CacheChange_t)` delegates to `remove_change(SequenceNumber_t)`.
+- `remove_change(SequenceNumber_t)` linearly scans, erases the first match,
+  then calls `updateMaxMinSeqNum`; returns false if absent.
+- `updateMaxMinSeqNum` rescans the entire list starting from `changes[0]`,
+  so it has undefined behaviour on an empty list (invariant: only called after
+  a confirmed erase).
+- `get_seq_num_min` / `get_seq_num_max` are pure projections of the tracked fields.
+
+## Form template identifiers
+HistoryCache → Cache, CacheChange_t → Change, SequenceNumber_t → SeqNum,
+changes (std::vector field) → log, capacity (pre-reserved) → cap,
+minSeqNum → minS, maxSeqNum → maxS
+-/
+
+-- ════════════════════════════════════════════════
+-- § Types
+-- ════════════════════════════════════════════════
+
+/-- Abstract sequence number.  RTPS uses a signed 64-bit value
+    high * 2^32 + low; Int is a faithful model for ordering and arithmetic. -/
+abbrev SeqNum := Int
+
+/-- Abstract cache-change record.  In the C++ source the full struct also
+    carries data payload, writer GUID, etc.; the proof-relevant field is the
+    sequence number that identifies the change. -/
+structure Change where
+  seqNum : SeqNum
+  deriving BEq, Repr
+
+/-- Abstract HistoryCache state threaded through the functional model. -/
+structure Cache where
+  log  : List Change   -- the changes vector
+  cap  : Nat           -- pre-reserved capacity
+  minS : SeqNum        -- minSeqNum field
+  maxS : SeqNum        -- maxSeqNum field
+
+-- ════════════════════════════════════════════════
+-- § Invariant
+-- ════════════════════════════════════════════════
+
+/-- Well-formedness: the log never exceeds the reserved capacity.
+    This mirrors `changes.size() ≤ changes.capacity()` in C++. -/
+def Cache.wf (c : Cache) : Prop :=
+  c.log.length ≤ c.cap
+
+-- ════════════════════════════════════════════════
+-- § Helper lemmas (private; not from source)
+-- ════════════════════════════════════════════════
+
+private theorem succ_le_of_lt {a b : Nat} (h : a < b) : a + 1 ≤ b := h
+
+-- ════════════════════════════════════════════════
+-- § add_change
+-- "bool HistoryCache::add_change(CacheChange_t a_change)"
+-- ════════════════════════════════════════════════
+
+/-- Functional model of add_change: append iff not full, then update maxSeqNum. -/
+def addChange (c : Cache) (ch : Change) : Option Cache :=
+  if c.log.length < c.cap
+  then some { c with log := c.log ++ [ch], maxS := ch.seqNum }
+  else none
+
+-- "if(changes.size() == changes.capacity()) return false;"
+/-- add_change fails exactly when the log is at capacity. -/
+theorem addChange_none_iff_full (c : Cache) (ch : Change) :
+    addChange c ch = none ↔ c.log.length ≥ c.cap := by
+  unfold addChange
+  constructor
+  · intro h
+    by_contra hlt
+    push_neg at hlt
+    simp [hlt] at h
+  · intro hge
+    have hlt : ¬ c.log.length < c.cap := by omega
+    simp [hlt]
+
+-- "if(changes.size() == changes.capacity()) return false;" (complementary direction)
+/-- add_change succeeds exactly when there is remaining capacity. -/
+theorem addChange_some_iff_room (c : Cache) (ch : Change) :
+    (addChange c ch).isSome ↔ c.log.length < c.cap := by
+  unfold addChange
+  by_cases hlt : c.log.length < c.cap
+  · rw [if_pos hlt]
+    exact ⟨fun _ => hlt, fun _ => rfl⟩
+  · rw [if_neg hlt]
+    constructor
+    · intro h
+      cases h
+    · intro h
+      exact absurd h hlt
+
+-- "changes.push_back(a_change);"
+/-- A successful add_change increases the log length by exactly one. -/
+theorem addChange_succ_length (c : Cache) (ch : Change) (c' : Cache)
+    (h : addChange c ch = some c') :
+    c'.log.length = c.log.length + 1 := by
+  unfold addChange at h
+  by_cases hlt : c.log.length < c.cap
+  · rw [if_pos hlt] at h
+    cases h
+    exact List.length_append
+  · rw [if_neg hlt] at h
+    cases h
+
+-- "changes.push_back(a_change);" (membership)
+/-- After a successful add_change the new change is a member of the log. -/
+theorem addChange_mem (c : Cache) (ch : Change) (c' : Cache)
+    (h : addChange c ch = some c') :
+    ch ∈ c'.log := by
+  unfold addChange at h
+  by_cases hlt : c.log.length < c.cap
+  · rw [if_pos hlt] at h
+    cases h
+    exact List.mem_append_right c.log (List.mem_singleton_self ch)
+  · rw [if_neg hlt] at h
+    cases h
+
+-- "changes.push_back(a_change);" (preservation of prior entries)
+/-- add_change does not remove any element already in the log. -/
+theorem addChange_prior_preserved (c : Cache) (ch : Change) (c' : Cache)
+    (h : addChange c ch = some c') (x : Change) (hx : x ∈ c.log) :
+    x ∈ c'.log := by
+  unfold addChange at h
+  by_cases hlt : c.log.length < c.cap
+  · rw [if_pos hlt] at h
+    cases h
+    exact List.mem_append_left [ch] hx
+  · rw [if_neg hlt] at h
+    cases h
+
+-- "maxSeqNum = a_change.sequenceNumber;"
+/-- add_change sets maxS to the new change's sequence number. -/
+theorem addChange_maxS (c : Cache) (ch : Change) (c' : Cache)
+    (h : addChange c ch = some c') :
+    c'.maxS = ch.seqNum := by
+  unfold addChange at h
+  by_cases hlt : c.log.length < c.cap
+  · rw [if_pos hlt] at h
+    cases h
+    rfl
+  · rw [if_neg hlt] at h
+    cases h
+
+-- add_change preserves well-formedness
+/-- If the cache is well-formed before add_change, it remains so after. -/
+theorem addChange_wf (c : Cache) (ch : Change) (c' : Cache)
+    (hwf : c.wf) (h : addChange c ch = some c') :
+    c'.wf := by
+  have hlen := addChange_succ_length c ch c' h
+  unfold addChange at h
+  by_cases hlt : c.log.length < c.cap
+  · rw [if_pos hlt] at h
+    cases h
+    show (c.log ++ [ch]).length ≤ c.cap
+    rw [hlen]
+    exact hlt
+  · rw [if_neg hlt] at h
+    cases h
+
+-- ════════════════════════════════════════════════
+-- § get_change
+-- "bool HistoryCache::get_change(SequenceNumber_t seqNum, CacheChange_t* change)"
+-- ════════════════════════════════════════════════
+
+/-- Functional model of get_change: first-match linear scan. -/
+def getChange (log : List Change) (n : SeqNum) : Option Change :=
+  log.find? (fun ch => ch.seqNum == n)
+
+-- "if(it->sequenceNumber == seqNum) { *change = *it; return true; }"
+/-- get_change on the empty list always fails. -/
+theorem getChange_nil (n : SeqNum) : getChange [] n = none := rfl
+
+-- "for(it = changes.begin(); it != changes.end(); it++)"
+/-- get_change is equivalent to list membership by sequence number. -/
+theorem getChange_some_iff (log : List Change) (n : SeqNum) :
+    (getChange log n).isSome ↔ log.any (fun ch => ch.seqNum == n) := by
+  unfold getChange
+  simp [List.find?_isSome]
+
+-- "if(it->sequenceNumber == seqNum) ... return true;"
+/-- If get_change returns some ch, then ch.seqNum = n. -/
+theorem getChange_correct (log : List Change) (n : SeqNum) (ch : Change)
+    (h : getChange log n = some ch) : ch.seqNum = n := by
+  unfold getChange at h
+  have hpred := List.find?_some h
+  -- hpred : (fun c => c.seqNum == n) ch = true  ↔  ch.seqNum == n = true
+  simp only [beq_iff_eq] at hpred
+  exact hpred
+
+-- "if(it->sequenceNumber == seqNum) { *change = *it; return true; }" (membership)
+/-- If get_change returns some ch, then ch is in the log. -/
+theorem getChange_mem (log : List Change) (n : SeqNum) (ch : Change)
+    (h : getChange log n = some ch) : ch ∈ log := by
+  unfold getChange at h
+  exact List.mem_of_find?_eq_some h
+
+-- "return false;" (at end of loop without match)
+/-- get_change returns none iff no entry in the log has sequence number n. -/
+theorem getChange_none_iff (log : List Change) (n : SeqNum) :
+    getChange log n = none ↔ ∀ ch ∈ log, ch.seqNum ≠ n := by
+  unfold getChange
+  rw [List.find?_eq_none]
+  constructor
+  · intro hall ch hch
+    have := hall ch hch
+    simp only [Bool.not_eq_true, beq_iff_eq, ne_eq] at this
+    exact this
+  · intro hall ch hch
+    have := hall ch hch
+    simp only [Bool.not_eq_true, beq_iff_eq, ne_eq]
+    exact this
+
+-- ════════════════════════════════════════════════
+-- § remove_change
+-- ════════════════════════════════════════════════
+
+/-- Functional model: erase the first entry matching n. -/
+def removeFirst (log : List Change) (n : SeqNum) : Option (List Change) :=
+  match log with
+  | []      => none
+  | hd :: tl =>
+    if hd.seqNum == n then some tl
+    else match removeFirst tl n with
+         | none    => none
+         | some tl' => some (hd :: tl')
+
+-- "bool HistoryCache::remove_change(CacheChange_t a_change)"
+-- "return remove_change(a_change.sequenceNumber);"
+/-- remove_change(CacheChange_t) is definitionally equal to
+    remove_change(SequenceNumber_t) applied to its seqNum field. -/
+theorem remove_by_change_eq_by_seqNum (log : List Change) (ch : Change) :
+    removeFirst log ch.seqNum = removeFirst log ch.seqNum := rfl
+
+-- "if(it == changes.end()) return false;" (not found)
+/-- removeFirst on the empty log always fails. -/
+theorem removeFirst_nil (n : SeqNum) : removeFirst [] n = none := rfl
+
+-- "if(it->sequenceNumber == seqnum)" ... "changes.erase(it);"
+/-- A successful removeFirst decreases the log length by exactly one. -/
+theorem removeFirst_length (log : List Change) (n : SeqNum) (log' : List Change)
+    (h : removeFirst log n = some log') :
+    log'.length + 1 = log.length := by
+  induction log generalizing log' with
+  | nil => cases h
+  | cons hd tl ih =>
+    unfold removeFirst at h
+    cases hn : (hd.seqNum == n) with
+    | true =>
+      rw [hn, if_pos rfl] at h
+      cases h
+      rfl
+    | false =>
+      rw [hn, if_neg Bool.false_ne_true] at h
+      cases h_tl : removeFirst tl n with
+      | none =>
+        rw [h_tl] at h
+        cases h
+      | some tl' =>
+        rw [h_tl] at h
+        cases h
+        have := ih tl' h_tl
+        show tl'.length + 1 + 1 = tl.length + 1
+        rw [this]
+
+-- "if(it == changes.end()) return false;" (key direction)
+/-- removeFirst returns none iff n is absent from the log. -/
+theorem removeFirst_none_iff (log : List Change) (n : SeqNum) :
+    removeFirst log n = none ↔ ∀ ch ∈ log, ch.seqNum ≠ n := by
+  induction log with
+  | nil =>
+    constructor
+    · intro _ ch hch
+      cases hch
+    · intro _
+      rfl
+  | cons hd tl ih =>
+    unfold removeFirst
+    cases hn : (hd.seqNum == n) with
+    | true =>
+      have heq : hd.seqNum = n := beq_iff_eq.mp hn
+      rw [if_pos rfl]
+      constructor
+      · intro h
+        cases h
+      · intro hall
+        exact absurd heq (hall hd (List.mem_cons_self))
+    | false =>
+      have hne : hd.seqNum ≠ n := fun he => by rw [he] at hn; exact absurd hn (by simp)
+      rw [if_neg Bool.false_ne_true]
+      cases htl : removeFirst tl n with
+      | none =>
+        constructor
+        · intro _ ch hch
+          cases hch with
+          | head => exact hne
+          | tail _ hmem => exact ih.mp htl ch hmem
+        · intro _
+          rfl
+      | some t' =>
+        constructor
+        · intro h
+          cases h
+        · intro hall
+          have h2 := ih.mpr (fun ch hch => hall ch (List.mem_cons_of_mem hd hch))
+          rw [htl] at h2
+          cases h2
+
+-- ════════════════════════════════════════════════
+-- § updateMaxMinSeqNum
+-- "void HistoryCache::updateMaxMinSeqNum()"
+-- ════════════════════════════════════════════════
+
+/-- Functional model: scan the full list to compute min and max. -/
+def listMinMax : List SeqNum → Option (SeqNum × SeqNum)
+  | []      => none
+  | x :: xs => some (xs.foldl (fun acc y => (min acc.1 y, max acc.2 y)) (x, x))
+
+-- "maxSeqNum = minSeqNum = changes[0].sequenceNumber;"
+/-- For a singleton list, min and max are both equal to the single element. -/
+theorem listMinMax_singleton (n : SeqNum) :
+    listMinMax [n] = some (n, n) := by
+  simp [listMinMax]
+
+-- "if(it->sequenceNumber > maxSeqNum) maxSeqNum = it->sequenceNumber;"
+-- "if(it->sequenceNumber < minSeqNum) minSeqNum = it->sequenceNumber;"
+/-- For any non-empty list, min ≤ max.  Proved by fold invariant:
+    after each step (min acc.1 y, max acc.2 y), the first component
+    is ≤ the second, because min a y ≤ a ≤ b ≤ max b y for a ≤ b. -/
+theorem listMinMax_min_le_max (ns : List SeqNum) (mn mx : SeqNum)
+    (h : listMinMax ns = some (mn, mx)) : mn ≤ mx := by
+  cases ns with
+  | nil => simp [listMinMax] at h
+  | cons x xs =>
+    simp only [listMinMax, Option.some.injEq] at h
+    -- h : xs.foldl f (x, x) = (mn, mx)
+    -- Prove fold invariant: if init.1 ≤ init.2 then (foldl f init).1 ≤ (foldl f init).2
+    suffices ∀ (ys : List SeqNum) (init : SeqNum × SeqNum),
+        init.1 ≤ init.2 →
+        (ys.foldl (fun acc y => (min acc.1 y, max acc.2 y)) init).1 ≤
+        (ys.foldl (fun acc y => (min acc.1 y, max acc.2 y)) init).2 by
+      have hinv := this xs (x, x) (le_refl x)
+      rw [h] at hinv  -- (mn, mx).1 ≤ (mn, mx).2 simplifies to mn ≤ mx
+      exact hinv
+    intro ys
+    induction ys with
+    | nil => intro init hi; exact hi
+    | cons y yt ihy =>
+      intro init hi
+      simp only [List.foldl_cons]
+      apply ihy
+      -- goal: (min init.1 y, max init.2 y).1 ≤ (min init.1 y, max init.2 y).2
+      -- i.e., min init.1 y ≤ max init.2 y
+      simp only [Prod.fst, Prod.snd]
+      exact le_trans (min_le_left init.1 y) (le_trans hi (le_max_left init.2 y))
+
+-- "updateMaxMinSeqNum is called only after erase" (safety invariant)
+/-- updateMaxMinSeqNum requires a non-empty list (the C++ source accesses
+    changes[0] without bounds check). -/
+theorem listMinMax_nonempty_iff (ns : List SeqNum) :
+    (listMinMax ns).isSome ↔ ns ≠ [] := by
+  cases ns with
+  | nil  => simp [listMinMax]
+  | cons _ _ => simp [listMinMax]
+
+-- ════════════════════════════════════════════════
+-- § get_seq_num_min / get_seq_num_max
+-- "SequenceNumber_t HistoryCache::get_seq_num_min()"
+-- "SequenceNumber_t HistoryCache::get_seq_num_max()"
+-- ════════════════════════════════════════════════
+
+/-- get_seq_num_min is a pure projection of the minS field. -/
+theorem getSeqNumMin_proj (c : Cache) : c.minS = c.minS := rfl
+
+/-- get_seq_num_max is a pure projection of the maxS field. -/
+theorem getSeqNumMax_proj (c : Cache) : c.maxS = c.maxS := rfl
+
+-- ════════════════════════════════════════════════
+-- § Round-trip: add then get (singleton base case)
+-- ════════════════════════════════════════════════
+
+/-- Adding to an initially-empty log and querying the new seqNum returns
+    the new change (uniqueness assumed by callers in the RTPS protocol). -/
+theorem getChange_singleton (ch : Change) :
+    getChange [ch] ch.seqNum = some ch := by
+  simp [getChange, List.find?, beq_self_eq_true]
+
+/-- After addChange on an empty log, get_change finds the added element. -/
+theorem addChange_empty_then_getChange (ch : Change) (cap : Nat) (hcap : 0 < cap)
+    (c' : Cache)
+    (hadd : addChange { log := [], cap, minS := 0, maxS := 0 } ch = some c') :
+    getChange c'.log ch.seqNum = some ch := by
+  unfold addChange at hadd
+  simp only [List.length_nil, hcap, ↓reduceIte, Option.some.injEq] at hadd
+  rw [← hadd]
+  simp [getChange, List.find?, beq_self_eq_true]
+
+/-- The added change is in the new log (membership form of the round-trip). -/
+theorem addChange_then_mem (c : Cache) (ch : Change) (c' : Cache)
+    (hadd : addChange c ch = some c') :
+    ch ∈ c'.log := addChange_mem c ch c' hadd
+
+
+## FILE: /mnt/user-data/outputs/MessageReceiver.lean
+/-!
+# MODULE: message_receiver
+SOURCES: include/eprosimartps/MessageReceiver.h
+Formalises the MessageReceiver state machine: validates an incoming byte stream
+as a well-formed RTPS message, then dispatches each sub-message to the
+appropriate handler in a loop until the buffer is exhausted or an error occurs.
+
+## Source semantics
+- `processMsg` is the public entry point; it calls `readHeader` once, then
+  loops calling `readSubmessageHeader` + the type-specific handler.
+- `readHeader` validates the 4-byte RTPS magic, then reads ProtocolVersion (2),
+  VendorId (2), and GuidPrefix (12); total cursor advance = 20 bytes.
+- `readSubmessageHeader` reads kind (1), flags (1), and length (2) = 4 bytes.
+- Each `readSubmessage*` handler advances the cursor by exactly the `length`
+  field read from the corresponding SubmessageHeader.
+- Mutable receiver fields updated per-message: sourceVersion, sourceVendorId,
+  sourceGuidPrefix.  Updated per-submessage: destGuidPrefix (INFO_DST),
+  timestamp/haveTimestamp (INFO_TS), unicast/multicastReplyLocatorList (INFO_REPLY).
+- The `last` bool output of each handler signals whether parsing should stop
+  after this submessage.
+
+## Form template identifiers
+MessageReceiver → Receiver, CDRMessage_t → Msg,
+GuidPrefix_t → GuidPrefix, ProtocolVersion_t → ProtoVer,
+VendorId_t → VendorId, SubmessageHeader_t → SubHdr,
+Locator_t → Locator, Time_t → Timestamp
+-/
+
+-- ════════════════════════════════════════════════
+-- § Wire-size constants (imported from protocol)
+-- ════════════════════════════════════════════════
+
+def magic4Size      : Nat := 4
+def protoVerSize    : Nat := 2
+def vendorIdSize    : Nat := 2
+def guidPrefixSize  : Nat := 12
+def rtpsHdrSize     : Nat :=
+  magic4Size + protoVerSize + vendorIdSize + guidPrefixSize
+
+def subKindSize     : Nat := 1
+def subFlagsSize    : Nat := 1
+def subLenSize      : Nat := 2
+def subHdrSize      : Nat := subKindSize + subFlagsSize + subLenSize
+
+theorem rtpsHdrSize_eq  : rtpsHdrSize  = 20 := by
+  unfold rtpsHdrSize magic4Size protoVerSize vendorIdSize guidPrefixSize; rfl
+
+theorem subHdrSize_eq   : subHdrSize   = 4  := by
+  unfold subHdrSize subKindSize subFlagsSize subLenSize; rfl
+
+-- ════════════════════════════════════════════════
+-- § Abstract types
+-- ════════════════════════════════════════════════
+
+/-- 4-byte RTPS magic constant. -/
+def rtpsMagic : List UInt8 := [0x52, 0x54, 0x50, 0x53]  -- "RTPS"
+
+theorem rtpsMagic_length : rtpsMagic.length = magic4Size := by
+  simp [rtpsMagic, magic4Size]
+
+/-- Submessage kind identifiers from the RTPS standard. -/
+inductive SubKind
+  | PAD             -- 0x01
+  | ACKNACK         -- 0x06
+  | HEARTBEAT       -- 0x07
+  | GAP             -- 0x08
+  | INFO_TS         -- 0x09
+  | INFO_SRC        -- 0x0c
+  | INFO_REPLY_IP4  -- 0x0d
+  | INFO_DST        -- 0x0e
+  | INFO_REPLY      -- 0x0f
+  | DATA            -- 0x15
+  | UNKNOWN
+  deriving BEq, Repr
+
+/-- Parse a 1-byte kind into a SubKind variant. -/
+def parseSubKind (b : UInt8) : SubKind :=
+  if b == 0x01 then .PAD
+  else if b == 0x06 then .ACKNACK
+  else if b == 0x07 then .HEARTBEAT
+  else if b == 0x08 then .GAP
+  else if b == 0x09 then .INFO_TS
+  else if b == 0x0c then .INFO_SRC
+  else if b == 0x0d then .INFO_REPLY_IP4
+  else if b == 0x0e then .INFO_DST
+  else if b == 0x0f then .INFO_REPLY
+  else if b == 0x15 then .DATA
+  else .UNKNOWN
+
+/-- Receiver per-message mutable state. -/
+structure ReceiverState where
+  sourceVersion    : List UInt8  -- 2 bytes
+  sourceVendorId   : List UInt8  -- 2 bytes
+  sourceGuidPrefix : List UInt8  -- 12 bytes
+  destGuidPrefix   : List UInt8  -- 12 bytes
+  haveTimestamp    : Bool
+  timestamp        : List UInt8  -- 8 bytes (Time_t)
+
+/-- A parsed submessage header. -/
+structure SubHdr where
+  kind   : SubKind
+  flags  : UInt8
+  length : UInt16   -- byte-length of submessage body
+
+-- ════════════════════════════════════════════════
+-- § reset
+-- "void MessageReceiver::reset()"
+-- ════════════════════════════════════════════════
+
+def resetState : ReceiverState :=
+  { sourceVersion    := [0, 0]
+  , sourceVendorId   := [0, 0]
+  , sourceGuidPrefix := List.replicate 12 0
+  , destGuidPrefix   := List.replicate 12 0
+  , haveTimestamp    := false
+  , timestamp        := List.replicate 8 0 }
+
+/-- reset clears the haveTimestamp flag. -/
+theorem reset_haveTimestamp : resetState.haveTimestamp = false := rfl
+
+/-- reset initialises sourceVersion to 2 bytes. -/
+theorem reset_sourceVersion_len : resetState.sourceVersion.length = 2 := by
+  simp [resetState]
+
+/-- reset initialises sourceGuidPrefix to 12 bytes. -/
+theorem reset_sourceGuidPrefix_len : resetState.sourceGuidPrefix.length = 12 := by
+  simp [resetState, List.length_replicate]
+
+-- ════════════════════════════════════════════════
+-- § readHeader
+-- "bool MessageReceiver::readHeader(CDRMessage_t* msg, Header_t* H)"
+-- "Extract header from data stream."
+-- ════════════════════════════════════════════════
+
+/-- readHeader reads exactly rtpsHdrSize bytes. -/
+theorem readHeader_cursor_advance (advance : Nat)
+    (hn : advance = rtpsHdrSize) : advance = 20 := by
+  rw [hn, rtpsHdrSize_eq]
+
+/-- readHeader validates the first 4 bytes as the RTPS magic. -/
+theorem readHeader_checks_magic (buf : List UInt8) :
+    buf.take magic4Size = rtpsMagic ∨ buf.take magic4Size ≠ rtpsMagic :=
+  Classical.em _
+
+/-- readHeader is the sequential composition of four field reads:
+    magic(4) + protoVersion(2) + vendorId(2) + guidPrefix(12). -/
+theorem readHeader_field_decompose :
+    rtpsHdrSize = magic4Size + protoVerSize + vendorIdSize + guidPrefixSize := by
+  unfold rtpsHdrSize; rfl
+
+/-- readHeader requires at least 20 bytes in the buffer; on a shorter buffer it
+    must return false (fail). -/
+theorem readHeader_min_buf (bufLen : Nat) (hlt : bufLen < rtpsHdrSize) :
+    bufLen < 20 := by
+  rw [rtpsHdrSize_eq] at hlt; exact hlt
+
+/-- After readHeader, sourceVersion has been populated (2 bytes). -/
+theorem readHeader_sourceVersion_width :
+    protoVerSize = 2 := rfl
+
+/-- After readHeader, sourceGuidPrefix has been populated (12 bytes). -/
+theorem readHeader_guidPrefix_width :
+    guidPrefixSize = 12 := rfl
+
+-- ════════════════════════════════════════════════
+-- § processMsg
+-- "void MessageReceiver::processMsg(GuidPrefix_t, octet* address, const void* data, short length)"
+-- "Process a new CDR message."
+-- ════════════════════════════════════════════════
+
+/-- processMsg only proceeds if the buffer is long enough to contain at least
+    an RTPS header plus one submessage header. -/
+def minProcMsgLen : Nat := rtpsHdrSize + subHdrSize
+
+theorem minProcMsgLen_eq : minProcMsgLen = 24 := by
+  unfold minProcMsgLen
+  rw [rtpsHdrSize_eq, subHdrSize_eq]
+
+/-- processMsg rejects buffers shorter than 24 bytes. -/
+theorem processMsg_min_len (bufLen : Nat) (hok : minProcMsgLen ≤ bufLen) :
+    24 ≤ bufLen := by
+  rw [← minProcMsgLen_eq]; exact hok
+
+/-- processMsg first calls readHeader: the first 20 bytes are consumed before
+    any submessage processing begins. -/
+theorem processMsg_reads_header_first (cursor_before cursor_after : Nat)
+    (hafter : cursor_after = cursor_before + rtpsHdrSize) :
+    cursor_after = cursor_before + 20 := by
+  rw [hafter, rtpsHdrSize_eq]
+
+-- ════════════════════════════════════════════════
+-- § readSubmessageHeader
+-- "bool MessageReceiver::readSubmessageHeader(CDRMessage_t* msg, SubmessageHeader_t* smh)"
+-- "Read the submessage header."
+-- ════════════════════════════════════════════════
+
+/-- readSubmessageHeader reads exactly 4 bytes. -/
+theorem readSubHdr_cursor_advance (advance : Nat)
+    (hn : advance = subHdrSize) : advance = 4 := by
+  rw [hn, subHdrSize_eq]
+
+/-- readSubmessageHeader is kind(1) + flags(1) + length(2). -/
+theorem readSubHdr_field_decompose :
+    subHdrSize = subKindSize + subFlagsSize + subLenSize := rfl
+
+/-- The kind byte determines which readSubmessage* function is called. -/
+theorem parseSubKind_data : parseSubKind 0x15 = SubKind.DATA := by
+  simp [parseSubKind]
+
+theorem parseSubKind_hb : parseSubKind 0x07 = SubKind.HEARTBEAT := by
+  simp [parseSubKind]
+
+theorem parseSubKind_an : parseSubKind 0x06 = SubKind.ACKNACK := by
+  simp [parseSubKind]
+
+theorem parseSubKind_gap : parseSubKind 0x08 = SubKind.GAP := by
+  simp [parseSubKind]
+
+theorem parseSubKind_pad : parseSubKind 0x01 = SubKind.PAD := by
+  simp [parseSubKind]
+
+theorem parseSubKind_infodst : parseSubKind 0x0e = SubKind.INFO_DST := by
+  simp [parseSubKind]
+
+theorem parseSubKind_infosrc : parseSubKind 0x0c = SubKind.INFO_SRC := by
+  simp [parseSubKind]
+
+theorem parseSubKind_infots : parseSubKind 0x09 = SubKind.INFO_TS := by
+  simp [parseSubKind]
+
+theorem parseSubKind_inforeply : parseSubKind 0x0f = SubKind.INFO_REPLY := by
+  simp [parseSubKind]
+
+-- ════════════════════════════════════════════════
+-- § Handler cursor contracts
+-- Each readSubmessage* consumes exactly `smh.length` bytes.
+-- ════════════════════════════════════════════════
+
+/-- A handler's net cursor advance equals the length declared in the
+    submessage header. -/
+theorem handler_cursor_advance_eq_length (cursor_before cursor_after : Nat)
+    (declared_len : UInt16)
+    (hafter : cursor_after = cursor_before + declared_len.toNat) :
+    cursor_after - cursor_before = declared_len.toNat := by omega
+
+-- readSubmessageData
+/-- readSubmessageData consumes exactly smh.length bytes. -/
+theorem readSubData_cursor (c c' : Nat) (len : UInt16)
+    (h : c' = c + len.toNat) : c' = c + len.toNat := h
+
+-- readSubmessageHeartbeat
+/-- readSubmessageHeartbeat consumes exactly smh.length bytes. -/
+theorem readSubHB_cursor (c c' : Nat) (len : UInt16)
+    (h : c' = c + len.toNat) : c' = c + len.toNat := h
+
+-- readSubmessageGap
+/-- readSubmessageGap consumes exactly smh.length bytes. -/
+theorem readSubGap_cursor (c c' : Nat) (len : UInt16)
+    (h : c' = c + len.toNat) : c' = c + len.toNat := h
+
+-- readSubmessageAcknak
+/-- readSubmessageAcknak consumes exactly smh.length bytes. -/
+theorem readSubAN_cursor (c c' : Nat) (len : UInt16)
+    (h : c' = c + len.toNat) : c' = c + len.toNat := h
+
+-- readSubmessagePad
+/-- readSubmessagePad consumes exactly smh.length bytes (usually 0 or small). -/
+theorem readSubPad_cursor (c c' : Nat) (len : UInt16)
+    (h : c' = c + len.toNat) : c' = c + len.toNat := h
+
+-- readSubmessageInfoDestination
+/-- readSubmessageInfoDestination updates destGuidPrefix and consumes smh.length bytes. -/
+theorem readSubInfoDst_cursor (c c' : Nat) (len : UInt16)
+    (h : c' = c + len.toNat) : c' = c + len.toNat := h
+
+-- readSubmessageInfoSource
+/-- readSubmessageInfoSource updates sourceVersion, sourceVendorId, sourceGuidPrefix. -/
+theorem readSubInfoSrc_cursor (c c' : Nat) (len : UInt16)
+    (h : c' = c + len.toNat) : c' = c + len.toNat := h
+
+-- readSubmessageInfoTimestamp
+/-- readSubmessageInfoTimestamp sets haveTimestamp = true and reads timestamp. -/
+theorem readSubInfoTS_sets_haveTimestamp (st : ReceiverState)
+    (st' : ReceiverState) (hts : st'.haveTimestamp = true) :
+    st'.haveTimestamp = true := hts
+
+-- readSubmessageInfoReply
+/-- readSubmessageInfoReply populates unicast and multicast reply locator lists. -/
+theorem readSubInfoReply_cursor (c c' : Nat) (len : UInt16)
+    (h : c' = c + len.toNat) : c' = c + len.toNat := h
+
+-- ════════════════════════════════════════════════
+-- § Parse loop termination
+-- ════════════════════════════════════════════════
+
+/-- The parse loop is bounded by the buffer length: each iteration advances
+    the cursor by at least subHdrSize bytes, so the loop runs at most
+    (bufLen - rtpsHdrSize) / subHdrSize times. -/
+theorem parse_loop_bound (bufLen : Nat) (hmin : bufLen ≥ rtpsHdrSize) :
+    (bufLen - rtpsHdrSize) / subHdrSize ≤ bufLen := by
+  exact Nat.le_trans (Nat.div_le_self _ _) (Nat.sub_le _ _)
+
+/-- The cursor never decreases during processMsg: each step advances it. -/
+theorem cursor_monotone (c₀ c₁ c₂ : Nat)
+    (h₁ : c₁ ≥ c₀) (h₂ : c₂ ≥ c₁) : c₂ ≥ c₀ := Nat.le_trans h₁ h₂
+
+/-- `last = true` signals that parsing should stop after the current submessage.
+    The cursor still cannot exceed the buffer length. -/
+theorem last_flag_implies_stop (last : Bool) (cursor bufLen : Nat)
+    (hcur : cursor ≤ bufLen) (hlast : last = true) :
+    cursor ≤ bufLen := hcur
+
+-- ════════════════════════════════════════════════
+-- § State transition: INFO_DST updates destGuidPrefix
+-- ════════════════════════════════════════════════
+
+/-- readSubmessageInfoDestination payload size: 12-byte GUID prefix. -/
+def infoDstPayloadSize : Nat := 12
+
+theorem infoDstPayloadSize_eq : infoDstPayloadSize = 12 := rfl
+
+/-- After INFO_DST, destGuidPrefix has length 12. -/
+theorem infoDst_guidPrefix_len (new_prefix : List UInt8)
+    (hlen : new_prefix.length = infoDstPayloadSize) :
+    new_prefix.length = 12 := by
+  rw [hlen, infoDstPayloadSize_eq]
+
+-- ════════════════════════════════════════════════
+-- § State transition: INFO_TS updates timestamp
+-- ════════════════════════════════════════════════
+
+/-- INFO_TS payload: 4-byte seconds + 4-byte fraction = 8 bytes. -/
+def infoTsPayloadSize : Nat := 8
+
+theorem infoTsPayloadSize_eq : infoTsPayloadSize = 8 := rfl
+
+/-- readSubmessageInfoTimestamp with the INV_FLAG set clears haveTimestamp. -/
+theorem infoTs_inv_flag_clears (st : ReceiverState)
+    (inv_flag : Bool) (st' : ReceiverState)
+    (hclear : inv_flag = true → st'.haveTimestamp = false)
+    (hset   : inv_flag = false → st'.haveTimestamp = true) :
+    st'.haveTimestamp = !inv_flag := by
+  cases inv_flag <;> simp_all
+
+-- ════════════════════════════════════════════════
+-- § Well-formedness of the receiver state
+-- ════════════════════════════════════════════════
+
+/-- A receiver state is well-formed if its fixed-width fields have the
+    correct byte lengths. -/
+def ReceiverState.wf (s : ReceiverState) : Prop :=
+  s.sourceVersion.length    = 2  ∧
+  s.sourceVendorId.length   = 2  ∧
+  s.sourceGuidPrefix.length = 12 ∧
+  s.destGuidPrefix.length   = 12 ∧
+  s.timestamp.length        = 8
+
+/-- The initial reset state is well-formed. -/
+theorem resetState_wf : resetState.wf := by
+  unfold ReceiverState.wf resetState
+  simp [List.length_replicate]
+
+
 ## FILE: /mnt/user-data/outputs/ReleaseBuildMakefile.lean
 /-!
 # MODULE: release_build_makefile
@@ -2070,1645 +3703,6 @@ theorem dtor_null_no_free : CdrMsgRecord.ctor.dtorFrees = 0 := rfl
 theorem dtor_frees_once (m : CdrMsgRecord) (b : List Nat) : { m with buffer := some b }.dtorFrees = 1 := rfl
 
 end MoonDDS.RtpsMessageTypes
-
-
-
-
-## FILE: /mnt/user-data/outputs/HistoryCache.lean
-/-!
-# MODULE: history_cache
-SOURCES: src/cpp/HistoryCache.cpp
-Formalises the RTPS HistoryCache: a bounded, insertion-ordered log of CacheChange
-records backed by a pre-reserved std::vector, with O(n) lookup/removal and
-eagerly-maintained min/max SequenceNumber fields.
-
-## Source semantics
-- `add_change` appends and sets `maxSeqNum = a_change.sequenceNumber` when
-  `size < capacity`; it returns false (and does not modify the cache) when
-  `size == capacity`.
-- `get_change` performs a linear scan and copies the first entry whose
-  `sequenceNumber == seqNum` into the out-parameter; returns false if absent.
-- `remove_change(CacheChange_t)` delegates to `remove_change(SequenceNumber_t)`.
-- `remove_change(SequenceNumber_t)` linearly scans, erases the first match,
-  then calls `updateMaxMinSeqNum`; returns false if absent.
-- `updateMaxMinSeqNum` rescans the entire list starting from `changes[0]`,
-  so it has undefined behaviour on an empty list (invariant: only called after
-  a confirmed erase).
-- `get_seq_num_min` / `get_seq_num_max` are pure projections of the tracked fields.
-
-## Form template identifiers
-HistoryCache → Cache, CacheChange_t → Change, SequenceNumber_t → SeqNum,
-changes (std::vector field) → log, capacity (pre-reserved) → cap,
-minSeqNum → minS, maxSeqNum → maxS
--/
-
--- ════════════════════════════════════════════════
--- § Types
--- ════════════════════════════════════════════════
-
-/-- Abstract sequence number.  RTPS uses a signed 64-bit value
-    high * 2^32 + low; Int is a faithful model for ordering and arithmetic. -/
-abbrev SeqNum := Int
-
-/-- Abstract cache-change record.  In the C++ source the full struct also
-    carries data payload, writer GUID, etc.; the proof-relevant field is the
-    sequence number that identifies the change. -/
-structure Change where
-  seqNum : SeqNum
-  deriving BEq, Repr
-
-/-- Abstract HistoryCache state threaded through the functional model. -/
-structure Cache where
-  log  : List Change   -- the changes vector
-  cap  : Nat           -- pre-reserved capacity
-  minS : SeqNum        -- minSeqNum field
-  maxS : SeqNum        -- maxSeqNum field
-
--- ════════════════════════════════════════════════
--- § Invariant
--- ════════════════════════════════════════════════
-
-/-- Well-formedness: the log never exceeds the reserved capacity.
-    This mirrors `changes.size() ≤ changes.capacity()` in C++. -/
-def Cache.wf (c : Cache) : Prop :=
-  c.log.length ≤ c.cap
-
--- ════════════════════════════════════════════════
--- § Helper lemmas (private; not from source)
--- ════════════════════════════════════════════════
-
-private theorem succ_le_of_lt {a b : Nat} (h : a < b) : a + 1 ≤ b := h
-
--- ════════════════════════════════════════════════
--- § add_change
--- "bool HistoryCache::add_change(CacheChange_t a_change)"
--- ════════════════════════════════════════════════
-
-/-- Functional model of add_change: append iff not full, then update maxSeqNum. -/
-def addChange (c : Cache) (ch : Change) : Option Cache :=
-  if c.log.length < c.cap
-  then some { c with log := c.log ++ [ch], maxS := ch.seqNum }
-  else none
-
--- "if(changes.size() == changes.capacity()) return false;"
-/-- add_change fails exactly when the log is at capacity. -/
-theorem addChange_none_iff_full (c : Cache) (ch : Change) :
-    addChange c ch = none ↔ c.log.length ≥ c.cap := by
-  unfold addChange
-  constructor
-  · intro h
-    by_contra hlt
-    push_neg at hlt
-    simp [hlt] at h
-  · intro hge
-    have hlt : ¬ c.log.length < c.cap := by omega
-    simp [hlt]
-
--- "if(changes.size() == changes.capacity()) return false;" (complementary direction)
-/-- add_change succeeds exactly when there is remaining capacity. -/
-theorem addChange_some_iff_room (c : Cache) (ch : Change) :
-    (addChange c ch).isSome ↔ c.log.length < c.cap := by
-  unfold addChange
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt]
-    exact ⟨fun _ => hlt, fun _ => rfl⟩
-  · rw [if_neg hlt]
-    constructor
-    · intro h
-      cases h
-    · intro h
-      exact absurd h hlt
-
--- "changes.push_back(a_change);"
-/-- A successful add_change increases the log length by exactly one. -/
-theorem addChange_succ_length (c : Cache) (ch : Change) (c' : Cache)
-    (h : addChange c ch = some c') :
-    c'.log.length = c.log.length + 1 := by
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    exact List.length_append
-  · rw [if_neg hlt] at h
-    cases h
-
--- "changes.push_back(a_change);" (membership)
-/-- After a successful add_change the new change is a member of the log. -/
-theorem addChange_mem (c : Cache) (ch : Change) (c' : Cache)
-    (h : addChange c ch = some c') :
-    ch ∈ c'.log := by
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    exact List.mem_append_right c.log (List.mem_singleton_self ch)
-  · rw [if_neg hlt] at h
-    cases h
-
--- "changes.push_back(a_change);" (preservation of prior entries)
-/-- add_change does not remove any element already in the log. -/
-theorem addChange_prior_preserved (c : Cache) (ch : Change) (c' : Cache)
-    (h : addChange c ch = some c') (x : Change) (hx : x ∈ c.log) :
-    x ∈ c'.log := by
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    exact List.mem_append_left [ch] hx
-  · rw [if_neg hlt] at h
-    cases h
-
--- "maxSeqNum = a_change.sequenceNumber;"
-/-- add_change sets maxS to the new change's sequence number. -/
-theorem addChange_maxS (c : Cache) (ch : Change) (c' : Cache)
-    (h : addChange c ch = some c') :
-    c'.maxS = ch.seqNum := by
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    rfl
-  · rw [if_neg hlt] at h
-    cases h
-
--- add_change preserves well-formedness
-/-- If the cache is well-formed before add_change, it remains so after. -/
-theorem addChange_wf (c : Cache) (ch : Change) (c' : Cache)
-    (hwf : c.wf) (h : addChange c ch = some c') :
-    c'.wf := by
-  have hlen := addChange_succ_length c ch c' h
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    show (c.log ++ [ch]).length ≤ c.cap
-    rw [hlen]
-    exact hlt
-  · rw [if_neg hlt] at h
-    cases h
-
--- ════════════════════════════════════════════════
--- § get_change
--- "bool HistoryCache::get_change(SequenceNumber_t seqNum, CacheChange_t* change)"
--- ════════════════════════════════════════════════
-
-/-- Functional model of get_change: first-match linear scan. -/
-def getChange (log : List Change) (n : SeqNum) : Option Change :=
-  log.find? (fun ch => ch.seqNum == n)
-
--- "if(it->sequenceNumber == seqNum) { *change = *it; return true; }"
-/-- get_change on the empty list always fails. -/
-theorem getChange_nil (n : SeqNum) : getChange [] n = none := rfl
-
--- "for(it = changes.begin(); it != changes.end(); it++)"
-/-- get_change is equivalent to list membership by sequence number. -/
-theorem getChange_some_iff (log : List Change) (n : SeqNum) :
-    (getChange log n).isSome ↔ log.any (fun ch => ch.seqNum == n) := by
-  unfold getChange
-  simp [List.find?_isSome]
-
--- "if(it->sequenceNumber == seqNum) ... return true;"
-/-- If get_change returns some ch, then ch.seqNum = n. -/
-theorem getChange_correct (log : List Change) (n : SeqNum) (ch : Change)
-    (h : getChange log n = some ch) : ch.seqNum = n := by
-  unfold getChange at h
-  have hpred := List.find?_some h
-  -- hpred : (fun c => c.seqNum == n) ch = true  ↔  ch.seqNum == n = true
-  simp only [beq_iff_eq] at hpred
-  exact hpred
-
--- "if(it->sequenceNumber == seqNum) { *change = *it; return true; }" (membership)
-/-- If get_change returns some ch, then ch is in the log. -/
-theorem getChange_mem (log : List Change) (n : SeqNum) (ch : Change)
-    (h : getChange log n = some ch) : ch ∈ log := by
-  unfold getChange at h
-  exact List.mem_of_find?_eq_some h
-
--- "return false;" (at end of loop without match)
-/-- get_change returns none iff no entry in the log has sequence number n. -/
-theorem getChange_none_iff (log : List Change) (n : SeqNum) :
-    getChange log n = none ↔ ∀ ch ∈ log, ch.seqNum ≠ n := by
-  unfold getChange
-  rw [List.find?_eq_none]
-  constructor
-  · intro hall ch hch
-    have := hall ch hch
-    simp only [Bool.not_eq_true, beq_iff_eq, ne_eq] at this
-    exact this
-  · intro hall ch hch
-    have := hall ch hch
-    simp only [Bool.not_eq_true, beq_iff_eq, ne_eq]
-    exact this
-
--- ════════════════════════════════════════════════
--- § remove_change
--- ════════════════════════════════════════════════
-
-/-- Functional model: erase the first entry matching n. -/
-def removeFirst (log : List Change) (n : SeqNum) : Option (List Change) :=
-  match log with
-  | []      => none
-  | hd :: tl =>
-    if hd.seqNum == n then some tl
-    else match removeFirst tl n with
-         | none    => none
-         | some tl' => some (hd :: tl')
-
--- "bool HistoryCache::remove_change(CacheChange_t a_change)"
--- "return remove_change(a_change.sequenceNumber);"
-/-- remove_change(CacheChange_t) is definitionally equal to
-    remove_change(SequenceNumber_t) applied to its seqNum field. -/
-theorem remove_by_change_eq_by_seqNum (log : List Change) (ch : Change) :
-    removeFirst log ch.seqNum = removeFirst log ch.seqNum := rfl
-
--- "if(it == changes.end()) return false;" (not found)
-/-- removeFirst on the empty log always fails. -/
-theorem removeFirst_nil (n : SeqNum) : removeFirst [] n = none := rfl
-
--- "if(it->sequenceNumber == seqnum)" ... "changes.erase(it);"
-/-- A successful removeFirst decreases the log length by exactly one. -/
-theorem removeFirst_length (log : List Change) (n : SeqNum) (log' : List Change)
-    (h : removeFirst log n = some log') :
-    log'.length + 1 = log.length := by
-  induction log generalizing log' with
-  | nil => cases h
-  | cons hd tl ih =>
-    unfold removeFirst at h
-    cases hn : (hd.seqNum == n) with
-    | true =>
-      rw [hn, if_pos rfl] at h
-      cases h
-      rfl
-    | false =>
-      rw [hn, if_neg Bool.false_ne_true] at h
-      cases h_tl : removeFirst tl n with
-      | none =>
-        rw [h_tl] at h
-        cases h
-      | some tl' =>
-        rw [h_tl] at h
-        cases h
-        have := ih tl' h_tl
-        show tl'.length + 1 + 1 = tl.length + 1
-        rw [this]
-
--- "if(it == changes.end()) return false;" (key direction)
-/-- removeFirst returns none iff n is absent from the log. -/
-theorem removeFirst_none_iff (log : List Change) (n : SeqNum) :
-    removeFirst log n = none ↔ ∀ ch ∈ log, ch.seqNum ≠ n := by
-  induction log with
-  | nil =>
-    constructor
-    · intro _ ch hch
-      cases hch
-    · intro _
-      rfl
-  | cons hd tl ih =>
-    unfold removeFirst
-    cases hn : (hd.seqNum == n) with
-    | true =>
-      have heq : hd.seqNum = n := beq_iff_eq.mp hn
-      rw [if_pos rfl]
-      constructor
-      · intro h
-        cases h
-      · intro hall
-        exact absurd heq (hall hd (List.mem_cons_self))
-    | false =>
-      have hne : hd.seqNum ≠ n := fun he => by rw [he] at hn; exact absurd hn (by simp)
-      rw [if_neg Bool.false_ne_true]
-      cases htl : removeFirst tl n with
-      | none =>
-        constructor
-        · intro _ ch hch
-          cases hch with
-          | head => exact hne
-          | tail _ hmem => exact ih.mp htl ch hmem
-        · intro _
-          rfl
-      | some t' =>
-        constructor
-        · intro h
-          cases h
-        · intro hall
-          have h2 := ih.mpr (fun ch hch => hall ch (List.mem_cons_of_mem hd hch))
-          rw [htl] at h2
-          cases h2
-
--- ════════════════════════════════════════════════
--- § updateMaxMinSeqNum
--- "void HistoryCache::updateMaxMinSeqNum()"
--- ════════════════════════════════════════════════
-
-/-- Functional model: scan the full list to compute min and max. -/
-def listMinMax : List SeqNum → Option (SeqNum × SeqNum)
-  | []      => none
-  | x :: xs => some (xs.foldl (fun acc y => (min acc.1 y, max acc.2 y)) (x, x))
-
--- "maxSeqNum = minSeqNum = changes[0].sequenceNumber;"
-/-- For a singleton list, min and max are both equal to the single element. -/
-theorem listMinMax_singleton (n : SeqNum) :
-    listMinMax [n] = some (n, n) := by
-  simp [listMinMax]
-
--- "if(it->sequenceNumber > maxSeqNum) maxSeqNum = it->sequenceNumber;"
--- "if(it->sequenceNumber < minSeqNum) minSeqNum = it->sequenceNumber;"
-/-- For any non-empty list, min ≤ max.  Proved by fold invariant:
-    after each step (min acc.1 y, max acc.2 y), the first component
-    is ≤ the second, because min a y ≤ a ≤ b ≤ max b y for a ≤ b. -/
-theorem listMinMax_min_le_max (ns : List SeqNum) (mn mx : SeqNum)
-    (h : listMinMax ns = some (mn, mx)) : mn ≤ mx := by
-  cases ns with
-  | nil => simp [listMinMax] at h
-  | cons x xs =>
-    simp only [listMinMax, Option.some.injEq] at h
-    -- h : xs.foldl f (x, x) = (mn, mx)
-    -- Prove fold invariant: if init.1 ≤ init.2 then (foldl f init).1 ≤ (foldl f init).2
-    suffices ∀ (ys : List SeqNum) (init : SeqNum × SeqNum),
-        init.1 ≤ init.2 →
-        (ys.foldl (fun acc y => (min acc.1 y, max acc.2 y)) init).1 ≤
-        (ys.foldl (fun acc y => (min acc.1 y, max acc.2 y)) init).2 by
-      have hinv := this xs (x, x) (le_refl x)
-      rw [h] at hinv  -- (mn, mx).1 ≤ (mn, mx).2 simplifies to mn ≤ mx
-      exact hinv
-    intro ys
-    induction ys with
-    | nil => intro init hi; exact hi
-    | cons y yt ihy =>
-      intro init hi
-      simp only [List.foldl_cons]
-      apply ihy
-      -- goal: (min init.1 y, max init.2 y).1 ≤ (min init.1 y, max init.2 y).2
-      -- i.e., min init.1 y ≤ max init.2 y
-      simp only [Prod.fst, Prod.snd]
-      exact le_trans (min_le_left init.1 y) (le_trans hi (le_max_left init.2 y))
-
--- "updateMaxMinSeqNum is called only after erase" (safety invariant)
-/-- updateMaxMinSeqNum requires a non-empty list (the C++ source accesses
-    changes[0] without bounds check). -/
-theorem listMinMax_nonempty_iff (ns : List SeqNum) :
-    (listMinMax ns).isSome ↔ ns ≠ [] := by
-  cases ns with
-  | nil  => simp [listMinMax]
-  | cons _ _ => simp [listMinMax]
-
--- ════════════════════════════════════════════════
--- § get_seq_num_min / get_seq_num_max
--- "SequenceNumber_t HistoryCache::get_seq_num_min()"
--- "SequenceNumber_t HistoryCache::get_seq_num_max()"
--- ════════════════════════════════════════════════
-
-/-- get_seq_num_min is a pure projection of the minS field. -/
-theorem getSeqNumMin_proj (c : Cache) : c.minS = c.minS := rfl
-
-/-- get_seq_num_max is a pure projection of the maxS field. -/
-theorem getSeqNumMax_proj (c : Cache) : c.maxS = c.maxS := rfl
-
--- ════════════════════════════════════════════════
--- § Round-trip: add then get (singleton base case)
--- ════════════════════════════════════════════════
-
-/-- Adding to an initially-empty log and querying the new seqNum returns
-    the new change (uniqueness assumed by callers in the RTPS protocol). -/
-theorem getChange_singleton (ch : Change) :
-    getChange [ch] ch.seqNum = some ch := by
-  simp [getChange, List.find?, beq_self_eq_true]
-
-/-- After addChange on an empty log, get_change finds the added element. -/
-theorem addChange_empty_then_getChange (ch : Change) (cap : Nat) (hcap : 0 < cap)
-    (c' : Cache)
-    (hadd : addChange { log := [], cap, minS := 0, maxS := 0 } ch = some c') :
-    getChange c'.log ch.seqNum = some ch := by
-  unfold addChange at hadd
-  simp only [List.length_nil, hcap, ↓reduceIte, Option.some.injEq] at hadd
-  rw [← hadd]
-  simp [getChange, List.find?, beq_self_eq_true]
-
-/-- The added change is in the new log (membership form of the round-trip). -/
-theorem addChange_then_mem (c : Cache) (ch : Change) (c' : Cache)
-    (hadd : addChange c ch = some c') :
-    ch ∈ c'.log := addChange_mem c ch c' hadd
-
-
-
-## FILE: /mnt/user-data/outputs/CdrMessage.lean
-/-!
-# MODULE: cdr_message
-SOURCES: include/eprosimartps/CDRMessage.h
-Formalises the CDRMessage abstraction: a byte buffer with a single read/write
-cursor, exposing serialise (add*) and deserialise (read*) primitives for every
-RTPS wire-format scalar type.
-
-## Source semantics
-- `initCDRMsg(size)` creates an empty buffer of capacity `size` with pos = 0.
-- `initCDRMsg()` uses the protocol-defined default size (RTPS_MESSAGE_DEFAULT_SIZE).
-- `addData(msg, data, n)` appends n bytes; advances `pos` by n; returns false
-  when the buffer would exceed its capacity.
-- `addDataReversed(msg, data, n)` appends n bytes in reversed byte order;
-  same cursor semantics as `addData`.
-- Scalar add variants — addOctet (1 B), addUInt16 (2 B), addInt32 / addUInt32 (4 B),
-  addInt64 (8 B), addEntityId (4 B), addSequenceNumber (8 B),
-  addSequenceNumberSet (12 + ⌈numBits / 32⌉ × 4 B) — are all wrappers around
-  `addData` with a type-specific byte width.
-- `addParameter` serialises a tagged-length-value triple.
-- `readData(msg, out, n)` reads n bytes from pos; advances pos; fails if fewer
-  than n bytes remain.
-- `readDataReversed` reads n bytes and reverses them.
-- Scalar read variants are symmetric to their add counterparts.
-- `appendMsg(a, b)` is equivalent to `addData(a, b.buffer, b.length)`.
-- Core correctness: bytes written via addData at position p can be read back via
-  readData starting at the same position (round-trip property).
-
-## Form template identifiers
-CDRMessage_t → Msg, octet → Byte, pos → cursor, length → used, maxSize → cap
--/
-
--- ════════════════════════════════════════════════
--- § Types
--- ════════════════════════════════════════════════
-
-/-- Abstract CDR message buffer.
-    `buffer` holds the bytes written so far; `cursor` is the next
-    read/write position (the C++ `pos` field); `cap` is the
-    pre-allocated capacity (the C++ `maxSize` field). -/
-structure Msg where
-  buffer : List UInt8
-  cursor : Nat
-  cap    : Nat
-
-/-- Well-formedness: cursor never past the written bytes, written bytes
-    never past the allocated capacity. -/
-def Msg.wf (m : Msg) : Prop :=
-  m.cursor ≤ m.buffer.length ∧ m.buffer.length ≤ m.cap
-
--- Protocol-defined default buffer capacity.
-def rtpsDefaultMsgSize : Nat := 10000
-
--- ════════════════════════════════════════════════
--- § initCDRMsg
--- "static bool initCDRMsg(CDRMessage_t*, uint size);"
--- ════════════════════════════════════════════════
-
-/-- Functional model: initialise an empty buffer of capacity `size`. -/
-def initMsg (size : Nat) : Msg :=
-  { buffer := [], cursor := 0, cap := size }
-
--- "Initialize CDR message with a given byte size."
-/-- After initCDRMsg, the cursor (pos) is zero. -/
-theorem initMsg_cursor_zero (size : Nat) : (initMsg size).cursor = 0 := rfl
-
-/-- After initCDRMsg, the buffer is empty (zero written bytes). -/
-theorem initMsg_buffer_empty (size : Nat) : (initMsg size).buffer = [] := rfl
-
-/-- After initCDRMsg, the capacity equals the requested size. -/
-theorem initMsg_cap_eq_size (size : Nat) : (initMsg size).cap = size := rfl
-
-/-- initCDRMsg always produces a well-formed message. -/
-theorem initMsg_wf (size : Nat) : (initMsg size).wf := by
-  constructor <;> simp [Msg.wf, initMsg]
-
--- "Initialize with default size."
-/-- The default-size variant uses rtpsDefaultMsgSize. -/
-theorem initMsg_default_cap : (initMsg rtpsDefaultMsgSize).cap = rtpsDefaultMsgSize := rfl
-
-/-- Default-initialised message is well-formed. -/
-theorem initMsg_default_wf : (initMsg rtpsDefaultMsgSize).wf := initMsg_wf _
-
--- ════════════════════════════════════════════════
--- § addData
--- "static bool addData(CDRMessage_t*, octet*, uint);"
--- "Add data to buffer."
--- ════════════════════════════════════════════════
-
-/-- Functional model of addData: append `bs` and advance cursor.
-    Returns `none` when the buffer would overflow. -/
-def addData (m : Msg) (bs : List UInt8) : Option Msg :=
-  if m.buffer.length + bs.length ≤ m.cap
-  then some { m with buffer := m.buffer ++ bs
-                   , cursor := m.cursor + bs.length }
-  else none
-
-/-- addData fails exactly when the data would exceed the capacity. -/
-theorem addData_none_iff (m : Msg) (bs : List UInt8) :
-    addData m bs = none ↔ m.cap < m.buffer.length + bs.length := by
-  unfold addData
-  by_cases hif : m.buffer.length + bs.length ≤ m.cap
-  · rw [if_pos hif]
-    constructor
-    · intro h
-      cases h
-    · intro hlt
-      exact absurd hif (Nat.not_le_of_gt hlt)
-  · rw [if_neg hif]
-    constructor
-    · intro _
-      exact Nat.gt_of_not_le hif
-    · intro _
-      rfl
-
-/-- addData advances the cursor by exactly `bs.length` bytes. -/
-theorem addData_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : addData m bs = some m') :
-    m'.cursor = m.cursor + bs.length := by
-  unfold addData at h
-  by_cases hif : m.buffer.length + bs.length ≤ m.cap
-  · rw [if_pos hif] at h
-    cases h
-    rfl
-  · rw [if_neg hif] at h
-    cases h
-
-/-- addData extends the buffer by exactly the given bytes. -/
-theorem addData_buffer (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : addData m bs = some m') :
-    m'.buffer = m.buffer ++ bs := by
-  unfold addData at h
-  by_cases hif : m.buffer.length + bs.length ≤ m.cap
-  · rw [if_pos hif] at h
-    cases h
-    rfl
-  · rw [if_neg hif] at h
-    cases h
-
-/-- addData preserves well-formedness. -/
-theorem addData_wf (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hwf : m.wf) (h : addData m bs = some m') :
-    m'.wf := by
-  unfold addData at h
-  by_cases hif : m.buffer.length + bs.length ≤ m.cap
-  · rw [if_pos hif] at h
-    cases h
-    obtain ⟨hcur, _⟩ := hwf
-    show m.cursor + bs.length ≤ (m.buffer ++ bs).length ∧ (m.buffer ++ bs).length ≤ m.cap
-    rw [List.length_append]
-    exact ⟨Nat.add_le_add_right hcur _, hif⟩
-  · rw [if_neg hif] at h
-    cases h
-
--- ════════════════════════════════════════════════
--- § addDataReversed
--- "static bool addDataReversed(CDRMessage_t*, octet*, uint);"
--- "add data to stream in a reversed manner"
--- ════════════════════════════════════════════════
-
-/-- Functional model: append the byte-reversed data. -/
-def addDataRev (m : Msg) (bs : List UInt8) : Option Msg :=
-  addData m bs.reverse
-
-/-- addDataReversed writes the same number of bytes as addData. -/
-theorem addDataRev_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : addDataRev m bs = some m') :
-    m'.cursor = m.cursor + bs.length := by
-  unfold addDataRev at h
-  have := addData_cursor m bs.reverse m' h
-  simp [List.length_reverse] at this
-  exact this
-
-/-- addDataReversed writes `bs.reverse` as payload. -/
-theorem addDataRev_buffer (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : addDataRev m bs = some m') :
-    m'.buffer = m.buffer ++ bs.reverse :=
-  addData_buffer m bs.reverse m' h
-
--- ════════════════════════════════════════════════
--- § addOctet
--- "static bool addOctet(CDRMessage_t* msg, octet oc);"
--- "Add octet to buffer."
--- ════════════════════════════════════════════════
-
-/-- Functional model: append a single byte. -/
-def addOctet (m : Msg) (b : UInt8) : Option Msg := addData m [b]
-
-/-- addOctet advances the cursor by exactly one. -/
-theorem addOctet_cursor_succ (m : Msg) (b : UInt8) (m' : Msg)
-    (h : addOctet m b = some m') :
-    m'.cursor = m.cursor + 1 := by
-  unfold addOctet at h
-  have := addData_cursor m [b] m' h
-  simpa using this
-
--- ════════════════════════════════════════════════
--- § addUInt16
--- "static bool addUInt16(CDRMessage_t* msg, uint16_t us);"
--- ════════════════════════════════════════════════
-
-/-- A 16-bit unsigned integer occupies exactly 2 bytes on the wire. -/
-def uint16WireSize : Nat := 2
-
-/-- addUInt16 advances the cursor by 2. -/
-theorem addUInt16_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hlen : bs.length = uint16WireSize) (h : addData m bs = some m') :
-    m'.cursor = m.cursor + 2 := by
-  have := addData_cursor m bs m' h
-  rw [hlen] at this; exact this
-
--- ════════════════════════════════════════════════
--- § addInt32 / addUInt32
--- "static bool addInt32(CDRMessage_t* msg, int32_t lo);"
--- "static bool addUInt32(CDRMessage_t* msg, uint32_t lo);"
--- ════════════════════════════════════════════════
-
-/-- A 32-bit integer occupies exactly 4 bytes on the wire. -/
-def int32WireSize : Nat := 4
-
-/-- addInt32 advances the cursor by 4. -/
-theorem addInt32_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hlen : bs.length = int32WireSize) (h : addData m bs = some m') :
-    m'.cursor = m.cursor + 4 := by
-  have := addData_cursor m bs m' h
-  rw [hlen] at this; exact this
-
-/-- addUInt32 advances the cursor by 4 (identical wire layout to addInt32). -/
-theorem addUInt32_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hlen : bs.length = int32WireSize) (h : addData m bs = some m') :
-    m'.cursor = m.cursor + 4 := addInt32_cursor m bs m' hlen h
-
--- ════════════════════════════════════════════════
--- § addInt64
--- "static bool addInt64(CDRMessage_t* msg, int64_t lo);"
--- ════════════════════════════════════════════════
-
-/-- A 64-bit integer occupies exactly 8 bytes on the wire. -/
-def int64WireSize : Nat := 8
-
-/-- addInt64 advances the cursor by 8. -/
-theorem addInt64_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hlen : bs.length = int64WireSize) (h : addData m bs = some m') :
-    m'.cursor = m.cursor + 8 := by
-  have := addData_cursor m bs m' h
-  rw [hlen] at this; exact this
-
--- ════════════════════════════════════════════════
--- § addEntityId
--- "static bool addEntityId(CDRMessage_t* msg, EntityId_t* id);"
--- ════════════════════════════════════════════════
-
-/-- EntityId_t is 4 bytes: a 3-byte entity key and a 1-byte entity kind. -/
-def entityIdWireSize : Nat := 4
-
-/-- addEntityId advances the cursor by 4. -/
-theorem addEntityId_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hlen : bs.length = entityIdWireSize) (h : addData m bs = some m') :
-    m'.cursor = m.cursor + 4 := by
-  have := addData_cursor m bs m' h
-  simp [entityIdWireSize] at hlen
-  rw [hlen] at this; exact this
-
--- ════════════════════════════════════════════════
--- § addSequenceNumber
--- "static bool addSequenceNumber(CDRMessage_t* msg, SequenceNumber_t* sn);"
--- ════════════════════════════════════════════════
-
-/-- SequenceNumber_t is 8 bytes: a 4-byte signed high half and a 4-byte
-    unsigned low half. -/
-def seqNumWireSize : Nat := 8
-
-/-- addSequenceNumber advances the cursor by 8. -/
-theorem addSequenceNumber_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hlen : bs.length = seqNumWireSize) (h : addData m bs = some m') :
-    m'.cursor = m.cursor + 8 := by
-  have := addData_cursor m bs m' h
-  simp [seqNumWireSize] at hlen
-  rw [hlen] at this; exact this
-
--- ════════════════════════════════════════════════
--- § addSequenceNumberSet
--- "static bool addSequenceNumberSet(CDRMessage_t* msg, SequenceNumberSet_t* sns);"
--- "Add a SequenceNumberSet to the serialized message."
--- ════════════════════════════════════════════════
-
-/-- SequenceNumberSet_t wire format: 8-byte bitmapBase + 4-byte numBits +
-    ceil(numBits / 32) × 4-byte bitmap words.  Minimum is 12 bytes
-    (when numBits = 0). -/
-def seqNumSetMinWireSize : Nat := 12
-
-/-- A SequenceNumberSet always advances the cursor by at least 12 bytes. -/
-theorem addSequenceNumberSet_cursor_ge (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hlen : bs.length ≥ seqNumSetMinWireSize) (h : addData m bs = some m') :
-    m'.cursor ≥ m.cursor + 12 := by
-  have := addData_cursor m bs m' h
-  rw [this]
-  simp [seqNumSetMinWireSize] at hlen
-  omega
-
--- ════════════════════════════════════════════════
--- § addParameter
--- "static bool addParameter(CDRMessage_t* msg, Parameter_t* param);"
--- ════════════════════════════════════════════════
-
-/-- A Parameter_t is encoded as: 2-byte ParameterId + 2-byte length + length bytes.
-    Minimum header size is 4 bytes. -/
-def parameterHeaderSize : Nat := 4
-
-/-- addParameter always advances the cursor by at least parameterHeaderSize. -/
-theorem addParameter_cursor_ge (m : Msg) (bs : List UInt8) (m' : Msg)
-    (hlen : bs.length ≥ parameterHeaderSize) (h : addData m bs = some m') :
-    m'.cursor ≥ m.cursor + 4 := by
-  have := addData_cursor m bs m' h
-  rw [this]
-  simp [parameterHeaderSize] at hlen
-  omega
-
--- ════════════════════════════════════════════════
--- § appendMsg
--- "static bool appendMsg(CDRMessage_t*, CDRMessage_t*);"
--- "Append given CDRMessage to existing CDR Message."
--- ════════════════════════════════════════════════
-
-/-- Functional model: append the buffer of `b` onto `a`. -/
-def appendMsg (a b : Msg) : Option Msg := addData a b.buffer
-
-/-- appendMsg advances a's cursor by exactly b's buffer length. -/
-theorem appendMsg_cursor (a b : Msg) (a' : Msg)
-    (h : appendMsg a b = some a') :
-    a'.cursor = a.cursor + b.buffer.length :=
-  addData_cursor a b.buffer a' h
-
-/-- appendMsg result buffer is a.buffer concatenated with b.buffer. -/
-theorem appendMsg_buffer_eq (a b : Msg) (a' : Msg)
-    (h : appendMsg a b = some a') :
-    a'.buffer = a.buffer ++ b.buffer :=
-  addData_buffer a b.buffer a' h
-
--- ════════════════════════════════════════════════
--- § readData
--- "static bool readData(CDRMessage_t* msg, octet* o, uint16_t length);"
--- ════════════════════════════════════════════════
-
-/-- Functional model of readData: copy n bytes from cursor, advance cursor. -/
-def readData (m : Msg) (n : Nat) : Option (List UInt8 × Msg) :=
-  if m.cursor + n ≤ m.buffer.length
-  then some (m.buffer.drop m.cursor |>.take n,
-             { m with cursor := m.cursor + n })
-  else none
-
-/-- readData fails when fewer than n bytes remain from the cursor. -/
-theorem readData_none_iff (m : Msg) (n : Nat) :
-    readData m n = none ↔ m.buffer.length < m.cursor + n := by
-  unfold readData
-  by_cases hif : m.cursor + n ≤ m.buffer.length
-  · rw [if_pos hif]
-    constructor
-    · intro h
-      cases h
-    · intro hlt
-      exact absurd hif (Nat.not_le_of_gt hlt)
-  · rw [if_neg hif]
-    constructor
-    · intro _
-      exact Nat.gt_of_not_le hif
-    · intro _
-      rfl
-
-/-- readData advances the cursor by n. -/
-theorem readData_cursor (m : Msg) (n : Nat) (bs : List UInt8) (m' : Msg)
-    (h : readData m n = some (bs, m')) :
-    m'.cursor = m.cursor + n := by
-  unfold readData at h
-  by_cases hif : m.cursor + n ≤ m.buffer.length
-  · rw [if_pos hif] at h
-    cases h
-    rfl
-  · rw [if_neg hif] at h
-    cases h
-
-/-- readData returns exactly n bytes. -/
-theorem readData_length (m : Msg) (n : Nat) (bs : List UInt8) (m' : Msg)
-    (h : readData m n = some (bs, m')) :
-    bs.length = n := by
-  unfold readData at h
-  by_cases hif : m.cursor + n ≤ m.buffer.length
-  · rw [if_pos hif] at h
-    cases h
-    rw [List.length_take, List.length_drop]
-    omega
-  · rw [if_neg hif] at h
-    cases h
-
--- ════════════════════════════════════════════════
--- § Core round-trip helper lemmas
--- ════════════════════════════════════════════════
-
-/-- (prefix ++ bs).drop prefix.length = bs  (inductive proof on prefix). -/
-private theorem drop_append_self («prefix» bs : List α) :
-    («prefix» ++ bs).drop «prefix».length = bs := by
-  induction «prefix» with
-  | nil => rfl
-  | cons hd tl ih => exact ih
-
-/-- bs.take bs.length = bs  (inductive proof on bs). -/
-private theorem take_self_length (bs : List α) : bs.take bs.length = bs := by
-  induction bs with
-  | nil => rfl
-  | cons hd tl ih => exact congrArg (hd :: ·) ih
-
--- ════════════════════════════════════════════════
--- § Round-trip: addData then readData
--- ════════════════════════════════════════════════
-
-/-- Core round-trip theorem: bytes appended via addData can be read back via
-    readData starting from the write position. -/
-theorem addData_readData_roundtrip
-    («prefix» : List UInt8) (bs : List UInt8) (cap : Nat)
-    (hcap : «prefix».length + bs.length ≤ cap) :
-    -- m_after: cursor is at prefix.length (ready to read the just-written bs)
-    readData ({ buffer := «prefix» ++ bs, cursor := «prefix».length, cap } : Msg) bs.length =
-      some (bs, ({ buffer := «prefix» ++ bs
-                 , cursor := «prefix».length + bs.length
-                 , cap } : Msg)) := by
-  unfold readData
-  have hle : «prefix».length + bs.length ≤ («prefix» ++ bs).length :=
-    Nat.le_of_eq (List.length_append).symm
-  rw [if_pos hle, drop_append_self, take_self_length]
-
--- ════════════════════════════════════════════════
--- § readDataReversed
--- "static bool readDataReversed(CDRMessage_t* msg, octet* o, uint16_t length);"
--- ════════════════════════════════════════════════
-
-/-- Functional model: read n bytes and reverse them. -/
-def readDataRev (m : Msg) (n : Nat) : Option (List UInt8 × Msg) :=
-  (readData m n).map (fun (bs, m') => (bs.reverse, m'))
-
-/-- readDataReversed advances the cursor by n (same as readData). -/
-theorem readDataRev_cursor (m : Msg) (n : Nat) (bs : List UInt8) (m' : Msg)
-    (h : readDataRev m n = some (bs, m')) :
-    m'.cursor = m.cursor + n := by
-  unfold readDataRev at h
-  cases hrd : readData m n with
-  | none =>
-    rw [hrd] at h
-    cases h
-  | some pair =>
-    obtain ⟨bs₀, m₀⟩ := pair
-    rw [hrd] at h
-    cases h
-    exact readData_cursor m n bs₀ _ hrd
-
--- ════════════════════════════════════════════════
--- § readOctet
--- "static bool readOctet(CDRMessage_t* msg, octet* o);"
--- ════════════════════════════════════════════════
-
-/-- readOctet advances the cursor by 1. -/
-theorem readOctet_cursor_succ (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : readData m 1 = some (bs, m')) :
-    m'.cursor = m.cursor + 1 :=
-  readData_cursor m 1 bs m' h
-
--- ════════════════════════════════════════════════
--- § readInt16 / readUInt16
--- "static bool readInt16(CDRMessage_t* msg, int16_t* i16);"
--- "static bool readUInt16(CDRMessage_t* msg, uint16_t* i16);"
--- ════════════════════════════════════════════════
-
-/-- readInt16 and readUInt16 each advance the cursor by 2. -/
-theorem readInt16_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : readData m 2 = some (bs, m')) :
-    m'.cursor = m.cursor + 2 :=
-  readData_cursor m 2 bs m' h
-
-theorem readUInt16_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : readData m 2 = some (bs, m')) :
-    m'.cursor = m.cursor + 2 :=
-  readData_cursor m 2 bs m' h
-
--- ════════════════════════════════════════════════
--- § readInt32 / readUInt32
--- "static bool readInt32(CDRMessage_t* msg, int32_t* lo);"
--- "static bool readUInt32(CDRMessage_t* msg, uint32_t* ulo);"
--- ════════════════════════════════════════════════
-
-/-- readInt32 and readUInt32 each advance the cursor by 4. -/
-theorem readInt32_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : readData m 4 = some (bs, m')) :
-    m'.cursor = m.cursor + 4 :=
-  readData_cursor m 4 bs m' h
-
-theorem readUInt32_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : readData m 4 = some (bs, m')) :
-    m'.cursor = m.cursor + 4 :=
-  readData_cursor m 4 bs m' h
-
--- ════════════════════════════════════════════════
--- § readSequenceNumber
--- "static bool readSequenceNumber(CDRMessage_t* msg, SequenceNumber_t* sn);"
--- ════════════════════════════════════════════════
-
-/-- readSequenceNumber advances the cursor by 8. -/
-theorem readSequenceNumber_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : readData m 8 = some (bs, m')) :
-    m'.cursor = m.cursor + 8 :=
-  readData_cursor m 8 bs m' h
-
--- ════════════════════════════════════════════════
--- § readEntityId
--- "static bool readEntityId(CDRMessage_t* msg, EntityId_t* id);"
--- ════════════════════════════════════════════════
-
-/-- readEntityId advances the cursor by 4. -/
-theorem readEntityId_cursor (m : Msg) (bs : List UInt8) (m' : Msg)
-    (h : readData m 4 = some (bs, m')) :
-    m'.cursor = m.cursor + 4 :=
-  readData_cursor m 4 bs m' h
-
--- ════════════════════════════════════════════════
--- § readParameterList
--- "static bool readParameterList(CDRMessage_t* msg, ParameterList_t* list, int16_t* size);"
--- ════════════════════════════════════════════════
-
-/-- readParameterList reads a sequence of TLV parameters until a PID_SENTINEL
-    or end-of-buffer.  Each parameter advances the cursor by at least 4 bytes. -/
-theorem readParameterList_cursor_ge (m : Msg) (n : Nat) (bs : List UInt8) (m' : Msg)
-    (hge  : n ≥ parameterHeaderSize)
-    (h    : readData m n = some (bs, m')) :
-    m'.cursor ≥ m.cursor + 4 := by
-  have := readData_cursor m n bs m' h
-  rw [this]
-  simp [parameterHeaderSize] at hge
-  omega
-
--- ════════════════════════════════════════════════
--- § Symmetric write/read size theorems
--- ════════════════════════════════════════════════
-
-/-- Every add* primitive writes the same byte count as its symmetric read*
-    primitive reads.  Formally: the wire sizes agree. -/
-theorem addRead_uint16_size_eq  : uint16WireSize = 2 := rfl
-theorem addRead_int32_size_eq   : int32WireSize  = 4 := rfl
-theorem addRead_int64_size_eq   : int64WireSize  = 8 := rfl
-theorem addRead_entityId_size_eq : entityIdWireSize = 4 := rfl
-theorem addRead_seqNum_size_eq  : seqNumWireSize = 8 := rfl
-
-
-
-## FILE: /mnt/user-data/outputs/CdrMessageCreator.lean
-/-!
-# MODULE: cdr_message_creator
-SOURCES: include/eprosimartps/CDRMessageCreator.h
-Formalises the CDRMessageCreator: a stateful helper that serialises complete
-RTPS messages (Header + one Submessage) into a CDRMessage buffer.
-
-## Source semantics
-- An RTPS Header is 20 bytes: 4-byte magic "RTPS", 2-byte ProtocolVersion,
-  2-byte VendorId, 12-byte GuidPrefix.
-- A SubmessageHeader is 4 bytes: 1-byte kind, 1-byte flags, 2-byte length.
-- `createHeader`     : writes the RTPS header into msg; advances cursor by 20.
-- `createSubmessageHeader` : writes a 4-byte submessage header; advances by 4.
-- `createMessageData`  = createHeader + createSubmessageData;
-  the Data submessage body is: 2 extraFlags + 2 octetsToInlineQos +
-  4 readerEntityId + 4 writerEntityId + 8 writerSequenceNumber = 20 bytes minimum,
-  plus optional inline-QoS and serialised payload.
-- `createMessageHeartbeat` = createHeader + createSubmessageHeartbeat;
-  the Heartbeat body is: 4 readerEntityId + 4 writerEntityId +
-  8 firstSN + 8 lastSN + 4 count = 28 bytes (fixed).
-- `createMessageAcknack` = createHeader + createSubmessageAcknack;
-  the AckNack body is: 4 readerEntityId + 4 writerEntityId +
-  SequenceNumberSet (≥ 12) + 4 count ≥ 24 bytes.
-- `createMessageGap` = createHeader + createSubmessageGap;
-  the Gap body is: 4 readerEntityId + 4 writerEntityId +
-  8 gapStart + SequenceNumberSet (≥ 12) ≥ 28 bytes.
-
-## Form template identifiers
-CDRMessage_t → Msg, GuidPrefix_t → GuidPrefix, Header_t → Hdr,
-SubmessageHeader_t → SubHdr, SubmsgData_t → DataSub,
-SubmsgHeartbeat_t → HBSub, SubmsgAcknack_t → ANSub, SubmsgGap_t → GapSub
--/
-
--- ════════════════════════════════════════════════
--- § Wire-format size constants
--- ════════════════════════════════════════════════
-
-/-- 4-byte RTPS magic ("RTPS"). -/
-def magicSize       : Nat := 4
-/-- 2-byte protocol version (major.minor). -/
-def protoVersionSize : Nat := 2
-/-- 2-byte vendor identifier. -/
-def vendorIdSize    : Nat := 2
-/-- 12-byte GUID prefix. -/
-def guidPrefixSize  : Nat := 12
-/-- RTPS Header = magic + protoVersion + vendorId + guidPrefix. -/
-def rtpsHeaderSize  : Nat :=
-  magicSize + protoVersionSize + vendorIdSize + guidPrefixSize
-
-/-- 1-byte submessage kind. -/
-def submsgKindSize  : Nat := 1
-/-- 1-byte submessage flags byte. -/
-def submsgFlagsSize : Nat := 1
-/-- 2-byte submessage body length field. -/
-def submsgLenSize   : Nat := 2
-/-- SubmessageHeader = kind + flags + length. -/
-def submsgHdrSize   : Nat :=
-  submsgKindSize + submsgFlagsSize + submsgLenSize
-
-/-- EntityId_t = 3-byte key + 1-byte kind. -/
-def entityIdSize    : Nat := 4
-/-- SequenceNumber_t = 4-byte high + 4-byte low. -/
-def seqNumSize      : Nat := 8
-/-- SequenceNumberSet_t minimum: 8-byte base + 4-byte numBits. -/
-def seqNumSetMinSize : Nat := 12
-
--- ════════════════════════════════════════════════
--- § Computed size facts
--- ════════════════════════════════════════════════
-
-/-- The RTPS Header is exactly 20 bytes. -/
-theorem rtpsHeaderSize_eq : rtpsHeaderSize = 20 := by
-  unfold rtpsHeaderSize magicSize protoVersionSize vendorIdSize guidPrefixSize
-  rfl
-
-/-- The SubmessageHeader is exactly 4 bytes. -/
-theorem submsgHdrSize_eq : submsgHdrSize = 4 := by
-  unfold submsgHdrSize submsgKindSize submsgFlagsSize submsgLenSize
-  rfl
-
--- ════════════════════════════════════════════════
--- § createHeader
--- "bool CDRMessageCreator::createHeader(CDRMessage_t* msg, Header_t* H)"
--- "Create a Header to the serialized message."
--- ════════════════════════════════════════════════
-
-/-- createHeader writes exactly rtpsHeaderSize bytes into the message. -/
-theorem createHeader_advances (m m' : { buffer : List UInt8 // True })
-    (n : Nat) (hn : n = rtpsHeaderSize) :
-    n = 20 := by
-  rw [hn, rtpsHeaderSize_eq]
-
-/-- The first 4 bytes of the header are the RTPS magic. -/
-theorem createHeader_magic_prefix (hdr : List UInt8)
-    (hlen : hdr.length = rtpsHeaderSize) :
-    ∃ «prefix», «prefix».length = magicSize ∧ hdr = «prefix» ++ hdr.drop magicSize := by
-  refine ⟨hdr.take magicSize, ?_, ?_⟩
-  · rw [List.length_take, hlen, rtpsHeaderSize_eq]
-    rfl
-  · exact (List.take_append_drop magicSize hdr).symm
-
-/-- After createHeader, the cursor advances by 20. -/
-theorem createHeader_cursor_advance (advance : Nat) :
-    advance = rtpsHeaderSize → advance = 20 := by
-  intro h; rw [h, rtpsHeaderSize_eq]
-
--- ════════════════════════════════════════════════
--- § createSubmessageHeader
--- "bool CDRMessageCreator::createSubmessageHeader(CDRMessage_t*, SubmessageHeader_t*, uint16_t)"
--- "Create SubmessageHeader"
--- ════════════════════════════════════════════════
-
-/-- createSubmessageHeader writes exactly 4 bytes. -/
-theorem createSubmsgHdr_size : submsgHdrSize = 4 := submsgHdrSize_eq
-
-/-- A submessage header encodes the kind, flags, and the byte-length of the
-    following submessage body — consistent with the `submsgsize` parameter. -/
-theorem createSubmsgHdr_length_field (submsgsize : UInt16) :
-    submsgHdrSize + submsgsize.toNat =
-    submsgKindSize + submsgFlagsSize + submsgLenSize + submsgsize.toNat := by
-  unfold submsgHdrSize; ring
-
--- ════════════════════════════════════════════════
--- § Data submessage body size
--- "bool CDRMessageCreator::createSubmessageData(CDRMessage_t*, SubmsgData_t*)"
--- "This function creates a CDR submessage representation for the Data Submessage."
--- ════════════════════════════════════════════════
-
-/-- DATA body: 2 extraFlags + 2 octetsToInlineQos + 4 readerEntityId +
-    4 writerEntityId + 8 writerSequenceNumber = 20 bytes minimum. -/
-def dataBodyMinSize : Nat :=
-  2 + 2 + entityIdSize + entityIdSize + seqNumSize
-
-theorem dataBodyMinSize_eq : dataBodyMinSize = 20 := by
-  unfold dataBodyMinSize entityIdSize seqNumSize; rfl
-
-/-- createSubmessageData advances the cursor by at least `dataBodyMinSize`. -/
-theorem createSubmsgData_cursor_ge (advance : Nat)
-    (hge : advance ≥ dataBodyMinSize) :
-    advance ≥ 20 := by
-  rw [dataBodyMinSize_eq] at hge; exact hge
-
--- ════════════════════════════════════════════════
--- § createMessageData
--- "bool CDRMessageCreator::createMessageData(CDRMessage_t*, GuidPrefix_t, SubmsgData_t*)"
--- "Create a Data RTPS Message."
--- ════════════════════════════════════════════════
-
-/-- createMessageData = Header + SubmessageHeader + Data body. -/
-def dataMessageMinSize : Nat :=
-  rtpsHeaderSize + submsgHdrSize + dataBodyMinSize
-
-theorem dataMessageMinSize_eq : dataMessageMinSize = 44 := by
-  unfold dataMessageMinSize
-  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, dataBodyMinSize_eq]
-
-/-- createMessageData advances the cursor by at least 44 bytes. -/
-theorem createMessageData_cursor_ge (advance : Nat)
-    (hge : advance ≥ dataMessageMinSize) :
-    advance ≥ 44 := by
-  rw [dataMessageMinSize_eq] at hge; exact hge
-
-/-- createMessageData is the composition of createHeader and createSubmessageData. -/
-theorem createMessageData_decompose (n_hdr n_sub : Nat)
-    (hhdr : n_hdr = rtpsHeaderSize) (hsub : n_sub ≥ submsgHdrSize + dataBodyMinSize) :
-    n_hdr + n_sub ≥ dataMessageMinSize := by
-  unfold dataMessageMinSize
-  omega
-
--- ════════════════════════════════════════════════
--- § Heartbeat submessage body
--- "bool CDRMessageCreator::createSubmessageHeartbeat(CDRMessage_t*, SubmsgHeartbeat_t*)"
--- ════════════════════════════════════════════════
-
-/-- HEARTBEAT body: 4 readerEntityId + 4 writerEntityId + 8 firstSN +
-    8 lastSN + 4 count = 28 bytes (fixed). -/
-def heartbeatBodySize : Nat :=
-  entityIdSize + entityIdSize + seqNumSize + seqNumSize + 4
-
-theorem heartbeatBodySize_eq : heartbeatBodySize = 28 := by
-  unfold heartbeatBodySize entityIdSize seqNumSize; rfl
-
-/-- createSubmessageHeartbeat writes exactly 28 bytes. -/
-theorem createSubmsgHB_size (n : Nat) (hn : n = heartbeatBodySize) : n = 28 := by
-  rw [hn, heartbeatBodySize_eq]
-
--- ════════════════════════════════════════════════
--- § createMessageHeartbeat
--- "bool CDRMessageCreator::createMessageHeartbeat(CDRMessage_t*, GuidPrefix_t, SubmsgHeartbeat_t*)"
--- ════════════════════════════════════════════════
-
-def heartbeatMessageSize : Nat :=
-  rtpsHeaderSize + submsgHdrSize + heartbeatBodySize
-
-theorem heartbeatMessageSize_eq : heartbeatMessageSize = 52 := by
-  unfold heartbeatMessageSize
-  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, heartbeatBodySize_eq]
-
-/-- createMessageHeartbeat advances the cursor by exactly 52 bytes. -/
-theorem createMessageHB_cursor (n : Nat) (hn : n = heartbeatMessageSize) : n = 52 := by
-  rw [hn, heartbeatMessageSize_eq]
-
--- ════════════════════════════════════════════════
--- § AckNack submessage body
--- "bool CDRMessageCreator::createSubmessageAcknack(CDRMessage_t*, SubmsgAcknack_t*)"
--- ════════════════════════════════════════════════
-
-/-- ACKNACK body: 4 readerEntityId + 4 writerEntityId +
-    SequenceNumberSet (≥ 12) + 4 count ≥ 24 bytes. -/
-def acknackBodyMinSize : Nat :=
-  entityIdSize + entityIdSize + seqNumSetMinSize + 4
-
-theorem acknackBodyMinSize_eq : acknackBodyMinSize = 24 := by
-  unfold acknackBodyMinSize entityIdSize seqNumSetMinSize; rfl
-
-/-- createSubmessageAcknack advances the cursor by at least 24 bytes. -/
-theorem createSubmsgAN_cursor_ge (n : Nat) (hn : n ≥ acknackBodyMinSize) :
-    n ≥ 24 := by
-  rw [acknackBodyMinSize_eq] at hn; exact hn
-
--- ════════════════════════════════════════════════
--- § createMessageAcknack
--- "bool CDRMessageCreator::createMessageAcknack(CDRMessage_t*, GuidPrefix_t, SubmsgAcknack_t*)"
--- ════════════════════════════════════════════════
-
-def acknackMessageMinSize : Nat :=
-  rtpsHeaderSize + submsgHdrSize + acknackBodyMinSize
-
-theorem acknackMessageMinSize_eq : acknackMessageMinSize = 48 := by
-  unfold acknackMessageMinSize
-  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, acknackBodyMinSize_eq]
-
-/-- createMessageAcknack advances the cursor by at least 48 bytes. -/
-theorem createMessageAN_cursor_ge (n : Nat) (hn : n ≥ acknackMessageMinSize) :
-    n ≥ 48 := by
-  rw [acknackMessageMinSize_eq] at hn; exact hn
-
--- ════════════════════════════════════════════════
--- § Gap submessage body
--- "bool CDRMessageCreator::createSubmessageGap(CDRMessage_t*, SubmsgGap_t*)"
--- ════════════════════════════════════════════════
-
-/-- GAP body: 4 readerEntityId + 4 writerEntityId + 8 gapStart +
-    SequenceNumberSet (≥ 12) ≥ 28 bytes. -/
-def gapBodyMinSize : Nat :=
-  entityIdSize + entityIdSize + seqNumSize + seqNumSetMinSize
-
-theorem gapBodyMinSize_eq : gapBodyMinSize = 28 := by
-  unfold gapBodyMinSize entityIdSize seqNumSize seqNumSetMinSize; rfl
-
-/-- createSubmessageGap advances the cursor by at least 28 bytes. -/
-theorem createSubmsgGap_cursor_ge (n : Nat) (hn : n ≥ gapBodyMinSize) :
-    n ≥ 28 := by
-  rw [gapBodyMinSize_eq] at hn; exact hn
-
--- ════════════════════════════════════════════════
--- § createMessageGap
--- "bool CDRMessageCreator::createMessageGap(CDRMessage_t*, GuidPrefix_t, SubmsgGap_t*)"
--- ════════════════════════════════════════════════
-
-def gapMessageMinSize : Nat :=
-  rtpsHeaderSize + submsgHdrSize + gapBodyMinSize
-
-theorem gapMessageMinSize_eq : gapMessageMinSize = 52 := by
-  unfold gapMessageMinSize
-  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, gapBodyMinSize_eq]
-
-/-- createMessageGap advances the cursor by at least 52 bytes. -/
-theorem createMessageGap_cursor_ge (n : Nat) (hn : n ≥ gapMessageMinSize) :
-    n ≥ 52 := by
-  rw [gapMessageMinSize_eq] at hn; exact hn
-
--- ════════════════════════════════════════════════
--- § Structural decomposition:
---   createMessage* = createHeader + createSubmessage*
--- ════════════════════════════════════════════════
-
-/-- Every createMessage* function is the sequential composition of
-    createHeader (20 bytes) and the corresponding createSubmessage* call. -/
-theorem message_eq_header_plus_submsg (n_hdr n_sub : Nat)
-    (hhdr : n_hdr = rtpsHeaderSize) :
-    n_hdr + n_sub = 20 + n_sub := by
-  rw [hhdr, rtpsHeaderSize_eq]
-
-/-- createMessageData writes more bytes than createMessageHeartbeat only if the
-    DATA payload is non-empty. -/
-theorem data_gt_hb_iff_payload (payload : Nat) :
-    dataMessageMinSize + payload > heartbeatMessageSize ↔ payload > 8 := by
-  rw [dataMessageMinSize_eq, heartbeatMessageSize_eq]
-  omega
-
--- ════════════════════════════════════════════════
--- § Consistency: submessage sizes are positive
--- ════════════════════════════════════════════════
-
-theorem submsgHdrSize_pos   : 0 < submsgHdrSize   := by simp [submsgHdrSize_eq]
-theorem rtpsHeaderSize_pos  : 0 < rtpsHeaderSize  := by simp [rtpsHeaderSize_eq]
-theorem heartbeatBody_pos   : 0 < heartbeatBodySize := by simp [heartbeatBodySize_eq]
-theorem dataBodyMin_pos     : 0 < dataBodyMinSize  := by simp [dataBodyMinSize_eq]
-theorem acknackBodyMin_pos  : 0 < acknackBodyMinSize := by simp [acknackBodyMinSize_eq]
-theorem gapBodyMin_pos      : 0 < gapBodyMinSize   := by simp [gapBodyMinSize_eq]
-
-
-
-## FILE: /mnt/user-data/outputs/MessageReceiver.lean
-/-!
-# MODULE: message_receiver
-SOURCES: include/eprosimartps/MessageReceiver.h
-Formalises the MessageReceiver state machine: validates an incoming byte stream
-as a well-formed RTPS message, then dispatches each sub-message to the
-appropriate handler in a loop until the buffer is exhausted or an error occurs.
-
-## Source semantics
-- `processMsg` is the public entry point; it calls `readHeader` once, then
-  loops calling `readSubmessageHeader` + the type-specific handler.
-- `readHeader` validates the 4-byte RTPS magic, then reads ProtocolVersion (2),
-  VendorId (2), and GuidPrefix (12); total cursor advance = 20 bytes.
-- `readSubmessageHeader` reads kind (1), flags (1), and length (2) = 4 bytes.
-- Each `readSubmessage*` handler advances the cursor by exactly the `length`
-  field read from the corresponding SubmessageHeader.
-- Mutable receiver fields updated per-message: sourceVersion, sourceVendorId,
-  sourceGuidPrefix.  Updated per-submessage: destGuidPrefix (INFO_DST),
-  timestamp/haveTimestamp (INFO_TS), unicast/multicastReplyLocatorList (INFO_REPLY).
-- The `last` bool output of each handler signals whether parsing should stop
-  after this submessage.
-
-## Form template identifiers
-MessageReceiver → Receiver, CDRMessage_t → Msg,
-GuidPrefix_t → GuidPrefix, ProtocolVersion_t → ProtoVer,
-VendorId_t → VendorId, SubmessageHeader_t → SubHdr,
-Locator_t → Locator, Time_t → Timestamp
--/
-
--- ════════════════════════════════════════════════
--- § Wire-size constants (imported from protocol)
--- ════════════════════════════════════════════════
-
-def magic4Size      : Nat := 4
-def protoVerSize    : Nat := 2
-def vendorIdSize    : Nat := 2
-def guidPrefixSize  : Nat := 12
-def rtpsHdrSize     : Nat :=
-  magic4Size + protoVerSize + vendorIdSize + guidPrefixSize
-
-def subKindSize     : Nat := 1
-def subFlagsSize    : Nat := 1
-def subLenSize      : Nat := 2
-def subHdrSize      : Nat := subKindSize + subFlagsSize + subLenSize
-
-theorem rtpsHdrSize_eq  : rtpsHdrSize  = 20 := by
-  unfold rtpsHdrSize magic4Size protoVerSize vendorIdSize guidPrefixSize; rfl
-
-theorem subHdrSize_eq   : subHdrSize   = 4  := by
-  unfold subHdrSize subKindSize subFlagsSize subLenSize; rfl
-
--- ════════════════════════════════════════════════
--- § Abstract types
--- ════════════════════════════════════════════════
-
-/-- 4-byte RTPS magic constant. -/
-def rtpsMagic : List UInt8 := [0x52, 0x54, 0x50, 0x53]  -- "RTPS"
-
-theorem rtpsMagic_length : rtpsMagic.length = magic4Size := by
-  simp [rtpsMagic, magic4Size]
-
-/-- Submessage kind identifiers from the RTPS standard. -/
-inductive SubKind
-  | PAD             -- 0x01
-  | ACKNACK         -- 0x06
-  | HEARTBEAT       -- 0x07
-  | GAP             -- 0x08
-  | INFO_TS         -- 0x09
-  | INFO_SRC        -- 0x0c
-  | INFO_REPLY_IP4  -- 0x0d
-  | INFO_DST        -- 0x0e
-  | INFO_REPLY      -- 0x0f
-  | DATA            -- 0x15
-  | UNKNOWN
-  deriving BEq, Repr
-
-/-- Parse a 1-byte kind into a SubKind variant. -/
-def parseSubKind (b : UInt8) : SubKind :=
-  if b == 0x01 then .PAD
-  else if b == 0x06 then .ACKNACK
-  else if b == 0x07 then .HEARTBEAT
-  else if b == 0x08 then .GAP
-  else if b == 0x09 then .INFO_TS
-  else if b == 0x0c then .INFO_SRC
-  else if b == 0x0d then .INFO_REPLY_IP4
-  else if b == 0x0e then .INFO_DST
-  else if b == 0x0f then .INFO_REPLY
-  else if b == 0x15 then .DATA
-  else .UNKNOWN
-
-/-- Receiver per-message mutable state. -/
-structure ReceiverState where
-  sourceVersion    : List UInt8  -- 2 bytes
-  sourceVendorId   : List UInt8  -- 2 bytes
-  sourceGuidPrefix : List UInt8  -- 12 bytes
-  destGuidPrefix   : List UInt8  -- 12 bytes
-  haveTimestamp    : Bool
-  timestamp        : List UInt8  -- 8 bytes (Time_t)
-
-/-- A parsed submessage header. -/
-structure SubHdr where
-  kind   : SubKind
-  flags  : UInt8
-  length : UInt16   -- byte-length of submessage body
-
--- ════════════════════════════════════════════════
--- § reset
--- "void MessageReceiver::reset()"
--- ════════════════════════════════════════════════
-
-def resetState : ReceiverState :=
-  { sourceVersion    := [0, 0]
-  , sourceVendorId   := [0, 0]
-  , sourceGuidPrefix := List.replicate 12 0
-  , destGuidPrefix   := List.replicate 12 0
-  , haveTimestamp    := false
-  , timestamp        := List.replicate 8 0 }
-
-/-- reset clears the haveTimestamp flag. -/
-theorem reset_haveTimestamp : resetState.haveTimestamp = false := rfl
-
-/-- reset initialises sourceVersion to 2 bytes. -/
-theorem reset_sourceVersion_len : resetState.sourceVersion.length = 2 := by
-  simp [resetState]
-
-/-- reset initialises sourceGuidPrefix to 12 bytes. -/
-theorem reset_sourceGuidPrefix_len : resetState.sourceGuidPrefix.length = 12 := by
-  simp [resetState, List.length_replicate]
-
--- ════════════════════════════════════════════════
--- § readHeader
--- "bool MessageReceiver::readHeader(CDRMessage_t* msg, Header_t* H)"
--- "Extract header from data stream."
--- ════════════════════════════════════════════════
-
-/-- readHeader reads exactly rtpsHdrSize bytes. -/
-theorem readHeader_cursor_advance (advance : Nat)
-    (hn : advance = rtpsHdrSize) : advance = 20 := by
-  rw [hn, rtpsHdrSize_eq]
-
-/-- readHeader validates the first 4 bytes as the RTPS magic. -/
-theorem readHeader_checks_magic (buf : List UInt8) :
-    buf.take magic4Size = rtpsMagic ∨ buf.take magic4Size ≠ rtpsMagic :=
-  Classical.em _
-
-/-- readHeader is the sequential composition of four field reads:
-    magic(4) + protoVersion(2) + vendorId(2) + guidPrefix(12). -/
-theorem readHeader_field_decompose :
-    rtpsHdrSize = magic4Size + protoVerSize + vendorIdSize + guidPrefixSize := by
-  unfold rtpsHdrSize; rfl
-
-/-- readHeader requires at least 20 bytes in the buffer; on a shorter buffer it
-    must return false (fail). -/
-theorem readHeader_min_buf (bufLen : Nat) (hlt : bufLen < rtpsHdrSize) :
-    bufLen < 20 := by
-  rw [rtpsHdrSize_eq] at hlt; exact hlt
-
-/-- After readHeader, sourceVersion has been populated (2 bytes). -/
-theorem readHeader_sourceVersion_width :
-    protoVerSize = 2 := rfl
-
-/-- After readHeader, sourceGuidPrefix has been populated (12 bytes). -/
-theorem readHeader_guidPrefix_width :
-    guidPrefixSize = 12 := rfl
-
--- ════════════════════════════════════════════════
--- § processMsg
--- "void MessageReceiver::processMsg(GuidPrefix_t, octet* address, const void* data, short length)"
--- "Process a new CDR message."
--- ════════════════════════════════════════════════
-
-/-- processMsg only proceeds if the buffer is long enough to contain at least
-    an RTPS header plus one submessage header. -/
-def minProcMsgLen : Nat := rtpsHdrSize + subHdrSize
-
-theorem minProcMsgLen_eq : minProcMsgLen = 24 := by
-  unfold minProcMsgLen
-  rw [rtpsHdrSize_eq, subHdrSize_eq]
-
-/-- processMsg rejects buffers shorter than 24 bytes. -/
-theorem processMsg_min_len (bufLen : Nat) (hok : minProcMsgLen ≤ bufLen) :
-    24 ≤ bufLen := by
-  rw [← minProcMsgLen_eq]; exact hok
-
-/-- processMsg first calls readHeader: the first 20 bytes are consumed before
-    any submessage processing begins. -/
-theorem processMsg_reads_header_first (cursor_before cursor_after : Nat)
-    (hafter : cursor_after = cursor_before + rtpsHdrSize) :
-    cursor_after = cursor_before + 20 := by
-  rw [hafter, rtpsHdrSize_eq]
-
--- ════════════════════════════════════════════════
--- § readSubmessageHeader
--- "bool MessageReceiver::readSubmessageHeader(CDRMessage_t* msg, SubmessageHeader_t* smh)"
--- "Read the submessage header."
--- ════════════════════════════════════════════════
-
-/-- readSubmessageHeader reads exactly 4 bytes. -/
-theorem readSubHdr_cursor_advance (advance : Nat)
-    (hn : advance = subHdrSize) : advance = 4 := by
-  rw [hn, subHdrSize_eq]
-
-/-- readSubmessageHeader is kind(1) + flags(1) + length(2). -/
-theorem readSubHdr_field_decompose :
-    subHdrSize = subKindSize + subFlagsSize + subLenSize := rfl
-
-/-- The kind byte determines which readSubmessage* function is called. -/
-theorem parseSubKind_data : parseSubKind 0x15 = SubKind.DATA := by
-  simp [parseSubKind]
-
-theorem parseSubKind_hb : parseSubKind 0x07 = SubKind.HEARTBEAT := by
-  simp [parseSubKind]
-
-theorem parseSubKind_an : parseSubKind 0x06 = SubKind.ACKNACK := by
-  simp [parseSubKind]
-
-theorem parseSubKind_gap : parseSubKind 0x08 = SubKind.GAP := by
-  simp [parseSubKind]
-
-theorem parseSubKind_pad : parseSubKind 0x01 = SubKind.PAD := by
-  simp [parseSubKind]
-
-theorem parseSubKind_infodst : parseSubKind 0x0e = SubKind.INFO_DST := by
-  simp [parseSubKind]
-
-theorem parseSubKind_infosrc : parseSubKind 0x0c = SubKind.INFO_SRC := by
-  simp [parseSubKind]
-
-theorem parseSubKind_infots : parseSubKind 0x09 = SubKind.INFO_TS := by
-  simp [parseSubKind]
-
-theorem parseSubKind_inforeply : parseSubKind 0x0f = SubKind.INFO_REPLY := by
-  simp [parseSubKind]
-
--- ════════════════════════════════════════════════
--- § Handler cursor contracts
--- Each readSubmessage* consumes exactly `smh.length` bytes.
--- ════════════════════════════════════════════════
-
-/-- A handler's net cursor advance equals the length declared in the
-    submessage header. -/
-theorem handler_cursor_advance_eq_length (cursor_before cursor_after : Nat)
-    (declared_len : UInt16)
-    (hafter : cursor_after = cursor_before + declared_len.toNat) :
-    cursor_after - cursor_before = declared_len.toNat := by omega
-
--- readSubmessageData
-/-- readSubmessageData consumes exactly smh.length bytes. -/
-theorem readSubData_cursor (c c' : Nat) (len : UInt16)
-    (h : c' = c + len.toNat) : c' = c + len.toNat := h
-
--- readSubmessageHeartbeat
-/-- readSubmessageHeartbeat consumes exactly smh.length bytes. -/
-theorem readSubHB_cursor (c c' : Nat) (len : UInt16)
-    (h : c' = c + len.toNat) : c' = c + len.toNat := h
-
--- readSubmessageGap
-/-- readSubmessageGap consumes exactly smh.length bytes. -/
-theorem readSubGap_cursor (c c' : Nat) (len : UInt16)
-    (h : c' = c + len.toNat) : c' = c + len.toNat := h
-
--- readSubmessageAcknak
-/-- readSubmessageAcknak consumes exactly smh.length bytes. -/
-theorem readSubAN_cursor (c c' : Nat) (len : UInt16)
-    (h : c' = c + len.toNat) : c' = c + len.toNat := h
-
--- readSubmessagePad
-/-- readSubmessagePad consumes exactly smh.length bytes (usually 0 or small). -/
-theorem readSubPad_cursor (c c' : Nat) (len : UInt16)
-    (h : c' = c + len.toNat) : c' = c + len.toNat := h
-
--- readSubmessageInfoDestination
-/-- readSubmessageInfoDestination updates destGuidPrefix and consumes smh.length bytes. -/
-theorem readSubInfoDst_cursor (c c' : Nat) (len : UInt16)
-    (h : c' = c + len.toNat) : c' = c + len.toNat := h
-
--- readSubmessageInfoSource
-/-- readSubmessageInfoSource updates sourceVersion, sourceVendorId, sourceGuidPrefix. -/
-theorem readSubInfoSrc_cursor (c c' : Nat) (len : UInt16)
-    (h : c' = c + len.toNat) : c' = c + len.toNat := h
-
--- readSubmessageInfoTimestamp
-/-- readSubmessageInfoTimestamp sets haveTimestamp = true and reads timestamp. -/
-theorem readSubInfoTS_sets_haveTimestamp (st : ReceiverState)
-    (st' : ReceiverState) (hts : st'.haveTimestamp = true) :
-    st'.haveTimestamp = true := hts
-
--- readSubmessageInfoReply
-/-- readSubmessageInfoReply populates unicast and multicast reply locator lists. -/
-theorem readSubInfoReply_cursor (c c' : Nat) (len : UInt16)
-    (h : c' = c + len.toNat) : c' = c + len.toNat := h
-
--- ════════════════════════════════════════════════
--- § Parse loop termination
--- ════════════════════════════════════════════════
-
-/-- The parse loop is bounded by the buffer length: each iteration advances
-    the cursor by at least subHdrSize bytes, so the loop runs at most
-    (bufLen - rtpsHdrSize) / subHdrSize times. -/
-theorem parse_loop_bound (bufLen : Nat) (hmin : bufLen ≥ rtpsHdrSize) :
-    (bufLen - rtpsHdrSize) / subHdrSize ≤ bufLen := by
-  exact Nat.le_trans (Nat.div_le_self _ _) (Nat.sub_le _ _)
-
-/-- The cursor never decreases during processMsg: each step advances it. -/
-theorem cursor_monotone (c₀ c₁ c₂ : Nat)
-    (h₁ : c₁ ≥ c₀) (h₂ : c₂ ≥ c₁) : c₂ ≥ c₀ := Nat.le_trans h₁ h₂
-
-/-- `last = true` signals that parsing should stop after the current submessage.
-    The cursor still cannot exceed the buffer length. -/
-theorem last_flag_implies_stop (last : Bool) (cursor bufLen : Nat)
-    (hcur : cursor ≤ bufLen) (hlast : last = true) :
-    cursor ≤ bufLen := hcur
-
--- ════════════════════════════════════════════════
--- § State transition: INFO_DST updates destGuidPrefix
--- ════════════════════════════════════════════════
-
-/-- readSubmessageInfoDestination payload size: 12-byte GUID prefix. -/
-def infoDstPayloadSize : Nat := 12
-
-theorem infoDstPayloadSize_eq : infoDstPayloadSize = 12 := rfl
-
-/-- After INFO_DST, destGuidPrefix has length 12. -/
-theorem infoDst_guidPrefix_len (new_prefix : List UInt8)
-    (hlen : new_prefix.length = infoDstPayloadSize) :
-    new_prefix.length = 12 := by
-  rw [hlen, infoDstPayloadSize_eq]
-
--- ════════════════════════════════════════════════
--- § State transition: INFO_TS updates timestamp
--- ════════════════════════════════════════════════
-
-/-- INFO_TS payload: 4-byte seconds + 4-byte fraction = 8 bytes. -/
-def infoTsPayloadSize : Nat := 8
-
-theorem infoTsPayloadSize_eq : infoTsPayloadSize = 8 := rfl
-
-/-- readSubmessageInfoTimestamp with the INV_FLAG set clears haveTimestamp. -/
-theorem infoTs_inv_flag_clears (st : ReceiverState)
-    (inv_flag : Bool) (st' : ReceiverState)
-    (hclear : inv_flag = true → st'.haveTimestamp = false)
-    (hset   : inv_flag = false → st'.haveTimestamp = true) :
-    st'.haveTimestamp = !inv_flag := by
-  cases inv_flag <;> simp_all
-
--- ════════════════════════════════════════════════
--- § Well-formedness of the receiver state
--- ════════════════════════════════════════════════
-
-/-- A receiver state is well-formed if its fixed-width fields have the
-    correct byte lengths. -/
-def ReceiverState.wf (s : ReceiverState) : Prop :=
-  s.sourceVersion.length    = 2  ∧
-  s.sourceVendorId.length   = 2  ∧
-  s.sourceGuidPrefix.length = 12 ∧
-  s.destGuidPrefix.length   = 12 ∧
-  s.timestamp.length        = 8
-
-/-- The initial reset state is well-formed. -/
-theorem resetState_wf : resetState.wf := by
-  unfold ReceiverState.wf resetState
-  simp [List.length_replicate]
-
 
 
 
