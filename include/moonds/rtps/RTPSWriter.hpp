@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "moonds/rtps/Endpoint.hpp"
+#include "moonds/rtps/HistoryCache.hpp"
 
 namespace moonds {
 namespace rtps {

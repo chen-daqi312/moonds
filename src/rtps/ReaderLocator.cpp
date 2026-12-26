@@ -41,7 +41,7 @@ bool ReaderLocator::requested_changes_set(const std::vector<SequenceNumber_t>& s
                                    [&](const CacheChange_t& c) { return c.sequenceNumber == s; });
         if (already) continue;
         CacheChange_t change;
-        if (writerCache.get_change(s, change)) {
+        if (writerCache.get_change(s, &change)) {
             requested_changes.push_back(change);
             added = true;
         }
