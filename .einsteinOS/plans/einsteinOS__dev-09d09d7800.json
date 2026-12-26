@@ -3,7 +3,7 @@
     "host": "cc-cec31dbe-43e5-4ec5-b6cb-c81f4e850e0c-0",
     "pid": 10704,
     "started": "2026-12-25T01:07:15.244726778Z",
-    "renewed": "2026-12-25T23:53:47.328022482Z"
+    "renewed": "2026-12-26T00:10:47.603604645Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -187,6 +187,14 @@
       "text": "merge einsteinOS/dev-09d09d7800-wip-u829a27061d into einsteinOS/dev-09d09d7800: both changed the same lines of CMakeLists.txt\n[THE FILES YOUR VERIFIED TREE AND einsteinOS/dev-09d09d7800 BOTH CHANGED — this attempt continues from your tree with them as einsteinOS/dev-09d09d7800 holds them]\n  CMakeLists.txt — changed on einsteinOS/dev-09d09d7800 since your tree left it by:\nc4a3e7c 12/25 23:40:24 unit u70b2453c2e: CdrMessage.lean, CdrMessageCreator.lean, MessageReceiver.lean [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-25 23:40:06]\n    bebffaa 12/25 22:03:54 unit u2af07f54c6: RtpsMessageTypes.lean, RtpsHeaderEncoding.lean, AckNackSubmessage.lean, GapSubmessage.lean, HeartbeatSubmessage.lean, Da... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-25 22:03:36]\n    a74b180 12/25 20:38:30 unit p3288f12ced:  [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-25 20:38:12]\n  your version, as a diff from einsteinOS/dev-09d09d7800's:\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex 379bff7..c64d059 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -15,10 +15,7 @@ add_library(moonds_rtps\n   src/rtps/GapMsg.cpp\n   src/rtps/HeartbeatMsg.cpp\n   src/rtps/MessageReceiver.cpp\n-  src/rtps/Endpoint.cpp\n-  src/rtps/RTPSWriter.cpp\n-  src/rtps/ReaderLocator.cpp\n-  src/rtps/StatelessWriter.cpp)\n+  src/rtps/HistoryCache.cpp)\n target_include_directories(moonds_rtps PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)\n \n enable_testing()\n@@ -74,24 +71,9 @@ foreach(t test_ubbb67b4172_acknack test_ubbb67b4172_gap test_ubbb67b4172_heartbe\n   add_test(NAME ${t} COMMAND ${t})\n endforeach()\n \n-# unit p3288f12ced: Endpoint, RTPSWriter, ReaderLocator and StatelessWriter\n-add_executable(test_p3288f12ced_port tests/test_p3288f12ced_port.cpp)\n-target_link_libraries(test_p3288f12ced_port moonds_rtps)\n-add_test(NAME test_p3288f12ced_port COMMAND test_p3288f12ced_port)\n-\n-# unit u2af07f54c6: RtpsMessageTypes, RtpsHeaderEncoding, AckNack, Gap, Heartbeat, Data\n-foreach(t test_u2af07f54c6_types test_u2af07f54c6_header_encoding\n-          test_u2af07f54c6_acknack test_u2af07f54c6_gap\n-          test_u2af07f54c6_heartbeat test_u2af07f54c6_data)\n-  ad\n…\n",
       "base_ref": "einsteinOS/dev-09d09d7800-wip-u829a27061d",
       "base_sha": "e4d5f91ced2e5492d3f1eff9feeacb0e1e3b0d29"
+    }
+  },
+  "in_progress": {
+    "u829a27061d": {
+      "kind": "",
+      "text": "",
+      "base_ref": "einsteinOS/dev-09d09d7800-wip-u829a27061d-cont",
+      "base_sha": "801a8266e61a89ac75485b8669a50821e1aaeeb7"
     }
   },
   "infra_fails": 0,
