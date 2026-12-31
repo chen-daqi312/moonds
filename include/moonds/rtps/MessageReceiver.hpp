@@ -189,6 +189,14 @@ private:
     /// on success the read position moves past the 20 header octets.
     bool extractHeader(CDRMessage_t* msg, Header_t* H);
 
+    /// The per-submessage state transitions of the handlers (MessageReceiver.lean, Source semantics):
+    /// INFO_DST sets destGuidPrefix (12 octets); INFO_SRC sets sourceVersion, sourceVendorId and
+    /// sourceGuidPrefix (4 unused + 2 + 2 + 12 octets); INFO_TS sets haveTimestamp and reads the 8-octet
+    /// timestamp, or clears haveTimestamp when the INV flag (bit 1) is set; INFO_REPLY fills the unicast
+    /// reply list and, with the multicast flag (bit 1), the multicast list. A body shorter than its
+    /// payload leaves the state untouched. Every handler's cursor advance is the header's length.
+    void applySubmessage(const DispatchedSubmessage& d);
+
     friend struct MessageReceiverTestAccess;
 };
 
