@@ -15,6 +15,7 @@ add_library(moonds_rtps
   src/rtps/GapMsg.cpp
   src/rtps/HeartbeatMsg.cpp
   src/rtps/MessageReceiver.cpp
+  src/rtps/Participant.cpp
   src/rtps/Endpoint.cpp
   src/rtps/RTPSWriter.cpp
   src/rtps/ReaderLocator.cpp
@@ -141,3 +142,8 @@ foreach(t test_uf25acd142f_history_cache test_uf25acd142f_reader_locator test_uf
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit pcc6bc39690: Participant (Endpoint, RTPSWriter and Participant definitions)
+add_executable(test_pcc6bc39690_participant tests/test_pcc6bc39690_participant.cpp)
+target_link_libraries(test_pcc6bc39690_participant moonds_rtps)
+add_test(NAME test_pcc6bc39690_participant COMMAND test_pcc6bc39690_participant)
