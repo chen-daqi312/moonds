@@ -29,7 +29,8 @@ public:
     static bool initCDRMsg(CDRMessage_t* msg);
 
     // § bounded appends
-    /// Succeeds iff w_pos + n <= max_size; on failure the message is unchanged.
+    /// Succeeds iff written bytes + n <= max_size (CdrMessage.addData: buffer.length + n <= cap);
+    /// appends the bytes and advances the cursor by n. On failure the message is unchanged.
     static bool addData(CDRMessage_t* msg, const octet* data, uint32_t n);
     /// Appends the n bytes in reverse order (same bound as addData).
     static bool addDataReversed(CDRMessage_t* msg, const octet* data, uint32_t n);
@@ -46,12 +47,14 @@ public:
     static bool addInt32(CDRMessage_t* msg, int32_t n);
     /// int64 as its two's-complement pattern: 8 bytes in msg_endian (same bound as addData).
     static bool addInt64(CDRMessage_t* msg, int64_t n);
-    /// Strict guard: fails when w_pos + 4 >= max_size (one stricter than addData).
+    /// Wire size of addSequenceNumberSet: 12 + ceil(numBits / 32) * 4.
+    static uint32_t sequenceNumberSetWireSize(const SequenceNumberSet_t* sns);
+    /// Strict guard: fails when written + 4 >= max_size (one stricter than addData).
     /// On success the four id octets are written verbatim, independent of byte order.
     static bool addEntityId(CDRMessage_t* msg, const EntityId_t* id);
     /// high (int32) then low (uint32): 8 bytes in msg_endian.
     static bool addSequenceNumber(CDRMessage_t* msg, const SequenceNumber_t* sn);
-    /// The 8-byte base then the bitmap tail (numBits as uint32, then one uint32 per bitmap word).
+    /// The 8-byte base, numBits (uint32), then exactly ceil(numBits / 32) bitmap words (missing ones as 0).
     static bool addSequenceNumberSet(CDRMessage_t* msg, const SequenceNumberSet_t* sns);
 
     /// pid (uint16), value length (uint16), then the value octets: 4 + value.size() bytes in msg_endian.
@@ -74,6 +77,17 @@ public:
     /// read. Every parameter advances the cursor by at least 4. Fails (false) when the buffer
     /// ends inside a parameter; the cursor then stays where the failing parameter began.
     static bool readParameterList(CDRMessage_t* msg, std::vector<Parameter_t>* list, int16_t* size);
+
+    /// int64 in msg_endian: the 8 bytes addInt64 writes.
+    static bool readInt64(CDRMessage_t* msg, int64_t* n);
+    /// base, numBits and ceil(numBits / 32) words: what addSequenceNumberSet writes. All or nothing.
+    static bool readSequenceNumberSet(CDRMessage_t* msg, SequenceNumberSet_t* sns);
+
+    // § cursor
+    /// Moves the cursor to `pos` (to read back bytes written there); fails beyond the written bytes.
+    static bool setPos(CDRMessage_t* msg, uint32_t pos);
+    /// Msg.wf: w_pos <= written bytes <= max_size.
+    static bool wellFormed(const CDRMessage_t* msg);
 };
 
 }  // namespace rtps
