@@ -1,0 +1,128 @@
+{
+  "holder": {
+    "host": "tokyo-a1-4c24g",
+    "pid": 897051,
+    "started": "2026-12-31T15:32:59.602126726Z",
+    "renewed": "2026-12-31T23:09:55.903346511Z"
+  },
+  "version": 1,
+  "ref": "eProsima/Fast-DDS",
+  "ref_sha": "dad2d858c5bc6da32f1b2afb9ad628965572bcaa",
+  "theory_hash": "b01fa9203bba",
+  "modules": {
+    "AckNackSubmessage.lean": {
+      "name": "AckNackSubmessage.lean",
+      "hash": "d19cd9e1a227",
+      "bytes": 9591
+    },
+    "CdrMessageCreatorImpl.lean": {
+      "name": "CdrMessageCreatorImpl.lean",
+      "hash": "f7a24e8b0d50",
+      "bytes": 7670
+    },
+    "DebugMakefile.lean": {
+      "name": "DebugMakefile.lean",
+      "hash": "7893c64d5611",
+      "bytes": 5892
+    },
+    "DoxygenDocumentationArtifacts.lean": {
+      "name": "DoxygenDocumentationArtifacts.lean",
+      "hash": "8e7ac71ed988",
+      "bytes": 13780
+    },
+    "GapSubmessage.lean": {
+      "name": "GapSubmessage.lean",
+      "hash": "777468ab2054",
+      "bytes": 8560
+    },
+    "HeartbeatSubmessage.lean": {
+      "name": "HeartbeatSubmessage.lean",
+      "hash": "12097b3b25a3",
+      "bytes": 9461
+    },
+    "HistoryCache.lean": {
+      "name": "HistoryCache.lean",
+      "hash": "d2586fbb1d41",
+      "bytes": 9130
+    },
+    "HistoryCacheSequenceIndex.lean": {
+      "name": "HistoryCacheSequenceIndex.lean",
+      "hash": "cce1ddc9931a",
+      "bytes": 12160
+    },
+    "MessageReceiverInterpreterState.lean": {
+      "name": "MessageReceiverInterpreterState.lean",
+      "hash": "d437cae0fd59",
+      "bytes": 12821
+    },
+    "ParticipantListenRegistry.lean": {
+      "name": "ParticipantListenRegistry.lean",
+      "hash": "3f9719af7f49",
+      "bytes": 14673
+    },
+    "ReaderLocator.lean": {
+      "name": "ReaderLocator.lean",
+      "hash": "c11239373fb3",
+      "bytes": 7313
+    },
+    "ReleaseBuildMakefile.lean": {
+      "name": "ReleaseBuildMakefile.lean",
+      "hash": "8fac1dabdab1",
+      "bytes": 15573
+    },
+    "RtpsMessageWireFormat.lean": {
+      "name": "RtpsMessageWireFormat.lean",
+      "hash": "586ea4fbd8f0",
+      "bytes": 21743
+    },
+    "StatelessWriterReaderLocators.lean": {
+      "name": "StatelessWriterReaderLocators.lean",
+      "hash": "4ae5d16abec3",
+      "bytes": 54827
+    }
+  },
+  "nodes": [
+    {
+      "id": "uaeab11ae8e",
+      "modules": [
+        "StatelessWriterReaderLocators.lean",
+        "ReaderLocator.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u9281ff1ed4",
+      "modules": [
+        "RtpsMessageWireFormat.lean",
+        "CdrMessageCreatorImpl.lean",
+        "AckNackSubmessage.lean",
+        "GapSubmessage.lean",
+        "HeartbeatSubmessage.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u8eae1d3b63",
+      "modules": [
+        "HistoryCache.lean",
+        "HistoryCacheSequenceIndex.lean",
+        "MessageReceiverInterpreterState.lean",
+        "ParticipantListenRegistry.lean"
+      ],
+      "reason": "initial plan"
+    },
+    {
+      "id": "u038ed50d19",
+      "modules": [
+        "DebugMakefile.lean",
+        "ReleaseBuildMakefile.lean",
+        "DoxygenDocumentationArtifacts.lean"
+      ],
+      "reason": "initial plan"
+    }
+  ],
+  "state": {},
+  "fix_attempts": {},
+  "last_failure": {},
+  "infra_fails": 0
+}
