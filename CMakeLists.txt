@@ -116,8 +116,13 @@ add_test(NAME test_p03745736ad_port COMMAND test_p03745736ad_port)
 # unit u0b0549cb82: HistoryCache (25), MessageReceiver (44), DebugBuildMakefile (58),
 # ReleaseBuildMakefile (58) sentences
 foreach(t test_u0b0549cb82_history_cache_sentences test_u0b0549cb82_message_receiver_sentences)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
 # unit ub0f13bf4f2: CdrMessage, CdrMessageCreator and DataSubmessageSerialization theorem tests
-foreach(t test_ub0f13bf4f2_cdr_message test_ub0f13bf4f2_cdr_message_creator test_ub0f13bf4f2_data_serialization)
+foreach(t test_ub0f13bf4f2_cdr_message test_ub0f13bf4f2_cdr_message_creator test_ub0f13bf4f2_data_serialization test_ub0f13bf4f2_data_sentences)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
