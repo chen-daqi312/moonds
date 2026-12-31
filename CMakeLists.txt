@@ -39,7 +39,8 @@ foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage t
           test_p828a0867bd_port
           test_u912dd08698_buffer_sentences
           test_u912dd08698_acknack_sentences
-          test_u912dd08698_data_sentences)
+          test_u912dd08698_data_sentences
+          test_ue7253632fe_acknack_theorems test_ue7253632fe_gap_theorems test_ue7253632fe_heartbeat_theorems test_ue7253632fe_receiver_theorems)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
@@ -164,12 +165,8 @@ target_link_libraries(test_p3825877c06_port moonds_rtps)
 target_include_directories(test_p3825877c06_port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 add_test(NAME test_p3825877c06_port COMMAND test_p3825877c06_port)
 
-# unit u0de454cd6f: one test per ported definition (RtpsMessageTypes, CdrMessage, CdrMessageCreatorInterface/Impl)
-file(GLOB U0DE_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/u0de454cd6f/*.cpp)
-foreach(src ${U0DE_TESTS})
-  get_filename_component(n ${src} NAME_WE)
-  add_executable(test_u0de454cd6f_${n} ${src})
-  target_include_directories(test_u0de454cd6f_${n} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-  target_link_libraries(test_u0de454cd6f_${n} moonds_rtps)
-  add_test(NAME test_u0de454cd6f_${n} COMMAND test_u0de454cd6f_${n})
-endforeach()
+# unit u0d32789f83: one definition test per port row of HistoryCache, ReaderLocator and StatelessWriter
+add_executable(test_u0d32789f83_definitions tests/test_u0d32789f83_definitions.cpp tests/uf25acd142f_main.cpp)
+target_include_directories(test_u0d32789f83_definitions PRIVATE tests)
+target_link_libraries(test_u0d32789f83_definitions moonds_rtps)
+add_test(NAME test_u0d32789f83_definitions COMMAND test_u0d32789f83_definitions)

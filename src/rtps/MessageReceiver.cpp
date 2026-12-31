@@ -155,6 +155,7 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
         msg.msg_endian = d.header.endian;
         d.action = dispatchSubmessage(d.header.id);
         dispatchedList.push_back(d);
+        applySubmessage(d);
         // A skipped submessage lands on the next one (skip_lands_on_next); a handled one is
         // consumed over the same span.
         pos = d.action.handled ? next : skipTo(d.body, d.header);
@@ -162,6 +163,66 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
     }
     lastErr = ReceiverError::None;
     return true;
+}
+
+void MessageReceiver::applySubmessage(const DispatchedSubmessage& d) {
+    if (!d.action.handled) return;
+    const octet* b = msg.buffer.data() + d.body;
+    const size_t n = d.header.length;
+    const Endianness_t e = d.header.endian;
+    auto u32 = [&](const octet* q) -> uint32_t {
+        return e == BIGEND ? (uint32_t(q[0]) << 24 | uint32_t(q[1]) << 16 | uint32_t(q[2]) << 8 | q[3])
+                           : (uint32_t(q[3]) << 24 | uint32_t(q[2]) << 16 | uint32_t(q[1]) << 8 | q[0]);
+    };
+    switch (d.action.handler) {
+        case SubmessageHandler::InfoDst:  // payload: the 12-octet GUID prefix
+            if (n < 12) return;
+            std::copy(b, b + 12, destGuidPrefix.value.begin());
+            haveDestGuidPrefix = true;
+            break;
+        case SubmessageHandler::InfoSrc:  // payload: 4 unused, version 2, vendor 2, prefix 12
+            if (n < 20) return;
+            sourceVersion.major = b[4];
+            sourceVersion.minor = b[5];
+            sourceVendorId.v = {{b[6], b[7]}};
+            std::copy(b + 8, b + 20, sourceGuidPrefix.value.begin());
+            break;
+        case SubmessageHandler::InfoTs:  // INV flag (bit 1): haveTimestamp = false; else 8 octets are read
+            if (d.header.flags & 2u) {
+                haveTimestamp = false;
+                timestamp = TIME_INVALID;
+            } else if (n >= 8) {
+                timestamp.seconds = static_cast<int32_t>(u32(b));
+                timestamp.fraction = u32(b + 4);
+                haveTimestamp = true;
+            }
+            break;
+        case SubmessageHandler::InfoReply: {  // unicast list, then (multicast flag, bit 1) the multicast list
+            auto readList = [&](size_t* off, LocatorList_t* out) -> bool {
+                if (n < *off + 4) return false;
+                const uint32_t count = u32(b + *off);
+                if (count > (n - *off - 4) / 24) return false;
+                LocatorList_t l;
+                size_t o = *off + 4;
+                for (uint32_t i = 0; i < count; ++i, o += 24) {
+                    Locator_t loc;
+                    loc.kind = static_cast<int32_t>(u32(b + o));
+                    loc.port = u32(b + o + 4);
+                    std::copy(b + o + 8, b + o + 24, loc.address.begin());
+                    l.push_back(loc);
+                }
+                *out = l;
+                *off = o;
+                return true;
+            };
+            size_t off = 0;
+            if (!readList(&off, &unicastReplyLocatorList)) return;
+            if (d.header.flags & 2u) readList(&off, &multicastReplyLocatorList);
+            break;
+        }
+        default:  // DATA, GAP, ACKNACK, HEARTBEAT, PAD, INFO_REPLY_IP4: consumed by their length only
+            break;
+    }
 }
 
 bool MessageReceiver::extractHeader(CDRMessage_t* m, Header_t* H) {
