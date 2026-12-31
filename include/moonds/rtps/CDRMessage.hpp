@@ -39,6 +39,8 @@ public:
     static bool addUInt32(CDRMessage_t* msg, uint32_t n);
     /// int32 as its two's-complement pattern, in msg_endian.
     static bool addInt32(CDRMessage_t* msg, int32_t n);
+    /// int64 as its two's-complement pattern: 8 bytes in msg_endian (same bound as addData).
+    static bool addInt64(CDRMessage_t* msg, int64_t n);
     /// Strict guard: fails when w_pos + 4 >= max_size (one stricter than addData).
     /// On success the four id octets are written verbatim, independent of byte order.
     static bool addEntityId(CDRMessage_t* msg, const EntityId_t* id);
@@ -46,6 +48,10 @@ public:
     static bool addSequenceNumber(CDRMessage_t* msg, const SequenceNumber_t* sn);
     /// The 8-byte base then the bitmap tail (numBits as uint32, then one uint32 per bitmap word).
     static bool addSequenceNumberSet(CDRMessage_t* msg, const SequenceNumberSet_t* sns);
+
+    /// pid (uint16), value length (uint16), then the value octets: 4 + value.size() bytes in msg_endian.
+    /// Fails, writing nothing, when they do not fit.
+    static bool addParameter(CDRMessage_t* msg, const Parameter_t* param);
 
     // § cursor-based readers (fail iff fewer bytes than needed remain after w_pos)
     static bool readOctet(CDRMessage_t* msg, octet* o);
@@ -55,6 +61,14 @@ public:
     static bool readData(CDRMessage_t* msg, octet* out, uint32_t n);
     static bool readDataReversed(CDRMessage_t* msg, octet* out, uint32_t n);
     static bool readSequenceNumber(CDRMessage_t* msg, SequenceNumber_t* sn);
+    /// A signed 16-bit value: the same two bytes readUInt16 consumes.
+    static bool readInt16(CDRMessage_t* msg, int16_t* n);
+    /// The four id octets verbatim, whatever the byte order.
+    static bool readEntityId(CDRMessage_t* msg, EntityId_t* id);
+    /// Reads pid/length/value triples until PID_SENTINEL (consumed) and sets *size to the octets
+    /// read. Every parameter advances the cursor by at least 4. Fails (false) when the buffer
+    /// ends inside a parameter; the cursor then stays where the failing parameter began.
+    static bool readParameterList(CDRMessage_t* msg, std::vector<Parameter_t>* list, int16_t* size);
 };
 
 }  // namespace rtps
