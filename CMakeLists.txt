@@ -182,3 +182,12 @@ foreach(src ${U0DE454CD6F_TESTS})
   target_compile_definitions(${t} PRIVATE MOONDS_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# Unit u9281ff1ed4: one test executable per ported definition (tests/test_u9281ff1ed4_*.cpp).
+file(GLOB U9281FF1ED4_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u9281ff1ed4_*.cpp)
+foreach(src ${U9281FF1ED4_TESTS})
+  get_filename_component(t ${src} NAME_WE)
+  add_executable(${t} ${src})
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
