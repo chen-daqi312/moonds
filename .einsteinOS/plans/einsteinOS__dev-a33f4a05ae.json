@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T20:23:29.546372977Z"
+    "renewed": "2026-12-31T21:26:56.481258066Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -170,12 +170,6 @@
   "fix_attempts": {},
   "last_failure": {},
   "in_progress": {
-    "p8e4eba59ce": {
-      "kind": "",
-      "text": "",
-      "base_ref": "einsteinOS/dev-a33f4a05ae-wip-p8e4eba59ce",
-      "base_sha": "e9733d4c4631e9c0dd73be841710f9868591547e"
-    },
     "u38bc2dadba": {
       "kind": "port_count_in_script",
       "text": "port_count_in_script: .einsteinOS/verify/u38bc2dadba/test.sh (line 10) read the port map — the kernel checks .einsteinOS/port/u38bc2dadba.tsv against the 4 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
@@ -193,6 +187,33 @@
       "text": "port_count_in_script: .einsteinOS/verify/u9904e0a709/test.sh (line 14) read the port map — the kernel checks .einsteinOS/port/u9904e0a709.tsv against the 27 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
       "base_ref": "einsteinOS/dev-a33f4a05ae-wip-u9904e0a709",
       "base_sha": "0941b20bb19e17450e1eb917af01b784bfa31f49"
+    }
+  },
+  "passed_pushed": {
+    "p8e4eba59ce": {
+      "pushed": "einsteinOS/dev-a33f4a05ae",
+      "sha": "25f5184121c56177be32a25d24ac0c08485d7f9e",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2026-12-31T21:25:47.280767096Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "f9eb2495-a72d-4dd8-b4f4-f4e0ae5ef2a2",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/p8e4eba59ce.tsv",
+        ".einsteinOS/verify/p8e4eba59ce/build.sh",
+        ".einsteinOS/verify/p8e4eba59ce/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/rtps/RTPSReader.hpp",
+        "include/moonds/rtps/ThreadListen.hpp",
+        "include/moonds/rtps/ThreadSend.hpp",
+        "src/rtps/RTPSReader.cpp",
+        "src/rtps/ThreadListen.cpp",
+        "src/rtps/ThreadSend.cpp",
+        "tests/test_p8e4eba59ce_port.cpp"
+      ]
     }
   },
   "infra_fails": 0,
