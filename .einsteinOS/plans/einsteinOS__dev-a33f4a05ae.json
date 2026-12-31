@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T19:53:27.560808489Z"
+    "renewed": "2026-12-31T19:54:12.338883994Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -148,17 +148,67 @@
       "base_ref": "einsteinOS/dev-a33f4a05ae-wip-u38bc2dadba",
       "base_sha": "dcc55a9e06b3dbabeb13de35411cc7fbab02e5e4"
     },
-    "u9281ff1ed4": {
-      "kind": "port_count_in_script",
-      "text": "port_count_in_script: .einsteinOS/verify/u9281ff1ed4/test.sh (line 6) read the port map — the kernel checks .einsteinOS/port/u9281ff1ed4.tsv against the 34 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
-      "base_ref": "einsteinOS/dev-a33f4a05ae-wip-u9281ff1ed4",
-      "base_sha": "8d88367601292cc7192039e56ce35130f1b18717"
-    },
     "u9904e0a709": {
       "kind": "port_count_in_script",
       "text": "port_count_in_script: .einsteinOS/verify/u9904e0a709/test.sh (line 14) read the port map — the kernel checks .einsteinOS/port/u9904e0a709.tsv against the 27 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
       "base_ref": "einsteinOS/dev-a33f4a05ae-wip-u9904e0a709",
       "base_sha": "0941b20bb19e17450e1eb917af01b784bfa31f49"
+    }
+  },
+  "passed_pushed": {
+    "u9281ff1ed4": {
+      "pushed": "einsteinOS/dev-a33f4a05ae",
+      "sha": "6c6ca4e59573fb91ce8da85d1bf0ec773471b411",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2026-12-31T19:52:37.997293922Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "5d02eb10-d93f-453c-9315-406ca537b13d",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u9281ff1ed4.tsv",
+        ".einsteinOS/verify/u9281ff1ed4/build.sh",
+        ".einsteinOS/verify/u9281ff1ed4/test.sh",
+        "CMakeLists.txt",
+        "tests/test_u9281ff1ed4_cdrmessage.cpp",
+        "tests/test_u9281ff1ed4_cdrmessage_t.cpp",
+        "tests/test_u9281ff1ed4_cdrmessagecreator.cpp",
+        "tests/test_u9281ff1ed4_createheader.cpp",
+        "tests/test_u9281ff1ed4_createmessageacknack.cpp",
+        "tests/test_u9281ff1ed4_createmessagegap.cpp",
+        "tests/test_u9281ff1ed4_createmessageheartbeat.cpp",
+        "tests/test_u9281ff1ed4_createsubmessageacknack.cpp",
+        "tests/test_u9281ff1ed4_createsubmessagegap.cpp",
+        "tests/test_u9281ff1ed4_createsubmessageheader.cpp",
+        "tests/test_u9281ff1ed4_createsubmessageheartbeat.cpp",
+        "tests/test_u9281ff1ed4_ctor.cpp",
+        "tests/test_u9281ff1ed4_default_endian.cpp",
+        "tests/test_u9281ff1ed4_dtor.cpp",
+        "tests/test_u9281ff1ed4_header_t.cpp",
+        "tests/test_u9281ff1ed4_macro_acknack.cpp",
+        "tests/test_u9281ff1ed4_macro_data.cpp",
+        "tests/test_u9281ff1ed4_macro_data_frag.cpp",
+        "tests/test_u9281ff1ed4_macro_gap.cpp",
+        "tests/test_u9281ff1ed4_macro_heartbeat.cpp",
+        "tests/test_u9281ff1ed4_macro_heartbeat_frag.cpp",
+        "tests/test_u9281ff1ed4_macro_info_dst.cpp",
+        "tests/test_u9281ff1ed4_macro_info_reply.cpp",
+        "tests/test_u9281ff1ed4_macro_info_reply_ip4.cpp",
+        "tests/test_u9281ff1ed4_macro_info_src.cpp",
+        "tests/test_u9281ff1ed4_macro_info_ts.cpp",
+        "tests/test_u9281ff1ed4_macro_nack_frag.cpp",
+        "tests/test_u9281ff1ed4_macro_pad.cpp",
+        "tests/test_u9281ff1ed4_submessageheader_t.cpp",
+        "tests/test_u9281ff1ed4_submsgacknack_t.cpp",
+        "tests/test_u9281ff1ed4_submsgdata_t.cpp",
+        "tests/test_u9281ff1ed4_submsggap_t.cpp",
+        "tests/test_u9281ff1ed4_submsgheartbeat_t.cpp",
+        "tests/test_u9281ff1ed4_submsginfots_t.cpp",
+        "tests/u9281ff1ed4_check.hpp",
+        "tests/u9281ff1ed4_submsg.hpp"
+      ]
     }
   },
   "infra_fails": 0,
