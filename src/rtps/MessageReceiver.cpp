@@ -155,18 +155,16 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
         if (!stepSubmessage(msg.buffer.data(), n, pos, &d.header, &d.body, &next, &lastErr)) return false;
         msg.msg_endian = d.header.endian;
         d.action = dispatchSubmessage(d.header.id);
-        dispatchedList.push_back(d);
-        applySubmessage(d);
         // A skipped submessage lands on the next one (skip_lands_on_next); a handled one is
         // consumed over the same span.
         pos = d.action.handled ? next : skipTo(d.body, d.header);
-        // A DATA/GAP/ACKNACK/HEARTBEAT with length 0 is the last one: its body is the rest of the
-        // message and nothing after it is interpreted (walk_stops_at_last).
-        if (d.action.handled && d.header.length == 0 &&
-            (d.action.handler == SubmessageHandler::Data || d.action.handler == SubmessageHandler::Gap ||
-             d.action.handler == SubmessageHandler::AckNack || d.action.handler == SubmessageHandler::Heartbeat))
-            pos = n;
+        // The submessage whose span reaches the end of the message is the one marked last.
+        d.last = pos >= n;
+        dispatchedList.push_back(d);
+        applySubmessage(d);
         msg.w_pos = static_cast<uint32_t>(pos);
+        // walk_stops_at_last: nothing after a submessage marked last is interpreted.
+        if (d.last) break;
     }
     lastErr = ReceiverError::None;
     return true;

@@ -80,5 +80,97 @@ int main() {
     // process_bad_magic: dropped, no state change.
     std::vector<octet> m3 = m1; m3[0] = 'X';
     CHECK(!rx.processMsg(me, addr, m3.data(), static_cast<short>(m3.size())));
+
+    // ---- MessageReceiverInterpreterState ----
+    // process_header_sets_source: a valid header sets source version, vendor and prefix.
+    { MessageReceiver q; std::vector<octet> m = message({SUBMSG_PAD, 1, 0, 0});
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(q.getSourceVersion().major == 2 && q.getSourceVersion().minor == 1);
+      CHECK(q.getSourceVendorId().v[0] == 1 && q.getSourceVendorId().v[1] == 2);
+      for (int i = 0; i < 12; ++i) CHECK(q.getSourceGuidPrefix().value[i] == octet(40 + i));
+      // reset_spec / process_starts_from_reset: destination is this participant, no timestamp.
+      CHECK(q.getDestGuidPrefix() == me && !q.getHaveTimestamp()); }
+    // readHeader_short / process_bad_magic: shorter than the header, or no "RTPS", is dropped.
+    { MessageReceiver q; std::vector<octet> m = message({}); m.resize(19);
+      CHECK(!q.processMsg(me, addr, m.data(), static_cast<short>(m.size()))); CHECK(q.dispatched().empty()); }
+    // step_infoSrc: INFO_SRC replaces version, vendor and prefix, the destination stays.
+    { std::vector<octet> s = {SUBMSG_INFO_SRC, 1, 20, 0, 0, 0, 0, 0, 2, 2, 9, 9};
+      for (int i = 0; i < 12; ++i) s.push_back(static_cast<octet>(60 + i));
+      MessageReceiver q; std::vector<octet> m = message(s);
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(q.getSourceVersion().minor == 2 && q.getSourceVendorId().v[0] == 9);
+      CHECK(q.getSourceGuidPrefix().value[0] == 60 && q.getDestGuidPrefix() == me); }
+    // step_infoTs_set / step_infoTs_invalidate.
+    { std::vector<octet> s = {SUBMSG_INFO_TS, 1, 8, 0, 5, 0, 0, 0, 0, 0, 0, 0,   // set, then
+                              SUBMSG_INFO_TS, 3, 0, 0};                          // invalidate
+      MessageReceiver q; std::vector<octet> m = message(s);
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(!q.getHaveTimestamp() && q.dispatched().size() == 2);
+      std::vector<octet> s1(s.begin(), s.begin() + 12); std::vector<octet> m1 = message(s1);
+      CHECK(q.processMsg(me, addr, m1.data(), static_cast<short>(m1.size())));
+      CHECK(q.getHaveTimestamp() && q.getTimestamp().seconds == 5); }
+    // walk_skip_unknown / walk_skip_pad / walk_delivery_count: PAD and an unknown kind change
+    // nothing; the user submessages reached are each delivered once.
+    { std::vector<octet> s = {SUBMSG_PAD, 1, 0, 0, 0x7F, 1, 2, 0, 0xAA, 0xBB,
+                              SUBMSG_DATA, 1, 0, 0, SUBMSG_GAP, 1, 0, 0};
+      MessageReceiver q; std::vector<octet> m = message(s);
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(q.getDestGuidPrefix() == me && q.dispatched().size() == 4);
+      size_t users = 0;
+      for (const auto& d : q.dispatched())
+          if (d.action.handled && (d.action.handler == SubmessageHandler::Data || d.action.handler == SubmessageHandler::Gap)) ++users;
+      CHECK(users == 2 && !q.dispatched()[1].action.handled);
+      // walk_stops_at_last / walk_end: only the submessage reaching the end is marked last.
+      for (size_t i = 0; i + 1 < q.dispatched().size(); ++i) CHECK(!q.dispatched()[i].last);
+      CHECK(q.dispatched().back().last); }
+    // A zero-length user submessage is not the last one: the walk goes on past it.
+    { std::vector<octet> s = {SUBMSG_DATA, 1, 0, 0, SUBMSG_HEARTBEAT, 1, 0, 0};
+      MessageReceiver q; std::vector<octet> m = message(s);
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(q.dispatched().size() == 2 && !q.dispatched()[0].last && q.dispatched()[1].last); }
+    // infoDst_then_user / forMe_other: after INFO_DST with another prefix the destination is not me;
+    // an unknown prefix afterwards brings it back (step_infoDst_unknown).
+    { std::vector<octet> s = known; s.insert(s.end(), {SUBMSG_DATA, 1, 0, 0});
+      MessageReceiver q; std::vector<octet> m = message(s);
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(!(q.getDestGuidPrefix() == me) && q.getDestGuidPrefix().value[0] == 90);
+      std::vector<octet> s2 = s; s2.insert(s2.end(), unknown.begin(), unknown.end());
+      std::vector<octet> m2b = message(s2);
+      CHECK(q.processMsg(me, addr, m2b.data(), static_cast<short>(m2b.size())));
+      CHECK(q.getDestGuidPrefix() == me); }
+
+    // ---- ParticipantListenRegistry: the remaining sentences ----
+    { GuidPrefix_t pp; pp.value[0] = 8; Participant q(pp);
+      RTPSReader ra(guid(11, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(10)}, {loc(20)});
+      RTPSReader rb(guid(12, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(10)}, {});
+      RTPSReader rc(guid(13, 0x07), NO_KEY, BEST_EFFORT, STATELESS, {loc(30)}, {});
+      CHECK(q.addReader(&ra) == 0 && q.addReader(&rb) == 0 && q.addReader(&rc) == 0);
+      // assignLoc_fresh_one_new: every locator nobody listens on opens exactly one thread.
+      CHECK(q.assignEnpointToListenThreads(&ra, 'R') == 0 && q.listenThreads().size() == 2);
+      // assignLoc_existing_no_new / attach_keeps: loc(10) is reused, ra stays attached.
+      CHECK(q.assignEnpointToListenThreads(&rb, 'R') == 0 && q.listenThreads().size() == 2);
+      CHECK(q.listenThreads()[0]->assocReaders.size() == 2);
+      // assignLoc_locs_preserved / assignAll_mono: existing threads keep locators and endpoints.
+      CHECK(q.assignEnpointToListenThreads(&rc, 'R') == 0 && q.listenThreads().size() == 3);
+      CHECK(q.listenThreads()[0]->locList.size() == 1 && q.listenThreads()[0]->locList[0] == loc(10));
+      CHECK(q.listenThreads()[1]->locList[0] == loc(20) && q.listenThreads()[1]->assocReaders.size() == 1);
+      // A writer on a reader's locator is attached to that thread as a writer, readers untouched.
+      WriterParams wq; wq.unicastLocatorList = {loc(30)};
+      StatelessWriter* wx = q.createStatelessWriter(guid(14, 0x03), wq);
+      CHECK(wx != nullptr && q.listenThreads().size() == 3);
+      CHECK(q.listenThreads()[2]->assocWriters.size() == 1 && q.listenThreads()[2]->assocReaders.size() == 1);
+      // removeEp_keeps_shared_thread / removeEp_keeps_others: removing ra keeps the loc(10)
+      // thread (rb still on it), closes the loc(20) one, and rb, rc and the writer stay.
+      CHECK(q.removeEndpoint(guid(11, 0x04)));
+      CHECK(q.readers().size() == 2 && q.writers().size() == 1 && q.listenThreads().size() == 2);
+      CHECK(q.listenThreads()[0]->locList[0] == loc(10) && q.listenThreads()[0]->assocReaders.size() == 1);
+      CHECK(q.listenThreads()[0]->assocReaders[0] == &rb);
+      // removeEp_gone: a second removal of the same GUID finds nothing.
+      CHECK(!q.removeEndpoint(guid(11, 0x04)) && q.listenThreads().size() == 2);
+      // Removing the writer leaves the loc(30) thread alive for rc (removeEp_threads_live).
+      CHECK(q.removeEndpoint(guid(14, 0x03)) && q.writers().empty() && q.listenThreads().size() == 2);
+      CHECK(q.listenThreads()[1]->assocWriters.empty() && q.listenThreads()[1]->assocReaders.size() == 1);
+      // The last endpoints go: no listen thread is left.
+      CHECK(q.removeEndpoint(guid(12, 0x04)) && q.removeEndpoint(guid(13, 0x07)) && q.listenThreads().empty()); }
     DONE();
 }

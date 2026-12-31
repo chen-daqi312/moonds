@@ -108,6 +108,10 @@ struct DispatchedSubmessage {
     SubmessageHeaderView header;
     size_t body = 0;
     SubmessageAction action;
+    /// Marked last: its span reaches the end of the message, so nothing after it is interpreted
+    /// (theory MessageReceiverInterpreterState, walk_stops_at_last). A zero length keeps its
+    /// meaning from the submessage-header theory (an empty body, the walk goes on).
+    bool last = false;
 };
 
 /// Interprets one received RTPS message. Per-message state: source/destination prefixes,
