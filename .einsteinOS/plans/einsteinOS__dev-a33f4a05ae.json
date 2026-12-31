@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T22:31:13.461948633Z"
+    "renewed": "2026-12-31T22:33:29.822018675Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -147,6 +147,11 @@
       "pass": true,
       "unit_id": "u231f8fea25"
     },
+    "DoxygenDocumentationArtifacts.lean": {
+      "hash": "d3b8c6c984b9",
+      "pass": true,
+      "unit_id": "u38bc2dadba"
+    },
     "GapSubmessage.lean": {
       "hash": "777468ab2054",
       "pass": true,
@@ -220,39 +225,9 @@
       "kind": "review_fail",
       "text": "tsv/test on einsteinOS/dev-a33f4a05ae still have 24 definitions; the 25th, ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE (dev commit 4fd6973), never landed on the branch",
       "base_ref": ""
-    },
-    "u38bc2dadba": {
-      "kind": "merge_conflict",
-      "text": "merge einsteinOS/dev-a33f4a05ae-wip-u38bc2dadba into einsteinOS/dev-a33f4a05ae: both changed the same lines of CMakeLists.txt\n[THE FILES YOUR VERIFIED TREE AND einsteinOS/dev-a33f4a05ae BOTH CHANGED — this attempt continues from your tree with them as einsteinOS/dev-a33f4a05ae holds them]\n  CMakeLists.txt — changed on einsteinOS/dev-a33f4a05ae since your tree left it by:\n7bc844c 12/31 22:09:25 merge einsteinOS/dev-a33f4a05ae into einsteinOS/dev-a33f4a05ae-wip-u40d97b1eb6: the files both changed as einsteinOS/dev-a33f4a05ae holds them, but for the lines both only added, which are kept from each\n    d2142d8 12/31 21:56:22 unit u9904e0a709: HistoryCache.lean, HistoryCacheSequenceIndex.lean, ReaderLocator.lean, StatelessWriterReaderLocators.lean [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 21:54:36]\n    dd8fa40 12/31 21:49:17 merge einsteinOS/dev-a33f4a05ae into einsteinOS/dev-a33f4a05ae-wip-u9904e0a709: the files both changed as einsteinOS/dev-a33f4a05ae holds them, but for the lines both only added, which are kept from each\n    25f5184 12/31 21:26:53 unit p8e4eba59ce:  [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 21:25:47]\n    d9eacb3 12/31 20:23:26 unit u40d97b1eb6: rejected at a done line, parked [compile=pass smoke=fail gate=not judged]\n    6c6ca4e 12/31 19:54:09 unit u9281ff1ed4: AckNackSubmessage.lean, GapSubmessage.lean, HeartbeatSubmessage.lean, RtpsMessageWireFormat.lean, CdrMessageCreatorImpl.... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 19:52:37]\n    0941b20 12/31 19:53:24 unit u9904e0a709: rejected at a done line, parked [compile=pass smoke=pass gate=port_count_in_script]\n  your version, as a diff from einsteinOS/dev-a33f4a05ae's:\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex 4c24d39..4c48567 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -19,9 +19,6 @@ add_library(moonds_rtps\n   src/rtps/Participant.cpp\n   src/rtps/Endpoint.cpp\n   src/rtps/RTPSWriter.cpp\n-  src/rtps/RTPSReader.cpp\n-  src/rtps/ThreadSend.cpp\n-  src/rtps/ThreadListen.cpp\n   src/rtps/ReaderLocator.cpp\n   src/rtps/StatelessWriter.cpp\n   src/rtps/HistoryCache.cpp)\n@@ -43,7 +40,6 @@ foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage t\n           test_u912dd08698_buffer_sentences\n           test_u912dd08698_acknack_sentences\n           test_u912dd08698_data_sentences\n-          test_u40d97b1eb6_port\n           test_ue7253632fe_acknack_theorems test_ue7253632fe_gap_theorems test_ue7253632fe_heartbeat_theorems test_ue7253632fe_receiver_theorems)\n   add_executable(${t} tests/${t}.cpp)\n   target_link_libraries(${t} moonds_rtps)\n@@ -187,20 +183,13 @@ foreach(src ${U0DE454CD6F_TESTS})\n   add_test(NAME ${t} COMMAND ${t})\n endforeach()\n \n-# Unit u9281ff1ed4: one test executable per ported definition (tests/test_u9281ff1ed4_*.cpp).\n-file(GLOB U9281FF1ED4_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u9281ff1ed4_*.cpp)\n-\n…\n",
-      "base_ref": "einsteinOS/dev-a33f4a05ae-wip-u38bc2dadba",
-      "base_sha": "9b2ba31a45d3ac752afc929c8f5c1168d7014de6"
-    }
-  },
-  "passed_pushed": {
-    "u38bc2dadba": {
-      "pushed": "einsteinOS/dev-a33f4a05ae",
-      "sha": "b2a44d5164672175081f7009c9c17e918a112fb8",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2026-12-31T22:29:05.671824471Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "8ed92f5a-79b5-41df-b3b9-55c4824fb450",
-        "smoke": "pass"
-      },
-      "changed": [
-        "CMakeLists.txt"
-      ]
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "u38bc2dadba": {
-      "compile": "pass",
-      "dev_conv": "8ed92f5a-79b5-41df-b3b9-55c4824fb450",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p31b375833d",
@@ -295,6 +270,7 @@
     "pee4a72ad1b": true
   },
   "verify_seen": {
+    "p31b375833d": true,
     "p8e4eba59ce": true,
     "pee4a72ad1b": true,
     "u38bc2dadba": true,
