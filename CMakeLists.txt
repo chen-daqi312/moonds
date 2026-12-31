@@ -163,3 +163,9 @@ add_executable(test_p3825877c06_port tests/test_p3825877c06_port.cpp)
 target_link_libraries(test_p3825877c06_port moonds_rtps)
 target_include_directories(test_p3825877c06_port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 add_test(NAME test_p3825877c06_port COMMAND test_p3825877c06_port)
+
+# unit u0d32789f83: one definition test per port row of HistoryCache, ReaderLocator and StatelessWriter
+add_executable(test_u0d32789f83_definitions tests/test_u0d32789f83_definitions.cpp tests/uf25acd142f_main.cpp)
+target_include_directories(test_u0d32789f83_definitions PRIVATE tests)
+target_link_libraries(test_u0d32789f83_definitions moonds_rtps)
+add_test(NAME test_u0d32789f83_definitions COMMAND test_u0d32789f83_definitions)
