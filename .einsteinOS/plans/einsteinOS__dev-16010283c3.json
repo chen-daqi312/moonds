@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 648334,
     "started": "2026-12-31T06:43:40.899620768Z",
-    "renewed": "2026-12-31T09:47:08.959933232Z"
+    "renewed": "2026-12-31T09:47:17.954992085Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -118,5 +118,40 @@
   "state": {},
   "fix_attempts": {},
   "last_failure": {},
-  "infra_fails": 0
+  "infra_fails": 0,
+  "port_units": [
+    {
+      "id": "p3825877c06",
+      "modules": null,
+      "reason": "port: reference files of include/eprosimartps no theory unit covers",
+      "sources": [
+        "include/eprosimartps/Endpoint.h",
+        "include/eprosimartps/Participant.h",
+        "include/eprosimartps/RTPSWriter.h",
+        "include/eprosimartps/eprosimartps_version.h",
+        "include/eprosimartps/rtps_all.h"
+      ]
+    },
+    {
+      "id": "pee4a72ad1b",
+      "modules": null,
+      "reason": "port: reference files of include/eprosimartps/common no theory unit covers",
+      "sources": [
+        "include/eprosimartps/common/CacheChange.h",
+        "include/eprosimartps/common/colors.h",
+        "include/eprosimartps/common/rtps_error_codes.h"
+      ]
+    },
+    {
+      "id": "pcc6bc39690",
+      "modules": null,
+      "reason": "port: reference files of src/cpp no theory unit covers",
+      "sources": [
+        "src/cpp/Endpoint.cpp",
+        "src/cpp/Participant.cpp",
+        "src/cpp/RTPSWriter.cpp"
+      ]
+    }
+  ],
+  "gates": "build+test+gpu+isa+port+integration"
 }
