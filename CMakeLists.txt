@@ -157,3 +157,9 @@ foreach(t test_u2689cc8e8f_cdr_message test_u2689cc8e8f_creator_interface test_u
   target_compile_definitions(${t} PRIVATE MOONDS_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit p3825877c06: port rows for Endpoint, Participant, RTPSWriter, WriterParams, version macros, Endianness_t
+add_executable(test_p3825877c06_port tests/test_p3825877c06_port.cpp)
+target_link_libraries(test_p3825877c06_port moonds_rtps)
+target_include_directories(test_p3825877c06_port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+add_test(NAME test_p3825877c06_port COMMAND test_p3825877c06_port)
