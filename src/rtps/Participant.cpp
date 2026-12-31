@@ -20,6 +20,11 @@ Participant::Participant(const GuidPrefix_t& prefix) : guidPrefix(prefix), sendS
 }
 
 Participant::~Participant() {
+    // Endpoints that outlive the participant must not point at it.
+    for (Endpoint* e : writerList)
+        if (e->participant == this) e->participant = nullptr;
+    for (Endpoint* e : readerList)
+        if (e->participant == this) e->participant = nullptr;
     if (sendSocket >= 0) {
         ::close(sendSocket);
         sendSocket = -1;
@@ -56,12 +61,14 @@ bool Participant::isReaderKind(const Endpoint& e) {
 int Participant::addWriter(Endpoint* w) {
     if (w == nullptr || !isWriterKind(*w)) return ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE;
     writerList.push_back(w);
+    w->participant = this;
     return 0;
 }
 
 int Participant::addReader(Endpoint* r) {
     if (r == nullptr || !isReaderKind(*r)) return ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE;
     readerList.push_back(r);
+    r->participant = this;
     return 0;
 }
 
@@ -139,6 +146,11 @@ bool Participant::removeEndpoint(const GUID_t& guid) {
     const bool wasReader = std::any_of(readerList.begin(), readerList.end(), matches);
     // Absent: false, nothing changes (removeEp_absent).
     if (!wasWriter && !wasReader) return false;
+    // The removed endpoints no longer belong to this participant.
+    for (Endpoint* e : writerList)
+        if (matches(e) && e->participant == this) e->participant = nullptr;
+    for (Endpoint* e : readerList)
+        if (matches(e) && e->participant == this) e->participant = nullptr;
     writerList.erase(std::remove_if(writerList.begin(), writerList.end(), matches), writerList.end());
     readerList.erase(std::remove_if(readerList.begin(), readerList.end(), matches), readerList.end());
     // Detach everywhere by filtering, then close threads left with no writer and no reader.
