@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T23:20:54.11946139Z"
+    "renewed": "2026-12-31T23:23:14.225194004Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -157,16 +157,45 @@
         "tests/test_u9281ff1ed4_sentences_heartbeat.cpp",
         "tests/test_u9281ff1ed4_sentences_wireformat.cpp"
       ]
+    },
+    "uaeab11ae8e": {
+      "pushed": "einsteinOS/dev-f440a63a67",
+      "sha": "2cdd93b43ee5cfccc8d1dd3f90fb445b2a712c8e",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2026-12-31T23:22:18.585578208Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "978f36f1-8e14-4b69-8073-3d90670fa99c",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/uaeab11ae8e.tsv",
+        ".einsteinOS/verify/uaeab11ae8e/build.sh",
+        ".einsteinOS/verify/uaeab11ae8e/test.sh",
+        "CMakeLists.txt",
+        "tests/uaeab11ae8e/01_ReaderLocator.cpp",
+        "tests/uaeab11ae8e/02_StatelessWriter.cpp",
+        "tests/uaeab11ae8e/03_ReaderLocator__ReaderLocator.cpp",
+        "tests/uaeab11ae8e/04_ReaderLocator__next_requested_change.cpp",
+        "tests/uaeab11ae8e/05_ReaderLocator__next_unsent_change.cpp",
+        "tests/uaeab11ae8e/06_ReaderLocator__remove_requested_change.cpp",
+        "tests/uaeab11ae8e/07_ReaderLocator__remove_unsent_change.cpp",
+        "tests/uaeab11ae8e/08_ReaderLocator__requested_changes_set.cpp",
+        "tests/uaeab11ae8e/09_ReaderLocator__dtor_ReaderLocator.cpp",
+        "tests/uaeab11ae8e/10_StatelessWriter__StatelessWriter.cpp",
+        "tests/uaeab11ae8e/11_StatelessWriter__init.cpp",
+        "tests/uaeab11ae8e/12_StatelessWriter__reader_locator_add.cpp",
+        "tests/uaeab11ae8e/13_StatelessWriter__reader_locator_remove.cpp",
+        "tests/uaeab11ae8e/14_StatelessWriter__unsent_change_add.cpp",
+        "tests/uaeab11ae8e/15_StatelessWriter__unsent_changes_not_empty.cpp",
+        "tests/uaeab11ae8e/16_StatelessWriter__unsent_changes_reset.cpp",
+        "tests/uaeab11ae8e/17_StatelessWriter__dtor_StatelessWriter.cpp",
+        "tests/uaeab11ae8e/common.hpp"
+      ]
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "u9281ff1ed4": {
-      "compile": "pass",
-      "dev_conv": "abc154aa-0ca3-465a-979c-f8d0b8d1db4d",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p31b375833d",
