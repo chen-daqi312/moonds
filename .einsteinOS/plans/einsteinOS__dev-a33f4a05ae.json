@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T19:49:28.96910724Z"
+    "renewed": "2026-12-31T19:53:15.462474966Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -195,7 +195,8 @@
   ],
   "verify_seen": {
     "u38bc2dadba": true,
-    "u9281ff1ed4": true
+    "u9281ff1ed4": true,
+    "u9904e0a709": true
   },
   "gates": "build+test+gpu+isa+port+integration"
 }
