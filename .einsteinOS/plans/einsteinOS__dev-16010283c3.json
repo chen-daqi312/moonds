@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 648334,
     "started": "2026-12-31T06:43:40.899620768Z",
-    "renewed": "2026-12-31T10:28:28.152123793Z"
+    "renewed": "2026-12-31T10:36:47.888431725Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -227,6 +227,7 @@
     "pee4a72ad1b": true
   },
   "verify_seen": {
+    "p3825877c06": true,
     "pee4a72ad1b": true,
     "u2689cc8e8f": true,
     "uf25acd142f": true
