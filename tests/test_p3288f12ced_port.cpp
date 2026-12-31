@@ -175,27 +175,25 @@ int main() {
         CHECK(sw.reader_locator_add(makeLoc(2, 1), false));  // can be added again
     }
 
-    // StatelessWriter::unsent_changes_reset: every locator's unsent list becomes the whole history, in order.
+    // StatelessWriter::unsent_changes_reset: every locator's unsent list becomes the whole history, in order,
+    // and is sent at once.
     {
         StatelessWriter sw(makeGuid(), NO_KEY, BEST_EFFORT, LocatorList_t{}, LocatorList_t{}, true, 4);
+        std::vector<int64_t> got;
+        sw.send_fn = [&](const Locator_t& l, const CDRMessage_t&) { got.push_back(l.port); return true; };
         sw.unsent_changes_reset();  // no locators: nothing happens
+        CHECK(got.empty());
         sw.reader_locator_add(makeLoc(1, 1), false);
         sw.reader_locator_add(makeLoc(2, 1), true);
         InstanceHandle_t h{};
         for (int i = 0; i < 3; ++i) sw.writer_cache.add_change(sw.new_change(ALIVE, {octet(i)}, h));
+        CHECK(got.size() == 6);
         sw.unsent_changes_reset();
-        for (const ReaderLocator& rl : sw.reader_locators) {
-            CHECK(rl.unsent_changes.size() == 3);
-            CHECK(toInt64(rl.unsent_changes[0].sequenceNumber) == 1 && toInt64(rl.unsent_changes[2].sequenceNumber) == 3);
-        }
-        CacheChange_t out;
-        CHECK(sw.reader_locators[0].next_unsent_change(out) && toInt64(out.sequenceNumber) == 1);
-        CHECK(sw.reader_locators[0].unsent_changes.size() == 2);
-        sw.unsent_changes_reset();  // sent changes become unsent again
-        CHECK(sw.reader_locators[0].unsent_changes.size() == 3);
+        CHECK(got.size() == 12);
+        for (const ReaderLocator& rl : sw.reader_locators) CHECK(rl.unsent_changes.empty());
         CHECK(sw.writer_cache.remove_change(sn(2)));
         sw.unsent_changes_reset();
-        CHECK(sw.reader_locators[1].unsent_changes.size() == 2);
+        CHECK(got.size() == 16);
         CHECK(sw.reader_locators[0].requested_changes.empty());
     }
 

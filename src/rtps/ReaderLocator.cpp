@@ -38,12 +38,42 @@ bool eraseFirst(std::vector<CacheChange_t>& list, const SequenceNumber_t& s) {
 }
 }  // namespace
 
+const CacheChange_t* ReaderLocator::select_next_change(const std::vector<CacheChange_t>& list) {
+    const CacheChange_t* p = nullptr;
+    if (list.empty()) return p;
+    SequenceNumber_t m = list.front().sequenceNumber;
+    for (const CacheChange_t& x : list) {
+        // "if m > x then scan x (some x) xs else scan m p xs": strictly smaller only.
+        if (x.sequenceNumber < m) {
+            m = x.sequenceNumber;
+            p = &x;
+        }
+    }
+    return p;
+}
+
 bool ReaderLocator::next_requested_change(CacheChange_t& change) {
     return takeLowest(requested_changes, change);
 }
 
+bool ReaderLocator::next_requested_change(const CacheChange_t* change) {
+    // next_empty / next_empty_no_pointer: empty list -> false, nothing assigned.
+    if (requested_changes.empty()) return false;
+    // next_nonempty: the scan result goes to the by-value parameter only.
+    change = select_next_change(requested_changes);
+    static_cast<void>(change);
+    return true;
+}
+
 bool ReaderLocator::next_unsent_change(CacheChange_t& change) {
     return takeLowest(unsent_changes, change);
+}
+
+bool ReaderLocator::next_unsent_change(const CacheChange_t* change) {
+    if (unsent_changes.empty()) return false;
+    change = select_next_change(unsent_changes);
+    static_cast<void>(change);
+    return true;
 }
 
 bool ReaderLocator::remove_requested_change(const SequenceNumber_t& seqNum) { return eraseFirst(requested_changes, seqNum); }

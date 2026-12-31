@@ -15,7 +15,15 @@ StatelessWriter::StatelessWriter(const GUID_t& guid_, TopicKind_t topicKind_, Re
                                  std::size_t historyDepth)
     : RTPSWriter(guid_, topicKind_, reliabilityKind_, STATELESS, unicastLocatorList_, multicastLocatorList_,
                  pushMode_, historyDepth),
-      reader_locators() {}
+      reader_locators() {
+    // Both constructors finish through init, so every StatelessWriter satisfies init_spec.
+    WriterParams p;
+    p.topicKind = topicKind_;
+    p.reliabilityKind = reliabilityKind_;
+    p.pushMode = pushMode_;
+    p.historySize = historyDepth;
+    init(p);
+}
 
 namespace {
 WriterParams asStateless(WriterParams params) {
@@ -25,7 +33,26 @@ WriterParams asStateless(WriterParams params) {
 }  // namespace
 
 StatelessWriter::StatelessWriter(const GUID_t& guid_, const WriterParams& params)
-    : RTPSWriter(guid_, asStateless(params)), reader_locators() {}
+    : RTPSWriter(guid_, asStateless(params)), reader_locators() {
+    init(params);
+}
+
+void StatelessWriter::init(const WriterParams& params) {
+    // init_spec: params copied ...
+    pushMode = params.pushMode;
+    heartbeatPeriod = params.heartbeatPeriod;
+    nackResponseDelay = params.nackResponseDelay;
+    nackSuppressionDuration = params.nackSuppressionDuration;
+    resendDataPeriod = params.resendDataPeriod;
+    // ... cacheCapacity = historySize ...
+    writer_cache.reserve_capacity(params.historySize);
+    // ... lastChangeSequenceNumber = 0 ...
+    lastChangeSequenceNumber = SequenceNumber_t();
+    // ... stateType = stateless ...
+    stateKind = STATELESS;
+    // ... cacheOwnedBySelf (owner_stable: the cache's back-reference is this writer).
+    writer_cache.rtpswriter = this;
+}
 
 bool StatelessWriter::reader_locator_add(const Locator_t& locator, bool expectsInlineQos) {
     for (const ReaderLocator& rl : reader_locators)
@@ -46,21 +73,32 @@ bool StatelessWriter::reader_locator_remove(const Locator_t& locator) {
 }
 
 void StatelessWriter::unsent_changes_reset() {
+    // resetUnsent: every locator's queue becomes the whole cache, in cache order ...
     for (ReaderLocator& rl : reader_locators) rl.unsent_changes = writer_cache.changes;
+    // ... then sends: locators x cache-size messages (resetUnsent_sends_all, resetUnsent_count).
+    unsent_changes_not_empty();
 }
 
-void StatelessWriter::unsent_change_add(const CacheChange_t& change) {
-    // The change goes last into the unsent list of every reader locator.
-    for (ReaderLocator& rl : reader_locators) rl.unsent_changes.push_back(change);
+void StatelessWriter::unsent_change_add(const SequenceNumber_t& seqNum) {
+    // addUnsent: the change is looked up in the cache into an initialised object (the reference passes an
+    // uninitialised pointer here); only a change the cache actually holds is queued (addUnsent_absent).
+    CacheChange_t change;
+    if (writer_cache.get_change(seqNum, &change)) {
+        // It goes last into the unsent list of every reader locator.
+        for (ReaderLocator& rl : reader_locators) rl.unsent_changes.push_back(change);
+    }
+    // "then sends" (addUnsent_sends): everything queued goes out now.
+    unsent_changes_not_empty();
 }
 
 void StatelessWriter::unsent_changes_not_empty() {
     // sendMutex is held for the whole loop and released when the guard goes out of scope.
     std::lock_guard<std::mutex> guard(sendMutex);
     for (ReaderLocator& rl : reader_locators) {
-        CacheChange_t change;
-        // next_unsent_change takes the change off the list, so the loop ends once the locator is caught up.
-        while (rl.next_unsent_change(change)) {
+        // drain / drain_order: the queue goes out in the order the changes were queued.
+        for (const CacheChange_t& change : rl.unsent_changes) {
+            // mkData: data and endianness flags set, no inline QoS, no key, reader ENTITYID_UNKNOWN,
+            // writer the writer's entity id, the change's sequence number and payload (drain_wellformed).
             SubmsgData_t data;
             data.endiannessFlag = true;
             data.dataFlag = true;
@@ -76,8 +114,11 @@ void StatelessWriter::unsent_changes_not_empty() {
             CDRMessage_t msg;
             CDRMessageCreator::initCDRMsg(&msg);
             if (!CDRMessageCreator::createMessageData(&msg, guid.guidPrefix, &data)) continue;
+            // drain_count / drain_sends: exactly one message per (locator, queued change).
             if (send_fn) send_fn(rl.locator, msg);
         }
+        // drain_empties: afterwards the locator has no unsent changes (drain_idempotent).
+        rl.unsent_changes.clear();
     }
 }
 

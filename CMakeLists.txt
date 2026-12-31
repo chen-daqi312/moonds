@@ -194,3 +194,12 @@ foreach(src ${U9281FF1ED4_TESTS})
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit u9904e0a709: one test per theory module (HistoryCache, HistoryCacheSequenceIndex, ReaderLocator,
+# StatelessWriterReaderLocators)
+foreach(t test_u9904e0a709_history_cache test_u9904e0a709_history_cache_sequence_index test_u9904e0a709_reader_locator test_u9904e0a709_stateless_writer)
+  add_executable(${t} tests/${t}.cpp tests/uf25acd142f_main.cpp)
+  target_include_directories(${t} PRIVATE tests)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
