@@ -88,7 +88,7 @@ UTEST(u0d3_history_cache_get_seq_num_min) {
 UTEST(u0d3_history_cache_remove_change) {
     HistoryCache c(5);
     CHECK(!c.remove_change(sn(1)));
-    c.add_change(chg(1)); c.add_change(chg(2)); c.add_change(chg(1)); c.add_change(chg(6));
+    c.changes = {chg(1), chg(2), chg(1), chg(6)};  // duplicates: add_change would refuse the second 1
     CHECK(!c.remove_change(sn(40)) && c.changes.size() == 4);
     CHECK(c.remove_change(sn(1)) && c.changes.size() == 3);
     CHECK(toInt64(c.changes[0].sequenceNumber) == 2 && toInt64(c.changes[1].sequenceNumber) == 1);
@@ -225,18 +225,20 @@ UTEST(u0d3_stateless_writer_reader_locator_remove) {
     CHECK(!w.reader_locator_remove(loc(1)));
 }
 
-// StatelessWriter::unsent_change_add: the change goes last into every locator's unsent list; the cache is
-// the one that tells the writer, so adding to the history reaches every locator too.
+// StatelessWriter::unsent_change_add: a cached sequence number is queued for every locator and sent; the
+// cache is the one that tells the writer, so adding to the history reaches (and is sent to) every locator.
 UTEST(u0d3_stateless_writer_unsent_change_add) {
     StatelessWriter w(mkguid(), NO_KEY, BEST_EFFORT, LocatorList_t(), LocatorList_t(), true, 5);
+    int sent = 0;
+    w.send_fn = [&](const Locator_t&, const CDRMessage_t&) { ++sent; return true; };
     w.reader_locator_add(loc(1), false); w.reader_locator_add(loc(2), false);
     w.reader_locators[0].unsent_changes = {chg(4)};
-    w.unsent_change_add(chg(5));
-    CHECK(w.reader_locators[0].unsent_changes.size() == 2);
-    CHECK(toInt64(w.reader_locators[0].unsent_changes.back().sequenceNumber) == 5);
-    CHECK(w.reader_locators[1].unsent_changes.size() == 1);
+    w.writer_cache.changes = {chg(5)};
+    w.unsent_change_add(chg(5).sequenceNumber);
+    CHECK(sent == 3);
+    CHECK(w.reader_locators[0].unsent_changes.empty() && w.reader_locators[1].unsent_changes.empty());
     CHECK(w.writer_cache.add_change(chg(6)));
-    CHECK(w.reader_locators[1].unsent_changes.size() == 2);
+    CHECK(sent == 5);
 }
 
 // StatelessWriter::unsent_changes_not_empty: one Data message per unsent change per locator, lists drained,
@@ -254,17 +256,17 @@ UTEST(u0d3_stateless_writer_unsent_changes_not_empty) {
     w.sendMutex.unlock();
 }
 
-// StatelessWriter::unsent_changes_reset: every locator's unsent list becomes the whole cache, in order.
+// StatelessWriter::unsent_changes_reset: every locator gets the whole cache again, which is then sent.
 UTEST(u0d3_stateless_writer_unsent_changes_reset) {
     StatelessWriter w(mkguid(), NO_KEY, BEST_EFFORT, LocatorList_t(), LocatorList_t(), true, 5);
+    std::vector<int64_t> sns;
+    w.send_fn = [&](const Locator_t&, const CDRMessage_t&) { sns.push_back(0); return true; };
     w.reader_locator_add(loc(1), false); w.reader_locator_add(loc(2), false);
     w.reader_locators[0].unsent_changes = {chg(40)};
     w.writer_cache.changes = {chg(1), chg(2), chg(3)};
     w.unsent_changes_reset();
-    for (const auto& l : w.reader_locators) {
-        CHECK(l.unsent_changes.size() == 3);
-        CHECK(toInt64(l.unsent_changes[0].sequenceNumber) == 1 && toInt64(l.unsent_changes[2].sequenceNumber) == 3);
-    }
+    CHECK(sns.size() == 6);
+    for (const auto& l : w.reader_locators) CHECK(l.unsent_changes.empty());
 }
 
 // StatelessWriter::~StatelessWriter: virtual through RTPSWriter; the locators are dropped with the writer.
