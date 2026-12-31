@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T23:02:49.219494107Z"
+    "renewed": "2026-12-31T23:07:22.145021977Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -227,50 +227,7 @@
       "base_ref": ""
     }
   },
-  "passed_pushed": {
-    "p31b375833d": {
-      "pushed": "einsteinOS/dev-a33f4a05ae",
-      "sha": "dcdb177d490aac592dae03b4988fad8776c5d41f",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2026-12-31T23:01:30.149702934Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "ae8a0e34-bcf6-46a7-935b-73ba9acc5e36",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/p31b375833d.tsv",
-        ".einsteinOS/verify/p31b375833d/build.sh",
-        ".einsteinOS/verify/p31b375833d/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/rtps/Endpoint.hpp",
-        "include/moonds/rtps/ThreadListen.hpp",
-        "include/moonds/rtps/rtps_all.hpp",
-        "src/rtps/Participant.cpp",
-        "src/rtps/ThreadListen.cpp",
-        "tests/p31b375833d/01_Endpoint.cpp",
-        "tests/p31b375833d/02_Participant.cpp",
-        "tests/p31b375833d/03_ThreadListen_from_Endpoint.cpp",
-        "tests/p31b375833d/04_RTPSReader.cpp",
-        "tests/p31b375833d/05_RTPSWriter.cpp",
-        "tests/p31b375833d/06_ThreadListen_RTPSReader.cpp",
-        "tests/p31b375833d/07_ThreadListen_RTPSWriter.cpp",
-        "tests/p31b375833d/08_ThreadListen.cpp",
-        "tests/p31b375833d/09_ThreadSend.cpp",
-        "tests/p31b375833d/10_Endianness_t.cpp",
-        "tests/p31b375833d/common.hpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "p31b375833d": {
-      "compile": "pass",
-      "dev_conv": "ae8a0e34-bcf6-46a7-935b-73ba9acc5e36",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p31b375833d",
@@ -309,6 +266,7 @@
     }
   ],
   "port_pass": {
+    "p31b375833d": true,
     "p8e4eba59ce": true,
     "pee4a72ad1b": true
   },
