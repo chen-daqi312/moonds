@@ -769,1038 +769,6 @@ theorem addRead_entityId_size_eq : entityIdWireSize = 4 := rfl
 theorem addRead_seqNum_size_eq  : seqNumWireSize = 8 := rfl
 
 
-## FILE: /mnt/user-data/outputs/CdrMessageCreator.lean
-/-!
-# MODULE: cdr_message_creator
-SOURCES: include/eprosimartps/CDRMessageCreator.h
-Formalises the CDRMessageCreator: a stateful helper that serialises complete
-RTPS messages (Header + one Submessage) into a CDRMessage buffer.
-
-## Source semantics
-- An RTPS Header is 20 bytes: 4-byte magic "RTPS", 2-byte ProtocolVersion,
-  2-byte VendorId, 12-byte GuidPrefix.
-- A SubmessageHeader is 4 bytes: 1-byte kind, 1-byte flags, 2-byte length.
-- `createHeader`     : writes the RTPS header into msg; advances cursor by 20.
-- `createSubmessageHeader` : writes a 4-byte submessage header; advances by 4.
-- `createMessageData`  = createHeader + createSubmessageData;
-  the Data submessage body is: 2 extraFlags + 2 octetsToInlineQos +
-  4 readerEntityId + 4 writerEntityId + 8 writerSequenceNumber = 20 bytes minimum,
-  plus optional inline-QoS and serialised payload.
-- `createMessageHeartbeat` = createHeader + createSubmessageHeartbeat;
-  the Heartbeat body is: 4 readerEntityId + 4 writerEntityId +
-  8 firstSN + 8 lastSN + 4 count = 28 bytes (fixed).
-- `createMessageAcknack` = createHeader + createSubmessageAcknack;
-  the AckNack body is: 4 readerEntityId + 4 writerEntityId +
-  SequenceNumberSet (≥ 12) + 4 count ≥ 24 bytes.
-- `createMessageGap` = createHeader + createSubmessageGap;
-  the Gap body is: 4 readerEntityId + 4 writerEntityId +
-  8 gapStart + SequenceNumberSet (≥ 12) ≥ 28 bytes.
-
-## Form template identifiers
-CDRMessage_t → Msg, GuidPrefix_t → GuidPrefix, Header_t → Hdr,
-SubmessageHeader_t → SubHdr, SubmsgData_t → DataSub,
-SubmsgHeartbeat_t → HBSub, SubmsgAcknack_t → ANSub, SubmsgGap_t → GapSub
--/
-
--- ════════════════════════════════════════════════
--- § Wire-format size constants
--- ════════════════════════════════════════════════
-
-/-- 4-byte RTPS magic ("RTPS"). -/
-def magicSize       : Nat := 4
-/-- 2-byte protocol version (major.minor). -/
-def protoVersionSize : Nat := 2
-/-- 2-byte vendor identifier. -/
-def vendorIdSize    : Nat := 2
-/-- 12-byte GUID prefix. -/
-def guidPrefixSize  : Nat := 12
-/-- RTPS Header = magic + protoVersion + vendorId + guidPrefix. -/
-def rtpsHeaderSize  : Nat :=
-  magicSize + protoVersionSize + vendorIdSize + guidPrefixSize
-
-/-- 1-byte submessage kind. -/
-def submsgKindSize  : Nat := 1
-/-- 1-byte submessage flags byte. -/
-def submsgFlagsSize : Nat := 1
-/-- 2-byte submessage body length field. -/
-def submsgLenSize   : Nat := 2
-/-- SubmessageHeader = kind + flags + length. -/
-def submsgHdrSize   : Nat :=
-  submsgKindSize + submsgFlagsSize + submsgLenSize
-
-/-- EntityId_t = 3-byte key + 1-byte kind. -/
-def entityIdSize    : Nat := 4
-/-- SequenceNumber_t = 4-byte high + 4-byte low. -/
-def seqNumSize      : Nat := 8
-/-- SequenceNumberSet_t minimum: 8-byte base + 4-byte numBits. -/
-def seqNumSetMinSize : Nat := 12
-
--- ════════════════════════════════════════════════
--- § Computed size facts
--- ════════════════════════════════════════════════
-
-/-- The RTPS Header is exactly 20 bytes. -/
-theorem rtpsHeaderSize_eq : rtpsHeaderSize = 20 := by
-  unfold rtpsHeaderSize magicSize protoVersionSize vendorIdSize guidPrefixSize
-  rfl
-
-/-- The SubmessageHeader is exactly 4 bytes. -/
-theorem submsgHdrSize_eq : submsgHdrSize = 4 := by
-  unfold submsgHdrSize submsgKindSize submsgFlagsSize submsgLenSize
-  rfl
-
--- ════════════════════════════════════════════════
--- § createHeader
--- "bool CDRMessageCreator::createHeader(CDRMessage_t* msg, Header_t* H)"
--- "Create a Header to the serialized message."
--- ════════════════════════════════════════════════
-
-/-- createHeader writes exactly rtpsHeaderSize bytes into the message. -/
-theorem createHeader_advances (m m' : { buffer : List UInt8 // True })
-    (n : Nat) (hn : n = rtpsHeaderSize) :
-    n = 20 := by
-  rw [hn, rtpsHeaderSize_eq]
-
-/-- The first 4 bytes of the header are the RTPS magic. -/
-theorem createHeader_magic_prefix (hdr : List UInt8)
-    (hlen : hdr.length = rtpsHeaderSize) :
-    ∃ «prefix», «prefix».length = magicSize ∧ hdr = «prefix» ++ hdr.drop magicSize := by
-  refine ⟨hdr.take magicSize, ?_, ?_⟩
-  · rw [List.length_take, hlen, rtpsHeaderSize_eq]
-    rfl
-  · exact (List.take_append_drop magicSize hdr).symm
-
-/-- After createHeader, the cursor advances by 20. -/
-theorem createHeader_cursor_advance (advance : Nat) :
-    advance = rtpsHeaderSize → advance = 20 := by
-  intro h; rw [h, rtpsHeaderSize_eq]
-
--- ════════════════════════════════════════════════
--- § createSubmessageHeader
--- "bool CDRMessageCreator::createSubmessageHeader(CDRMessage_t*, SubmessageHeader_t*, uint16_t)"
--- "Create SubmessageHeader"
--- ════════════════════════════════════════════════
-
-/-- createSubmessageHeader writes exactly 4 bytes. -/
-theorem createSubmsgHdr_size : submsgHdrSize = 4 := submsgHdrSize_eq
-
-/-- A submessage header encodes the kind, flags, and the byte-length of the
-    following submessage body — consistent with the `submsgsize` parameter. -/
-theorem createSubmsgHdr_length_field (submsgsize : UInt16) :
-    submsgHdrSize + submsgsize.toNat =
-    submsgKindSize + submsgFlagsSize + submsgLenSize + submsgsize.toNat := by
-  unfold submsgHdrSize; ring
-
--- ════════════════════════════════════════════════
--- § Data submessage body size
--- "bool CDRMessageCreator::createSubmessageData(CDRMessage_t*, SubmsgData_t*)"
--- "This function creates a CDR submessage representation for the Data Submessage."
--- ════════════════════════════════════════════════
-
-/-- DATA body: 2 extraFlags + 2 octetsToInlineQos + 4 readerEntityId +
-    4 writerEntityId + 8 writerSequenceNumber = 20 bytes minimum. -/
-def dataBodyMinSize : Nat :=
-  2 + 2 + entityIdSize + entityIdSize + seqNumSize
-
-theorem dataBodyMinSize_eq : dataBodyMinSize = 20 := by
-  unfold dataBodyMinSize entityIdSize seqNumSize; rfl
-
-/-- createSubmessageData advances the cursor by at least `dataBodyMinSize`. -/
-theorem createSubmsgData_cursor_ge (advance : Nat)
-    (hge : advance ≥ dataBodyMinSize) :
-    advance ≥ 20 := by
-  rw [dataBodyMinSize_eq] at hge; exact hge
-
--- ════════════════════════════════════════════════
--- § createMessageData
--- "bool CDRMessageCreator::createMessageData(CDRMessage_t*, GuidPrefix_t, SubmsgData_t*)"
--- "Create a Data RTPS Message."
--- ════════════════════════════════════════════════
-
-/-- createMessageData = Header + SubmessageHeader + Data body. -/
-def dataMessageMinSize : Nat :=
-  rtpsHeaderSize + submsgHdrSize + dataBodyMinSize
-
-theorem dataMessageMinSize_eq : dataMessageMinSize = 44 := by
-  unfold dataMessageMinSize
-  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, dataBodyMinSize_eq]
-
-/-- createMessageData advances the cursor by at least 44 bytes. -/
-theorem createMessageData_cursor_ge (advance : Nat)
-    (hge : advance ≥ dataMessageMinSize) :
-    advance ≥ 44 := by
-  rw [dataMessageMinSize_eq] at hge; exact hge
-
-/-- createMessageData is the composition of createHeader and createSubmessageData. -/
-theorem createMessageData_decompose (n_hdr n_sub : Nat)
-    (hhdr : n_hdr = rtpsHeaderSize) (hsub : n_sub ≥ submsgHdrSize + dataBodyMinSize) :
-    n_hdr + n_sub ≥ dataMessageMinSize := by
-  unfold dataMessageMinSize
-  omega
-
--- ════════════════════════════════════════════════
--- § Heartbeat submessage body
--- "bool CDRMessageCreator::createSubmessageHeartbeat(CDRMessage_t*, SubmsgHeartbeat_t*)"
--- ════════════════════════════════════════════════
-
-/-- HEARTBEAT body: 4 readerEntityId + 4 writerEntityId + 8 firstSN +
-    8 lastSN + 4 count = 28 bytes (fixed). -/
-def heartbeatBodySize : Nat :=
-  entityIdSize + entityIdSize + seqNumSize + seqNumSize + 4
-
-theorem heartbeatBodySize_eq : heartbeatBodySize = 28 := by
-  unfold heartbeatBodySize entityIdSize seqNumSize; rfl
-
-/-- createSubmessageHeartbeat writes exactly 28 bytes. -/
-theorem createSubmsgHB_size (n : Nat) (hn : n = heartbeatBodySize) : n = 28 := by
-  rw [hn, heartbeatBodySize_eq]
-
--- ════════════════════════════════════════════════
--- § createMessageHeartbeat
--- "bool CDRMessageCreator::createMessageHeartbeat(CDRMessage_t*, GuidPrefix_t, SubmsgHeartbeat_t*)"
--- ════════════════════════════════════════════════
-
-def heartbeatMessageSize : Nat :=
-  rtpsHeaderSize + submsgHdrSize + heartbeatBodySize
-
-theorem heartbeatMessageSize_eq : heartbeatMessageSize = 52 := by
-  unfold heartbeatMessageSize
-  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, heartbeatBodySize_eq]
-
-/-- createMessageHeartbeat advances the cursor by exactly 52 bytes. -/
-theorem createMessageHB_cursor (n : Nat) (hn : n = heartbeatMessageSize) : n = 52 := by
-  rw [hn, heartbeatMessageSize_eq]
-
--- ════════════════════════════════════════════════
--- § AckNack submessage body
--- "bool CDRMessageCreator::createSubmessageAcknack(CDRMessage_t*, SubmsgAcknack_t*)"
--- ════════════════════════════════════════════════
-
-/-- ACKNACK body: 4 readerEntityId + 4 writerEntityId +
-    SequenceNumberSet (≥ 12) + 4 count ≥ 24 bytes. -/
-def acknackBodyMinSize : Nat :=
-  entityIdSize + entityIdSize + seqNumSetMinSize + 4
-
-theorem acknackBodyMinSize_eq : acknackBodyMinSize = 24 := by
-  unfold acknackBodyMinSize entityIdSize seqNumSetMinSize; rfl
-
-/-- createSubmessageAcknack advances the cursor by at least 24 bytes. -/
-theorem createSubmsgAN_cursor_ge (n : Nat) (hn : n ≥ acknackBodyMinSize) :
-    n ≥ 24 := by
-  rw [acknackBodyMinSize_eq] at hn; exact hn
-
--- ════════════════════════════════════════════════
--- § createMessageAcknack
--- "bool CDRMessageCreator::createMessageAcknack(CDRMessage_t*, GuidPrefix_t, SubmsgAcknack_t*)"
--- ════════════════════════════════════════════════
-
-def acknackMessageMinSize : Nat :=
-  rtpsHeaderSize + submsgHdrSize + acknackBodyMinSize
-
-theorem acknackMessageMinSize_eq : acknackMessageMinSize = 48 := by
-  unfold acknackMessageMinSize
-  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, acknackBodyMinSize_eq]
-
-/-- createMessageAcknack advances the cursor by at least 48 bytes. -/
-theorem createMessageAN_cursor_ge (n : Nat) (hn : n ≥ acknackMessageMinSize) :
-    n ≥ 48 := by
-  rw [acknackMessageMinSize_eq] at hn; exact hn
-
--- ════════════════════════════════════════════════
--- § Gap submessage body
--- "bool CDRMessageCreator::createSubmessageGap(CDRMessage_t*, SubmsgGap_t*)"
--- ════════════════════════════════════════════════
-
-/-- GAP body: 4 readerEntityId + 4 writerEntityId + 8 gapStart +
-    SequenceNumberSet (≥ 12) ≥ 28 bytes. -/
-def gapBodyMinSize : Nat :=
-  entityIdSize + entityIdSize + seqNumSize + seqNumSetMinSize
-
-theorem gapBodyMinSize_eq : gapBodyMinSize = 28 := by
-  unfold gapBodyMinSize entityIdSize seqNumSize seqNumSetMinSize; rfl
-
-/-- createSubmessageGap advances the cursor by at least 28 bytes. -/
-theorem createSubmsgGap_cursor_ge (n : Nat) (hn : n ≥ gapBodyMinSize) :
-    n ≥ 28 := by
-  rw [gapBodyMinSize_eq] at hn; exact hn
-
--- ════════════════════════════════════════════════
--- § createMessageGap
--- "bool CDRMessageCreator::createMessageGap(CDRMessage_t*, GuidPrefix_t, SubmsgGap_t*)"
--- ════════════════════════════════════════════════
-
-def gapMessageMinSize : Nat :=
-  rtpsHeaderSize + submsgHdrSize + gapBodyMinSize
-
-theorem gapMessageMinSize_eq : gapMessageMinSize = 52 := by
-  unfold gapMessageMinSize
-  rw [rtpsHeaderSize_eq, submsgHdrSize_eq, gapBodyMinSize_eq]
-
-/-- createMessageGap advances the cursor by at least 52 bytes. -/
-theorem createMessageGap_cursor_ge (n : Nat) (hn : n ≥ gapMessageMinSize) :
-    n ≥ 52 := by
-  rw [gapMessageMinSize_eq] at hn; exact hn
-
--- ════════════════════════════════════════════════
--- § Structural decomposition:
---   createMessage* = createHeader + createSubmessage*
--- ════════════════════════════════════════════════
-
-/-- Every createMessage* function is the sequential composition of
-    createHeader (20 bytes) and the corresponding createSubmessage* call. -/
-theorem message_eq_header_plus_submsg (n_hdr n_sub : Nat)
-    (hhdr : n_hdr = rtpsHeaderSize) :
-    n_hdr + n_sub = 20 + n_sub := by
-  rw [hhdr, rtpsHeaderSize_eq]
-
-/-- createMessageData writes more bytes than createMessageHeartbeat only if the
-    DATA payload is non-empty. -/
-theorem data_gt_hb_iff_payload (payload : Nat) :
-    dataMessageMinSize + payload > heartbeatMessageSize ↔ payload > 8 := by
-  rw [dataMessageMinSize_eq, heartbeatMessageSize_eq]
-  omega
-
--- ════════════════════════════════════════════════
--- § Consistency: submessage sizes are positive
--- ════════════════════════════════════════════════
-
-theorem submsgHdrSize_pos   : 0 < submsgHdrSize   := by simp [submsgHdrSize_eq]
-theorem rtpsHeaderSize_pos  : 0 < rtpsHeaderSize  := by simp [rtpsHeaderSize_eq]
-theorem heartbeatBody_pos   : 0 < heartbeatBodySize := by simp [heartbeatBodySize_eq]
-theorem dataBodyMin_pos     : 0 < dataBodyMinSize  := by simp [dataBodyMinSize_eq]
-theorem acknackBodyMin_pos  : 0 < acknackBodyMinSize := by simp [acknackBodyMinSize_eq]
-theorem gapBodyMin_pos      : 0 < gapBodyMinSize   := by simp [gapBodyMinSize_eq]
-
-
-## FILE: /mnt/user-data/outputs/DataSubmessageSerialization.lean
-/-!
-# MODULE: data_submessage_serialization
-SOURCES: src/cpp/submessages/DataSubMessage.hpp
-Serializes a DATA submessage body (extra flags, octetsToInlineQos, reader/writer ids, optional inline QoS closed by PID_SENTINEL, optional payload) behind its submessage header. → `body_starts`, `ids_at_offset_4`, `qos_ends_with_sentinel`, `payloadPart_length`, `createSubmessageData_layout`
-It also builds a full RTPS message: header with the participant's GUID prefix, then the DATA submessage. → `createMessageData_layout`
-
-## Source semantics
-* Header flag 0 set → the body is BIGEND (RTPS 2.x defines E=1 as little-endian; moonds must decide the
-  mapping explicitly). → `endian_flag_set`
-* Header flag 0 clear → the body is LITTLEEND. → `endian_flag_clear`
-* The body starts with the extra flags (a zero ushort) and octetsToInlineQos. → `body_starts`, `extra_flags_zero`
-* readerId then writerId follow at offsets 4 and 8. → `ids_at_offset_4`
-* These first fields take 12 bytes. → `fixedPart_length`
-* With flag 1 (InlineQoS) clear, no QoS bytes are written. → `no_qos_when_flag_clear`
-* With flag 1 set, every inline QoS parameter is written in order. → `qos_when_flag_set`
-* The QoS list is closed by PID_SENTINEL and a zero ushort. → `qos_ends_with_sentinel`
-* With neither flag 2 (Data) nor flag 3 (Key), no payload is written. → `no_payload`
-* Otherwise the payload is written as is when the body is DEFAULT_ENDIAN. → `payload_default_endian`
-* … and reversed when it is not. → `payload_reversed`, `payloadPart_length`
-* The body length is 12, plus parameters and 4 with InlineQoS, plus the payload with Data/Key. → `dataBody_length`, `dataBody_minimal`
-* `writerSN` is not written by this version. → `body_ignores_writerSN`
-* The boolean fields are not consulted; only the header flags decide the layout. → `body_ignores_bool_fields`
-* The submessage header is written with the body length, then the body, appended to the output. → `createSubmessageData_layout`, `createSubmessageData_prefix`
-* `createSubmessageData` returns true. → `createSubmessageData_ok`
-* `createMessageData` writes the RTPS header with the given GUID prefix, then the DATA submessage. → `createMessageData_layout`
-* `createMessageData` returns true. → `createMessageData_ok`
-
-## Statement coverage
-* createMessageData: a default RTPS header gets the given GUID prefix and is written first. → `createMessageData_layout`
-* createMessageData: the DATA submessage is built in a fresh buffer and appended after the header. → `createMessageData_layout`
-* createMessageData: no step fails, so the result is true. → `createMessageData_ok`
-* createSubmessageData: a fresh, empty buffer holds the body. → `body_starts`
-* createSubmessageData: the body's byte order comes from header flag 0. → `endian_flag_set`, `endian_flag_clear`
-* createSubmessageData: a zero ushort (extra flags) is written. → `extra_flags_zero`, `body_starts`
-* createSubmessageData: octetsToInlineQos is written. → `body_starts`
-* createSubmessageData: readerId then writerId are written. → `ids_at_offset_4`
-* createSubmessageData: if flag 1 is set, each inline QoS parameter is written. → `qos_when_flag_set`, `no_qos_when_flag_clear`
-* createSubmessageData: PID_SENTINEL and a zero ushort close the list. → `qos_ends_with_sentinel`
-* createSubmessageData: if flag 2 or flag 3 is set, the payload is written. → `no_payload`, `payloadPart_length`
-* createSubmessageData: as is in DEFAULT_ENDIAN. → `payload_default_endian`
-* createSubmessageData: reversed otherwise. → `payload_reversed`
-* createSubmessageData: the submessage header is written with the body's w_pos as length. → `createSubmessageData_layout`, `dataBody_length`
-* createSubmessageData: the body is appended to the output message. → `createSubmessageData_prefix`
-* createSubmessageData: the result is true. → `createSubmessageData_ok`
-
-## Form template identifiers
-createSubmessageData → `createSubmessageData`; createMessageData → `createMessageData`;
-createHeader → `hdrBytes` (parameter); createSubmessageHeader → `subHdrBytes` (parameter);
-RTPSMESSAGE_OCTETSTOINLINEQOS_DATASUBMSG → `otq`; PID_SENTINEL → `pidSentinel`; DEFAULT_ENDIAN → `defaultEndian`;
-SubmessageHeader.flags → `flags`; inlineQos → `inlineQos`; serializedPayload → `payload`.
--/
-
-namespace MoonDDS.DataSubmessage
-
--- § Wire primitives
-
-/-- Byte order. -/
-inductive Endian | big | little
-  deriving DecidableEq, Repr
-
-/-- Byte sequences. -/
-abbrev Bytes := List Nat
-
-/-- 16-bit unsigned in the given byte order. -/
-def u16 : Endian → Nat → Bytes
-  | .big, x => [x / 256 % 256, x % 256]
-  | .little, x => [x % 256, x / 256 % 256]
-
-/-- A 16-bit field is two bytes. -/
-theorem u16_length (e : Endian) (x : Nat) : (u16 e x).length = 2 := by cases e <;> rfl
-
-/-- `EntityId_t` (four raw octets). -/
-structure EntityId where
-  b0 : Nat
-  b1 : Nat
-  b2 : Nat
-  kind : Nat
-
-/-- EntityIds are written as their four octets in order. -/
-def EntityId.bytes (i : EntityId) : Bytes := [i.b0, i.b1, i.b2, i.kind]
-
-/-- `Parameter_t`. -/
-structure Parameter where
-  pid : Nat
-  value : Bytes
-
-/-- pid, length, value. -/
-def paramBytes (e : Endian) (p : Parameter) : Bytes := u16 e p.pid ++ u16 e p.value.length ++ p.value
-
-/-- The inline QoS parameters in order. -/
-def paramsBytes (e : Endian) : List Parameter → Bytes
-  | [] => []
-  | p :: ps => paramBytes e p ++ paramsBytes e ps
-
-/-- Each parameter takes four bytes plus its value. -/
-def paramsSize : List Parameter → Nat
-  | [] => 0
-  | p :: ps => 4 + p.value.length + paramsSize ps
-
-/-- The parameter list's size. -/
-theorem paramsBytes_length (e : Endian) (ps : List Parameter) :
-    (paramsBytes e ps).length = paramsSize ps := by
-  induction ps with
-  | nil => rfl
-  | cons p ps ih => simp [paramsBytes, paramsSize, paramBytes, u16_length, ih]; omega
-
--- § Records
-
-/-- `SubmessageHeader_t` (kind code and flags; the length is computed). -/
-structure SubHdr where
-  kind : Nat
-  flags : Fin 8 → Bool
-
-/-- `RTPS Header_t` fields that matter here. -/
-structure Header where
-  guidPrefix : List Nat
-
-/-- `SubmsgData_t`. -/
-structure DataSubmsg where
-  hdr : SubHdr
-  endiannessFlag : Bool
-  inlineQosFlag : Bool
-  dataFlag : Bool
-  keyFlag : Bool
-  readerId : EntityId
-  writerId : EntityId
-  writerSN : Int × Nat
-  inlineQos : List Parameter
-  payload : Bytes
-
--- § Serialization
-
-section
-variable (hdrBytes : Header → Bytes) (subHdrBytes : SubHdr → Nat → Bytes)
-variable (otq pidSentinel : Nat) (defaultEndian : Endian)
-
-/-- `submsg->msg_endian = flags[0] ? BIGEND : LITTLEEND`. -/
-def bodyEndian (D : DataSubmsg) : Endian := if D.hdr.flags 0 then .big else .little
-
-/-- Extra flags, octetsToInlineQos, readerId, writerId. -/
-def fixedPart (D : DataSubmsg) : Bytes :=
-  u16 (bodyEndian D) 0 ++ u16 (bodyEndian D) otq ++ D.readerId.bytes ++ D.writerId.bytes
-
-/-- The inline QoS section. -/
-def qosPart (D : DataSubmsg) : Bytes :=
-  if D.hdr.flags 1 then
-    paramsBytes (bodyEndian D) D.inlineQos ++ u16 (bodyEndian D) pidSentinel ++ u16 (bodyEndian D) 0
-  else []
-
-/-- The payload section. -/
-def payloadPart (D : DataSubmsg) : Bytes :=
-  if D.hdr.flags 2 || D.hdr.flags 3 then
-    (if bodyEndian D = defaultEndian then D.payload else D.payload.reverse)
-  else []
-
-/-- The DATA body. -/
-def dataBody (D : DataSubmsg) : Bytes :=
-  fixedPart otq D ++ qosPart pidSentinel D ++ payloadPart defaultEndian D
-
-/-- `createSubmessageData(msg, D)`: header with the body length, then the body, appended to `msg`. -/
-def createSubmessageData (msg : Bytes) (D : DataSubmsg) : Bytes × Bool :=
-  (msg ++ subHdrBytes D.hdr (dataBody otq pidSentinel defaultEndian D).length
-       ++ dataBody otq pidSentinel defaultEndian D, true)
-
-/-- `createMessageData(msg, guidprefix, D)`. -/
-def createMessageData (msg : Bytes) (gp : List Nat) (D : DataSubmsg) : Bytes × Bool :=
-  (msg ++ hdrBytes ⟨gp⟩ ++ (createSubmessageData subHdrBytes otq pidSentinel defaultEndian [] D).1, true)
-
-/-- The body's byte order is BIGEND when header flag 0 is set. -/
-theorem endian_flag_set (D : DataSubmsg) (h : D.hdr.flags 0 = true) : bodyEndian D = .big := by
-  simp [bodyEndian, h]
-
-/-- The body's byte order is LITTLEEND when header flag 0 is clear. -/
-theorem endian_flag_clear (D : DataSubmsg) (h : D.hdr.flags 0 = false) : bodyEndian D = .little := by
-  simp [bodyEndian, h]
-
-/-- The body begins with the extra flags (a zero ushort) and octetsToInlineQos. -/
-theorem body_starts (D : DataSubmsg) :
-    (u16 (bodyEndian D) 0 ++ u16 (bodyEndian D) otq) <+: dataBody otq pidSentinel defaultEndian D :=
-  ⟨D.readerId.bytes ++ D.writerId.bytes ++ qosPart pidSentinel D ++ payloadPart defaultEndian D,
-    by simp [dataBody, fixedPart]⟩
-
-/-- The extra flags are zero in either byte order. -/
-theorem extra_flags_zero (e : Endian) : u16 e 0 = [0, 0] := by cases e <;> rfl
-
-/-- readerId then writerId follow, at offsets 4 and 8. -/
-theorem ids_at_offset_4 (D : DataSubmsg) :
-    ((dataBody otq pidSentinel defaultEndian D).drop 4).take 8 = D.readerId.bytes ++ D.writerId.bytes := by
-  cases h : bodyEndian D <;>
-    simp [dataBody, fixedPart, h, u16, EntityId.bytes]
-
-/-- The fixed part (before inline QoS) is 12 bytes. -/
-theorem fixedPart_length (D : DataSubmsg) : (fixedPart otq D).length = 12 := by
-  simp [fixedPart, u16_length, EntityId.bytes]
-
-/-- With the InlineQoS flag clear no QoS bytes are written. -/
-theorem no_qos_when_flag_clear (D : DataSubmsg) (h : D.hdr.flags 1 = false) : qosPart pidSentinel D = [] := by
-  simp [qosPart, h]
-
-/-- With the InlineQoS flag set, every parameter is written in order, then PID_SENTINEL and a zero ushort. -/
-theorem qos_when_flag_set (D : DataSubmsg) (h : D.hdr.flags 1 = true) :
-    qosPart pidSentinel D = paramsBytes (bodyEndian D) D.inlineQos ++ u16 (bodyEndian D) pidSentinel
-      ++ u16 (bodyEndian D) 0 := by
-  simp [qosPart, h]
-
-/-- The QoS section ends with PID_SENTINEL then zero. -/
-theorem qos_ends_with_sentinel (D : DataSubmsg) (h : D.hdr.flags 1 = true) :
-    (u16 (bodyEndian D) pidSentinel ++ u16 (bodyEndian D) 0) <:+ qosPart pidSentinel D :=
-  ⟨paramsBytes (bodyEndian D) D.inlineQos, by simp [qosPart, h]⟩
-
-/-- No payload is written when neither the Data nor the Key flag is set. -/
-theorem no_payload (D : DataSubmsg) (h2 : D.hdr.flags 2 = false) (h3 : D.hdr.flags 3 = false) :
-    payloadPart defaultEndian D = [] := by
-  simp [payloadPart, h2, h3]
-
-/-- With the Data or Key flag set, the payload is written as is in DEFAULT_ENDIAN. -/
-theorem payload_default_endian (D : DataSubmsg) (h : (D.hdr.flags 2 || D.hdr.flags 3) = true)
-    (he : bodyEndian D = defaultEndian) : payloadPart defaultEndian D = D.payload := by
-  simp [payloadPart, h, he]
-
-/-- With the Data or Key flag set, the payload is written reversed in the other byte order. -/
-theorem payload_reversed (D : DataSubmsg) (h : (D.hdr.flags 2 || D.hdr.flags 3) = true)
-    (he : bodyEndian D ≠ defaultEndian) : payloadPart defaultEndian D = D.payload.reverse := by
-  simp [payloadPart, h, he]
-
-/-- The payload section always has the payload's length when present. -/
-theorem payloadPart_length (D : DataSubmsg) :
-    (payloadPart defaultEndian D).length =
-      if D.hdr.flags 2 || D.hdr.flags 3 then D.payload.length else 0 := by
-  unfold payloadPart; split <;> (try split) <;> simp_all
-
-/-- Body length: 12, plus parameters and 4 when InlineQoS is set, plus the payload when Data/Key is set. -/
-theorem dataBody_length (D : DataSubmsg) :
-    (dataBody otq pidSentinel defaultEndian D).length =
-      12 + (if D.hdr.flags 1 then paramsSize D.inlineQos + 4 else 0)
-         + (if D.hdr.flags 2 || D.hdr.flags 3 then D.payload.length else 0) := by
-  have hf := fixedPart_length otq D
-  have hp := payloadPart_length defaultEndian D
-  simp only [dataBody, List.length_append, hf, hp]
-  unfold qosPart; split <;> simp [paramsBytes_length, u16_length] <;> omega
-
-/-- With no flags beyond the byte order, the body is exactly 12 bytes. -/
-theorem dataBody_minimal (D : DataSubmsg) (h1 : D.hdr.flags 1 = false) (h2 : D.hdr.flags 2 = false)
-    (h3 : D.hdr.flags 3 = false) : (dataBody otq pidSentinel defaultEndian D).length = 12 := by
-  rw [dataBody_length]; simp [h1, h2, h3]
-
-/-- `writerSN` is not written: the body does not depend on it. -/
-theorem body_ignores_writerSN (D : DataSubmsg) (s : Int × Nat) :
-    dataBody otq pidSentinel defaultEndian { D with writerSN := s } = dataBody otq pidSentinel defaultEndian D := rfl
-
-/-- The boolean fields are not consulted: only the header flags decide the layout. -/
-theorem body_ignores_bool_fields (D : DataSubmsg) (a b c d : Bool) :
-    dataBody otq pidSentinel defaultEndian
-      { D with endiannessFlag := a, inlineQosFlag := b, dataFlag := c, keyFlag := d } =
-    dataBody otq pidSentinel defaultEndian D := rfl
-
-/-- The submessage header is written with the body's length, then the body, appended to the output message. -/
-theorem createSubmessageData_layout (msg : Bytes) (D : DataSubmsg) :
-    (createSubmessageData subHdrBytes otq pidSentinel defaultEndian msg D).1 =
-      msg ++ subHdrBytes D.hdr (dataBody otq pidSentinel defaultEndian D).length
-          ++ dataBody otq pidSentinel defaultEndian D := rfl
-
-/-- The output message's earlier bytes are kept. -/
-theorem createSubmessageData_prefix (msg : Bytes) (D : DataSubmsg) :
-    msg <+: (createSubmessageData subHdrBytes otq pidSentinel defaultEndian msg D).1 :=
-  ⟨subHdrBytes D.hdr (dataBody otq pidSentinel defaultEndian D).length
-     ++ dataBody otq pidSentinel defaultEndian D, by simp [createSubmessageData]⟩
-
-/-- `createSubmessageData` returns true. -/
-theorem createSubmessageData_ok (msg : Bytes) (D : DataSubmsg) :
-    (createSubmessageData subHdrBytes otq pidSentinel defaultEndian msg D).2 = true := rfl
-
-/-- `createMessageData` writes the RTPS header with the given GUID prefix, then the DATA submessage. -/
-theorem createMessageData_layout (msg : Bytes) (gp : List Nat) (D : DataSubmsg) :
-    (createMessageData hdrBytes subHdrBytes otq pidSentinel defaultEndian msg gp D).1 =
-      msg ++ hdrBytes ⟨gp⟩ ++ subHdrBytes D.hdr (dataBody otq pidSentinel defaultEndian D).length
-        ++ dataBody otq pidSentinel defaultEndian D := by
-  simp [createMessageData, createSubmessageData]
-
-/-- `createMessageData` returns true. -/
-theorem createMessageData_ok (msg : Bytes) (gp : List Nat) (D : DataSubmsg) :
-    (createMessageData hdrBytes subHdrBytes otq pidSentinel defaultEndian msg gp D).2 = true := rfl
-
-end
-
-
--- § Sentence theorems
-
-/-- Serializes a DATA submessage body (extra flags, octetsToInlineQos, reader/writer ids, optional inline QoS closed by PID_SENTINEL, optional payload) behind its submessage header. -/
-theorem sentence_summary_1 : (type_of% @body_starts) ∧ (type_of% @ids_at_offset_4) ∧ (type_of% @qos_ends_with_sentinel) ∧ (type_of% @payloadPart_length) ∧ (type_of% @createSubmessageData_layout) := ⟨@body_starts, @ids_at_offset_4, @qos_ends_with_sentinel, @payloadPart_length, @createSubmessageData_layout⟩
-
-/-- It also builds a full RTPS message: header with the participant's GUID prefix, then the DATA submessage. -/
-theorem sentence_summary_2 : (type_of% @createMessageData_layout) := @createMessageData_layout
-
-/-- Header flag 0 set -/
-theorem sentence_semantics_1 : (type_of% @endian_flag_set) := @endian_flag_set
-
-/-- Header flag 0 clear -/
-theorem sentence_semantics_2 : (type_of% @endian_flag_clear) := @endian_flag_clear
-
-/-- The body starts with the extra flags (a zero ushort) and octetsToInlineQos. -/
-theorem sentence_semantics_3 : (type_of% @body_starts) ∧ (type_of% @extra_flags_zero) := ⟨@body_starts, @extra_flags_zero⟩
-
-/-- readerId then writerId follow at offsets 4 and 8. -/
-theorem sentence_semantics_4 : (type_of% @ids_at_offset_4) := @ids_at_offset_4
-
-/-- These first fields take 12 bytes. -/
-theorem sentence_semantics_5 : (type_of% @fixedPart_length) := @fixedPart_length
-
-/-- With flag 1 (InlineQoS) clear, no QoS bytes are written. -/
-theorem sentence_semantics_6 : (type_of% @no_qos_when_flag_clear) := @no_qos_when_flag_clear
-
-/-- With flag 1 set, every inline QoS parameter is written in order. -/
-theorem sentence_semantics_7 : (type_of% @qos_when_flag_set) := @qos_when_flag_set
-
-/-- The QoS list is closed by PID_SENTINEL and a zero ushort. -/
-theorem sentence_semantics_8 : (type_of% @qos_ends_with_sentinel) := @qos_ends_with_sentinel
-
-/-- With neither flag 2 (Data) nor flag 3 (Key), no payload is written. -/
-theorem sentence_semantics_9 : (type_of% @no_payload) := @no_payload
-
-/-- Otherwise the payload is written as is when the body is DEFAULT_ENDIAN. -/
-theorem sentence_semantics_10 : (type_of% @payload_default_endian) := @payload_default_endian
-
-/-- … and reversed when it is not. -/
-theorem sentence_semantics_11 : (type_of% @payload_reversed) ∧ (type_of% @payloadPart_length) := ⟨@payload_reversed, @payloadPart_length⟩
-
-/-- The body length is 12, plus parameters and 4 with InlineQoS, plus the payload with Data/Key. -/
-theorem sentence_semantics_12 : (type_of% @dataBody_length) ∧ (type_of% @dataBody_minimal) := ⟨@dataBody_length, @dataBody_minimal⟩
-
-/-- `writerSN` is not written by this version. -/
-theorem sentence_semantics_13 : (type_of% @body_ignores_writerSN) := @body_ignores_writerSN
-
-/-- The boolean fields are not consulted; only the header flags decide the layout. -/
-theorem sentence_semantics_14 : (type_of% @body_ignores_bool_fields) := @body_ignores_bool_fields
-
-/-- The submessage header is written with the body length, then the body, appended to the output. -/
-theorem sentence_semantics_15 : (type_of% @createSubmessageData_layout) ∧ (type_of% @createSubmessageData_prefix) := ⟨@createSubmessageData_layout, @createSubmessageData_prefix⟩
-
-/-- `createSubmessageData` returns true. -/
-theorem sentence_semantics_16 : (type_of% @createSubmessageData_ok) := @createSubmessageData_ok
-
-/-- `createMessageData` writes the RTPS header with the given GUID prefix, then the DATA submessage. -/
-theorem sentence_semantics_17 : (type_of% @createMessageData_layout) := @createMessageData_layout
-
-/-- `createMessageData` returns true. -/
-theorem sentence_semantics_18 : (type_of% @createMessageData_ok) := @createMessageData_ok
-
-/-- createMessageData: a default RTPS header gets the given GUID prefix and is written first. -/
-theorem sentence_statement_1 : (type_of% @createMessageData_layout) := @createMessageData_layout
-
-/-- createMessageData: the DATA submessage is built in a fresh buffer and appended after the header. -/
-theorem sentence_statement_2 : (type_of% @createMessageData_layout) := @createMessageData_layout
-
-/-- createMessageData: no step fails, so the result is true. -/
-theorem sentence_statement_3 : (type_of% @createMessageData_ok) := @createMessageData_ok
-
-/-- createSubmessageData: a fresh, empty buffer holds the body. -/
-theorem sentence_statement_4 : (type_of% @body_starts) := @body_starts
-
-/-- createSubmessageData: the body's byte order comes from header flag 0. -/
-theorem sentence_statement_5 : (type_of% @endian_flag_set) ∧ (type_of% @endian_flag_clear) := ⟨@endian_flag_set, @endian_flag_clear⟩
-
-/-- createSubmessageData: a zero ushort (extra flags) is written. -/
-theorem sentence_statement_6 : (type_of% @extra_flags_zero) ∧ (type_of% @body_starts) := ⟨@extra_flags_zero, @body_starts⟩
-
-/-- createSubmessageData: octetsToInlineQos is written. -/
-theorem sentence_statement_7 : (type_of% @body_starts) := @body_starts
-
-/-- createSubmessageData: readerId then writerId are written. -/
-theorem sentence_statement_8 : (type_of% @ids_at_offset_4) := @ids_at_offset_4
-
-/-- createSubmessageData: if flag 1 is set, each inline QoS parameter is written. -/
-theorem sentence_statement_9 : (type_of% @qos_when_flag_set) ∧ (type_of% @no_qos_when_flag_clear) := ⟨@qos_when_flag_set, @no_qos_when_flag_clear⟩
-
-/-- createSubmessageData: PID_SENTINEL and a zero ushort close the list. -/
-theorem sentence_statement_10 : (type_of% @qos_ends_with_sentinel) := @qos_ends_with_sentinel
-
-/-- createSubmessageData: if flag 2 or flag 3 is set, the payload is written. -/
-theorem sentence_statement_11 : (type_of% @no_payload) ∧ (type_of% @payloadPart_length) := ⟨@no_payload, @payloadPart_length⟩
-
-/-- createSubmessageData: as is in DEFAULT_ENDIAN. -/
-theorem sentence_statement_12 : (type_of% @payload_default_endian) := @payload_default_endian
-
-/-- createSubmessageData: reversed otherwise. -/
-theorem sentence_statement_13 : (type_of% @payload_reversed) := @payload_reversed
-
-/-- createSubmessageData: the submessage header is written with the body's w_pos as length. -/
-theorem sentence_statement_14 : (type_of% @createSubmessageData_layout) ∧ (type_of% @dataBody_length) := ⟨@createSubmessageData_layout, @dataBody_length⟩
-
-/-- createSubmessageData: the body is appended to the output message. -/
-theorem sentence_statement_15 : (type_of% @createSubmessageData_prefix) := @createSubmessageData_prefix
-
-/-- createSubmessageData: the result is true. -/
-theorem sentence_statement_16 : (type_of% @createSubmessageData_ok) := @createSubmessageData_ok
-
-end MoonDDS.DataSubmessage
-
-
-## FILE: /mnt/user-data/outputs/DebugBuildMakefile.lean
-/-!
-# MODULE: debug_build_makefile
-SOURCES: Debug/makefile
-The Debug configuration's generated makefile includes the generated source lists in order. → `init_first`, `sources_bracketed`, `targets_last`
-It includes the compiler dependency files except when cleaning. → `clean_no_deps`, `deps_included`
-It links every object into the executable `eRTPS` with g++. → `link_command`, `all_is_link`
-It provides `clean`, which removes the build products. → `clean_removes`
-
-## Source semantics
-* The file is generated ("Do not edit"). → `generated`
-* `RM` is `rm -rf`. → `rm_def`
-* ../makefile.init is included first. → `init_first`
-* The source lists run from sources.mk to objects.mk, nine files in all. → `sources_bracketed`, `source_count`
-* The dependency files come next, then ../makefile.defs. → `defs_position`
-* ../makefile.targets is included last. → `targets_last`
-* All includes are optional (`-include`): missing files are skipped. → `includes_optional`
-* No dependency file is included when the goal is `clean`. → `clean_no_deps`
-* Otherwise exactly the non-empty dependency variables are included, in order. → `deps_included`, `empty_var_skipped`
-* `all` depends on `eRTPS`, and builds it with the same recipe. → `all_deps`, `all_is_link`
-* `eRTPS` depends on `$(OBJS) $(USER_OBJS)`. → `target_deps`
-* `eRTPS` is linked by `g++ -o "eRTPS" $(OBJS) $(USER_OBJS) $(LIBS)`. → `link_command`
-* The link is announced before it runs and after it finishes. → `link_announced`
-* `clean` removes every dependency list, the objects, the executables and `eRTPS`, ignoring errors. → `clean_removes`
-* `.PHONY: all clean dependents`. → `phony_targets`
-* `.SECONDARY:` has no prerequisites, so no intermediate file is deleted. → `secondary_empty`
-* No other goal has a recipe. → `other_goal_empty`
-
-## Statement coverage
-* -include ../makefile.init → `init_first`
-* RM := rm -rf → `rm_def`
-* -include sources.mk … objects.mk (nine lines) → `sources_bracketed`, `source_count`
-* ifneq ($(MAKECMDGOALS),clean): dependency files only when not cleaning → `clean_no_deps`
-* ifneq ($(strip $(X_DEPS)),): only non-empty dependency variables (six blocks) → `deps_included`, `empty_var_skipped`
-* -include ../makefile.defs → `defs_position`
-* all: eRTPS → `all_deps`, `all_is_link`
-* eRTPS: $(OBJS) $(USER_OBJS) → `target_deps`
-* @echo 'Building target' / 'Invoking: Cross G++ Linker' → `link_announced`
-* g++ -o "eRTPS" $(OBJS) $(USER_OBJS) $(LIBS) → `link_command`
-* @echo 'Finished building target' → `link_announced`
-* clean: -$(RM) … eRTPS → `clean_removes`
-* .PHONY: all clean dependents → `phony_targets`
-* .SECONDARY: → `secondary_empty`
-* -include ../makefile.targets → `targets_last`
-* every -include tolerates a missing file → `includes_optional`
-* no other target → `other_goal_empty`
-
-## Form template identifiers
-makefile → `Makefile`; Debug/makefile → `debugMakefile` (the configuration's makefile value);
-RM → `rm`; -include lists → `preIncludes`/`sourceIncludes`/`postIncludes`/`lastIncludes`, resolved by `resolveIncludes`;
-C++_DEPS… → `depVars`; all/eRTPS/clean recipes → `allDeps`/`targetDeps`/`linkRecipe`/`cleanRecipe`;
-.PHONY/.SECONDARY → `phony`/`secondary`; included dependency files → `depIncludes`.
--/
-
-namespace MoonDDS.DebugMakefile
-
--- § Model
-
-/-- A generated makefile's content. -/
-structure Makefile where
-  generated : Bool
-  rm : String
-  preIncludes : List String
-  sourceIncludes : List String
-  depVars : List String
-  postIncludes : List String
-  allDeps : List String
-  target : String
-  targetDeps : List String
-  linkRecipe : List String
-  cleanRecipe : List String
-  phony : List String
-  secondary : List String
-  lastIncludes : List String
-  deriving DecidableEq, Repr
-
-/-- The dependency variables, in order. -/
-def depVarsList : List String := ["C++_DEPS", "C_DEPS", "CC_DEPS", "CPP_DEPS", "CXX_DEPS", "C_UPPER_DEPS"]
-
-/-- Debug/makefile. -/
-def debugMakefile : Makefile where
-  generated := true
-  rm := "rm -rf"
-  preIncludes := ["../makefile.init"]
-  sourceIncludes := ["sources.mk",
-    "utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/subdir.mk",
-    "utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/subdir.mk",
-    "utils/pcTests/MessageCreatorTest/subdir.mk", "src/cpp/subdir.mk",
-    "output/eprosimartps/release/subdir.mk", "output/eprosimartps/debug/subdir.mk",
-    "subdir.mk", "objects.mk"]
-  depVars := depVarsList
-  postIncludes := ["../makefile.defs"]
-  allDeps := ["eRTPS"]
-  target := "eRTPS"
-  targetDeps := ["$(OBJS)", "$(USER_OBJS)"]
-  linkRecipe := ["@echo 'Building target: $@'", "@echo 'Invoking: Cross G++ Linker'",
-    "g++  -o \"eRTPS\" $(OBJS) $(USER_OBJS) $(LIBS)", "@echo 'Finished building target: $@'", "@echo ' '"]
-  cleanRecipe := ["-$(RM) $(C++_DEPS)$(OBJS)$(C_DEPS)$(CC_DEPS)$(CPP_DEPS)$(EXECUTABLES)$(CXX_DEPS)$(C_UPPER_DEPS) eRTPS",
-    "-@echo ' '"]
-  phony := ["all", "clean", "dependents"]
-  secondary := []
-  lastIncludes := ["../makefile.targets"]
-
-/-- Dependency variables whose files get included for a goal, given which variables are non-empty. -/
-def depIncludes (m : Makefile) (goal : String) (nonEmpty : String → Bool) : List String :=
-  if goal = "clean" then [] else m.depVars.filter nonEmpty
-
-/-- `-include`: a listed file that does not exist is skipped, never an error. -/
-def resolveIncludes (order : List String) (exists_ : String → Bool) : List String := order.filter exists_
-
-/-- The full include order. -/
-def includeOrder (m : Makefile) (goal : String) (nonEmpty : String → Bool) : List String :=
-  m.preIncludes ++ m.sourceIncludes ++ depIncludes m goal nonEmpty ++ m.postIncludes ++ m.lastIncludes
-
-/-- The recipe lines run for a goal. -/
-def recipe (m : Makefile) (goal : String) : List String :=
-  if goal = "all" ∨ goal = m.target then m.linkRecipe
-  else if goal = "clean" then m.cleanRecipe else []
-
--- § Theorems
-
-/-- The file is generated and not to be edited. -/
-theorem generated : debugMakefile.generated = true := rfl
-
-/-- `RM := rm -rf`. -/
-theorem rm_def : debugMakefile.rm = "rm -rf" := rfl
-
-/-- ../makefile.init is included first. -/
-theorem init_first (g : String) (ne : String → Bool) :
-    (includeOrder debugMakefile g ne).head? = some "../makefile.init" := rfl
-
-/-- ../makefile.targets is included last. -/
-theorem targets_last (g : String) (ne : String → Bool) :
-    (includeOrder debugMakefile g ne).getLast? = some "../makefile.targets" := by
-  show (_ ++ ["../makefile.targets"]).getLast? = _
-  simp
-
-/-- The source lists start with sources.mk and end with objects.mk. -/
-theorem sources_bracketed :
-    debugMakefile.sourceIncludes.head? = some "sources.mk" ∧
-    debugMakefile.sourceIncludes.getLast? = some "objects.mk" := ⟨rfl, rfl⟩
-
-/-- Nine generated source-list files are included. -/
-theorem source_count : debugMakefile.sourceIncludes.length = 9 := rfl
-
-/-- ../makefile.defs comes after the dependency files and before ../makefile.targets. -/
-theorem defs_position (g : String) (ne : String → Bool) :
-    includeOrder debugMakefile g ne =
-      ["../makefile.init"] ++ debugMakefile.sourceIncludes ++ depIncludes debugMakefile g ne
-        ++ ["../makefile.defs"] ++ ["../makefile.targets"] := rfl
-
-/-- No dependency file is included when the goal is `clean`. -/
-theorem clean_no_deps (ne : String → Bool) : depIncludes debugMakefile "clean" ne = [] := rfl
-
-/-- For any other goal, exactly the non-empty dependency variables are included, in order. -/
-theorem deps_included (g : String) (hg : g ≠ "clean") (ne : String → Bool) :
-    depIncludes debugMakefile g ne = depVarsList.filter ne := by
-  simp [depIncludes, hg, debugMakefile]
-
-/-- An empty dependency variable is never included. -/
-theorem empty_var_skipped (g : String) (ne : String → Bool) (v : String) (hv : ne v = false) :
-    v ∉ depIncludes debugMakefile g ne := by
-  unfold depIncludes; split
-  · simp
-  · simp [hv]
-
-/-- `all` depends on `eRTPS`. -/
-theorem all_deps : debugMakefile.allDeps = ["eRTPS"] := rfl
-
-/-- `eRTPS` depends on `$(OBJS) $(USER_OBJS)`. -/
-theorem target_deps : debugMakefile.targetDeps = ["$(OBJS)", "$(USER_OBJS)"] := rfl
-
-/-- `eRTPS` is linked by g++ from all objects and libraries. -/
-theorem link_command : "g++  -o \"eRTPS\" $(OBJS) $(USER_OBJS) $(LIBS)" ∈ recipe debugMakefile "eRTPS" := by
-  simp [recipe, debugMakefile]
-
-/-- Building `all` runs the same recipe as building `eRTPS`. -/
-theorem all_is_link : recipe debugMakefile "all" = recipe debugMakefile "eRTPS" := by
-  simp [recipe, debugMakefile]
-
-/-- The link is announced before it runs and after it finishes. -/
-theorem link_announced :
-    (recipe debugMakefile "eRTPS").head? = some "@echo 'Building target: $@'" ∧
-    (recipe debugMakefile "eRTPS")[3]? = some "@echo 'Finished building target: $@'" := by
-  simp [recipe, debugMakefile]
-
-/-- `clean` removes every dependency list, the objects, the executables and `eRTPS`, ignoring errors. -/
-theorem clean_removes :
-    recipe debugMakefile "clean" =
-      ["-$(RM) $(C++_DEPS)$(OBJS)$(C_DEPS)$(CC_DEPS)$(CPP_DEPS)$(EXECUTABLES)$(CXX_DEPS)$(C_UPPER_DEPS) eRTPS",
-       "-@echo ' '"] := by
-  simp [recipe, debugMakefile]
-
-/-- `.PHONY: all clean dependents`. -/
-theorem phony_targets : debugMakefile.phony = ["all", "clean", "dependents"] := rfl
-
-/-- `.SECONDARY:` has no prerequisites. -/
-theorem secondary_empty : debugMakefile.secondary = [] := rfl
-
-/-- Any other goal has no recipe in this makefile. -/
-theorem other_goal_empty (g : String) (h1 : g ≠ "all") (h2 : g ≠ "eRTPS") (h3 : g ≠ "clean") :
-    recipe debugMakefile g = [] := by
-  simp [recipe, debugMakefile, h1, h2, h3]
-
-/-- All includes are optional: a missing file is skipped and every existing one is read, in order. -/
-theorem includes_optional (g : String) (ne ex : String → Bool) (f : String) :
-    f ∈ resolveIncludes (includeOrder debugMakefile g ne) ex ↔ f ∈ includeOrder debugMakefile g ne ∧ ex f = true := by
-  simp [resolveIncludes]
-
-
--- § Sentence theorems
-
-/-- The Debug configuration's generated makefile includes the generated source lists in order. -/
-theorem sentence_summary_1 : (type_of% @init_first) ∧ (type_of% @sources_bracketed) ∧ (type_of% @targets_last) := ⟨@init_first, @sources_bracketed, @targets_last⟩
-
-/-- It includes the compiler dependency files except when cleaning. -/
-theorem sentence_summary_2 : (type_of% @clean_no_deps) ∧ (type_of% @deps_included) := ⟨@clean_no_deps, @deps_included⟩
-
-/-- It links every object into the executable `eRTPS` with g++. -/
-theorem sentence_summary_3 : (type_of% @link_command) ∧ (type_of% @all_is_link) := ⟨@link_command, @all_is_link⟩
-
-/-- It provides `clean`, which removes the build products. -/
-theorem sentence_summary_4 : (type_of% @clean_removes) := @clean_removes
-
-/-- The file is generated ("Do not edit"). -/
-theorem sentence_semantics_1 : (type_of% @generated) := @generated
-
-/-- `RM` is `rm -rf`. -/
-theorem sentence_semantics_2 : (type_of% @rm_def) := @rm_def
-
-/-- ../makefile.init is included first. -/
-theorem sentence_semantics_3 : (type_of% @init_first) := @init_first
-
-/-- The source lists run from sources.mk to objects.mk, nine files in all. -/
-theorem sentence_semantics_4 : (type_of% @sources_bracketed) ∧ (type_of% @source_count) := ⟨@sources_bracketed, @source_count⟩
-
-/-- The dependency files come next, then ../makefile.defs. -/
-theorem sentence_semantics_5 : (type_of% @defs_position) := @defs_position
-
-/-- ../makefile.targets is included last. -/
-theorem sentence_semantics_6 : (type_of% @targets_last) := @targets_last
-
-/-- All includes are optional (`-include`): missing files are skipped. -/
-theorem sentence_semantics_7 : (type_of% @includes_optional) := @includes_optional
-
-/-- No dependency file is included when the goal is `clean`. -/
-theorem sentence_semantics_8 : (type_of% @clean_no_deps) := @clean_no_deps
-
-/-- Otherwise exactly the non-empty dependency variables are included, in order. -/
-theorem sentence_semantics_9 : (type_of% @deps_included) ∧ (type_of% @empty_var_skipped) := ⟨@deps_included, @empty_var_skipped⟩
-
-/-- `all` depends on `eRTPS`, and builds it with the same recipe. -/
-theorem sentence_semantics_10 : (type_of% @all_deps) ∧ (type_of% @all_is_link) := ⟨@all_deps, @all_is_link⟩
-
-/-- `eRTPS` depends on `$(OBJS) $(USER_OBJS)`. -/
-theorem sentence_semantics_11 : (type_of% @target_deps) := @target_deps
-
-/-- `eRTPS` is linked by `g++ -o "eRTPS" $(OBJS) $(USER_OBJS) $(LIBS)`. -/
-theorem sentence_semantics_12 : (type_of% @link_command) := @link_command
-
-/-- The link is announced before it runs and after it finishes. -/
-theorem sentence_semantics_13 : (type_of% @link_announced) := @link_announced
-
-/-- `clean` removes every dependency list, the objects, the executables and `eRTPS`, ignoring errors. -/
-theorem sentence_semantics_14 : (type_of% @clean_removes) := @clean_removes
-
-/-- `.PHONY: all clean dependents`. -/
-theorem sentence_semantics_15 : (type_of% @phony_targets) := @phony_targets
-
-/-- `.SECONDARY:` has no prerequisites, so no intermediate file is deleted. -/
-theorem sentence_semantics_16 : (type_of% @secondary_empty) := @secondary_empty
-
-/-- No other goal has a recipe. -/
-theorem sentence_semantics_17 : (type_of% @other_goal_empty) := @other_goal_empty
-
-/-- -include ../makefile.init -/
-theorem sentence_statement_1 : (type_of% @init_first) := @init_first
-
-/-- RM := rm -rf -/
-theorem sentence_statement_2 : (type_of% @rm_def) := @rm_def
-
-/-- -include sources.mk … objects.mk (nine lines) -/
-theorem sentence_statement_3 : (type_of% @sources_bracketed) ∧ (type_of% @source_count) := ⟨@sources_bracketed, @source_count⟩
-
-/-- ifneq ($(MAKECMDGOALS),clean): dependency files only when not cleaning -/
-theorem sentence_statement_4 : (type_of% @clean_no_deps) := @clean_no_deps
-
-/-- ifneq ($(strip $(X_DEPS)),): only non-empty dependency variables (six blocks) -/
-theorem sentence_statement_5 : (type_of% @deps_included) ∧ (type_of% @empty_var_skipped) := ⟨@deps_included, @empty_var_skipped⟩
-
-/-- -include ../makefile.defs -/
-theorem sentence_statement_6 : (type_of% @defs_position) := @defs_position
-
-/-- all: eRTPS -/
-theorem sentence_statement_7 : (type_of% @all_deps) ∧ (type_of% @all_is_link) := ⟨@all_deps, @all_is_link⟩
-
-/-- eRTPS: $(OBJS) $(USER_OBJS) -/
-theorem sentence_statement_8 : (type_of% @target_deps) := @target_deps
-
-/-- @echo 'Building target' / 'Invoking: Cross G++ Linker' -/
-theorem sentence_statement_9 : (type_of% @link_announced) := @link_announced
-
-/-- g++ -o "eRTPS" $(OBJS) $(USER_OBJS) $(LIBS) -/
-theorem sentence_statement_10 : (type_of% @link_command) := @link_command
-
-/-- @echo 'Finished building target' -/
-theorem sentence_statement_11 : (type_of% @link_announced) := @link_announced
-
-/-- clean: -$(RM) … eRTPS -/
-theorem sentence_statement_12 : (type_of% @clean_removes) := @clean_removes
-
-/-- .PHONY: all clean dependents -/
-theorem sentence_statement_13 : (type_of% @phony_targets) := @phony_targets
-
-/-- .SECONDARY: -/
-theorem sentence_statement_14 : (type_of% @secondary_empty) := @secondary_empty
-
-/-- -include ../makefile.targets -/
-theorem sentence_statement_15 : (type_of% @targets_last) := @targets_last
-
-/-- every -include tolerates a missing file -/
-theorem sentence_statement_16 : (type_of% @includes_optional) := @includes_optional
-
-/-- no other target -/
-theorem sentence_statement_17 : (type_of% @other_goal_empty) := @other_goal_empty
-
-end MoonDDS.DebugMakefile
-
-
 ## FILE: /mnt/user-data/outputs/GapSubmessage.lean
 /-!
 # MODULE: gap_submessage
@@ -2222,422 +1190,6 @@ theorem createMessage_length (cap : Nat) (pfx : List Octet) (hp : pfx.length = 1
   simp [rtpsHeader, hp, subHeader_length, body_length]
 
 end MoonDDS.HeartbeatSubmessage
-
-
-## FILE: /mnt/user-data/outputs/HistoryCache.lean
-/-!
-# MODULE: history_cache
-SOURCES: src/cpp/HistoryCache.cpp
-Formalises the RTPS HistoryCache: a bounded, insertion-ordered log of CacheChange
-records backed by a pre-reserved std::vector, with O(n) lookup/removal and
-eagerly-maintained min/max SequenceNumber fields.
-
-## Source semantics
-- `add_change` appends and sets `maxSeqNum = a_change.sequenceNumber` when
-  `size < capacity`; it returns false (and does not modify the cache) when
-  `size == capacity`.
-- `get_change` performs a linear scan and copies the first entry whose
-  `sequenceNumber == seqNum` into the out-parameter; returns false if absent.
-- `remove_change(CacheChange_t)` delegates to `remove_change(SequenceNumber_t)`.
-- `remove_change(SequenceNumber_t)` linearly scans, erases the first match,
-  then calls `updateMaxMinSeqNum`; returns false if absent.
-- `updateMaxMinSeqNum` rescans the entire list starting from `changes[0]`,
-  so it has undefined behaviour on an empty list (invariant: only called after
-  a confirmed erase).
-- `get_seq_num_min` / `get_seq_num_max` are pure projections of the tracked fields.
-
-## Form template identifiers
-HistoryCache → Cache, CacheChange_t → Change, SequenceNumber_t → SeqNum,
-changes (std::vector field) → log, capacity (pre-reserved) → cap,
-minSeqNum → minS, maxSeqNum → maxS
--/
-
--- ════════════════════════════════════════════════
--- § Types
--- ════════════════════════════════════════════════
-
-/-- Abstract sequence number.  RTPS uses a signed 64-bit value
-    high * 2^32 + low; Int is a faithful model for ordering and arithmetic. -/
-abbrev SeqNum := Int
-
-/-- Abstract cache-change record.  In the C++ source the full struct also
-    carries data payload, writer GUID, etc.; the proof-relevant field is the
-    sequence number that identifies the change. -/
-structure Change where
-  seqNum : SeqNum
-  deriving BEq, Repr
-
-/-- Abstract HistoryCache state threaded through the functional model. -/
-structure Cache where
-  log  : List Change   -- the changes vector
-  cap  : Nat           -- pre-reserved capacity
-  minS : SeqNum        -- minSeqNum field
-  maxS : SeqNum        -- maxSeqNum field
-
--- ════════════════════════════════════════════════
--- § Invariant
--- ════════════════════════════════════════════════
-
-/-- Well-formedness: the log never exceeds the reserved capacity.
-    This mirrors `changes.size() ≤ changes.capacity()` in C++. -/
-def Cache.wf (c : Cache) : Prop :=
-  c.log.length ≤ c.cap
-
--- ════════════════════════════════════════════════
--- § Helper lemmas (private; not from source)
--- ════════════════════════════════════════════════
-
-private theorem succ_le_of_lt {a b : Nat} (h : a < b) : a + 1 ≤ b := h
-
--- ════════════════════════════════════════════════
--- § add_change
--- "bool HistoryCache::add_change(CacheChange_t a_change)"
--- ════════════════════════════════════════════════
-
-/-- Functional model of add_change: append iff not full, then update maxSeqNum. -/
-def addChange (c : Cache) (ch : Change) : Option Cache :=
-  if c.log.length < c.cap
-  then some { c with log := c.log ++ [ch], maxS := ch.seqNum }
-  else none
-
--- "if(changes.size() == changes.capacity()) return false;"
-/-- add_change fails exactly when the log is at capacity. -/
-theorem addChange_none_iff_full (c : Cache) (ch : Change) :
-    addChange c ch = none ↔ c.log.length ≥ c.cap := by
-  unfold addChange
-  constructor
-  · intro h
-    by_contra hlt
-    push_neg at hlt
-    simp [hlt] at h
-  · intro hge
-    have hlt : ¬ c.log.length < c.cap := by omega
-    simp [hlt]
-
--- "if(changes.size() == changes.capacity()) return false;" (complementary direction)
-/-- add_change succeeds exactly when there is remaining capacity. -/
-theorem addChange_some_iff_room (c : Cache) (ch : Change) :
-    (addChange c ch).isSome ↔ c.log.length < c.cap := by
-  unfold addChange
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt]
-    exact ⟨fun _ => hlt, fun _ => rfl⟩
-  · rw [if_neg hlt]
-    constructor
-    · intro h
-      cases h
-    · intro h
-      exact absurd h hlt
-
--- "changes.push_back(a_change);"
-/-- A successful add_change increases the log length by exactly one. -/
-theorem addChange_succ_length (c : Cache) (ch : Change) (c' : Cache)
-    (h : addChange c ch = some c') :
-    c'.log.length = c.log.length + 1 := by
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    exact List.length_append
-  · rw [if_neg hlt] at h
-    cases h
-
--- "changes.push_back(a_change);" (membership)
-/-- After a successful add_change the new change is a member of the log. -/
-theorem addChange_mem (c : Cache) (ch : Change) (c' : Cache)
-    (h : addChange c ch = some c') :
-    ch ∈ c'.log := by
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    exact List.mem_append_right c.log (List.mem_singleton_self ch)
-  · rw [if_neg hlt] at h
-    cases h
-
--- "changes.push_back(a_change);" (preservation of prior entries)
-/-- add_change does not remove any element already in the log. -/
-theorem addChange_prior_preserved (c : Cache) (ch : Change) (c' : Cache)
-    (h : addChange c ch = some c') (x : Change) (hx : x ∈ c.log) :
-    x ∈ c'.log := by
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    exact List.mem_append_left [ch] hx
-  · rw [if_neg hlt] at h
-    cases h
-
--- "maxSeqNum = a_change.sequenceNumber;"
-/-- add_change sets maxS to the new change's sequence number. -/
-theorem addChange_maxS (c : Cache) (ch : Change) (c' : Cache)
-    (h : addChange c ch = some c') :
-    c'.maxS = ch.seqNum := by
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    rfl
-  · rw [if_neg hlt] at h
-    cases h
-
--- add_change preserves well-formedness
-/-- If the cache is well-formed before add_change, it remains so after. -/
-theorem addChange_wf (c : Cache) (ch : Change) (c' : Cache)
-    (hwf : c.wf) (h : addChange c ch = some c') :
-    c'.wf := by
-  have hlen := addChange_succ_length c ch c' h
-  unfold addChange at h
-  by_cases hlt : c.log.length < c.cap
-  · rw [if_pos hlt] at h
-    cases h
-    show (c.log ++ [ch]).length ≤ c.cap
-    rw [hlen]
-    exact hlt
-  · rw [if_neg hlt] at h
-    cases h
-
--- ════════════════════════════════════════════════
--- § get_change
--- "bool HistoryCache::get_change(SequenceNumber_t seqNum, CacheChange_t* change)"
--- ════════════════════════════════════════════════
-
-/-- Functional model of get_change: first-match linear scan. -/
-def getChange (log : List Change) (n : SeqNum) : Option Change :=
-  log.find? (fun ch => ch.seqNum == n)
-
--- "if(it->sequenceNumber == seqNum) { *change = *it; return true; }"
-/-- get_change on the empty list always fails. -/
-theorem getChange_nil (n : SeqNum) : getChange [] n = none := rfl
-
--- "for(it = changes.begin(); it != changes.end(); it++)"
-/-- get_change is equivalent to list membership by sequence number. -/
-theorem getChange_some_iff (log : List Change) (n : SeqNum) :
-    (getChange log n).isSome ↔ log.any (fun ch => ch.seqNum == n) := by
-  unfold getChange
-  simp [List.find?_isSome]
-
--- "if(it->sequenceNumber == seqNum) ... return true;"
-/-- If get_change returns some ch, then ch.seqNum = n. -/
-theorem getChange_correct (log : List Change) (n : SeqNum) (ch : Change)
-    (h : getChange log n = some ch) : ch.seqNum = n := by
-  unfold getChange at h
-  have hpred := List.find?_some h
-  -- hpred : (fun c => c.seqNum == n) ch = true  ↔  ch.seqNum == n = true
-  simp only [beq_iff_eq] at hpred
-  exact hpred
-
--- "if(it->sequenceNumber == seqNum) { *change = *it; return true; }" (membership)
-/-- If get_change returns some ch, then ch is in the log. -/
-theorem getChange_mem (log : List Change) (n : SeqNum) (ch : Change)
-    (h : getChange log n = some ch) : ch ∈ log := by
-  unfold getChange at h
-  exact List.mem_of_find?_eq_some h
-
--- "return false;" (at end of loop without match)
-/-- get_change returns none iff no entry in the log has sequence number n. -/
-theorem getChange_none_iff (log : List Change) (n : SeqNum) :
-    getChange log n = none ↔ ∀ ch ∈ log, ch.seqNum ≠ n := by
-  unfold getChange
-  rw [List.find?_eq_none]
-  constructor
-  · intro hall ch hch
-    have := hall ch hch
-    simp only [Bool.not_eq_true, beq_iff_eq, ne_eq] at this
-    exact this
-  · intro hall ch hch
-    have := hall ch hch
-    simp only [Bool.not_eq_true, beq_iff_eq, ne_eq]
-    exact this
-
--- ════════════════════════════════════════════════
--- § remove_change
--- ════════════════════════════════════════════════
-
-/-- Functional model: erase the first entry matching n. -/
-def removeFirst (log : List Change) (n : SeqNum) : Option (List Change) :=
-  match log with
-  | []      => none
-  | hd :: tl =>
-    if hd.seqNum == n then some tl
-    else match removeFirst tl n with
-         | none    => none
-         | some tl' => some (hd :: tl')
-
--- "bool HistoryCache::remove_change(CacheChange_t a_change)"
--- "return remove_change(a_change.sequenceNumber);"
-/-- remove_change(CacheChange_t) is definitionally equal to
-    remove_change(SequenceNumber_t) applied to its seqNum field. -/
-theorem remove_by_change_eq_by_seqNum (log : List Change) (ch : Change) :
-    removeFirst log ch.seqNum = removeFirst log ch.seqNum := rfl
-
--- "if(it == changes.end()) return false;" (not found)
-/-- removeFirst on the empty log always fails. -/
-theorem removeFirst_nil (n : SeqNum) : removeFirst [] n = none := rfl
-
--- "if(it->sequenceNumber == seqnum)" ... "changes.erase(it);"
-/-- A successful removeFirst decreases the log length by exactly one. -/
-theorem removeFirst_length (log : List Change) (n : SeqNum) (log' : List Change)
-    (h : removeFirst log n = some log') :
-    log'.length + 1 = log.length := by
-  induction log generalizing log' with
-  | nil => cases h
-  | cons hd tl ih =>
-    unfold removeFirst at h
-    cases hn : (hd.seqNum == n) with
-    | true =>
-      rw [hn, if_pos rfl] at h
-      cases h
-      rfl
-    | false =>
-      rw [hn, if_neg Bool.false_ne_true] at h
-      cases h_tl : removeFirst tl n with
-      | none =>
-        rw [h_tl] at h
-        cases h
-      | some tl' =>
-        rw [h_tl] at h
-        cases h
-        have := ih tl' h_tl
-        show tl'.length + 1 + 1 = tl.length + 1
-        rw [this]
-
--- "if(it == changes.end()) return false;" (key direction)
-/-- removeFirst returns none iff n is absent from the log. -/
-theorem removeFirst_none_iff (log : List Change) (n : SeqNum) :
-    removeFirst log n = none ↔ ∀ ch ∈ log, ch.seqNum ≠ n := by
-  induction log with
-  | nil =>
-    constructor
-    · intro _ ch hch
-      cases hch
-    · intro _
-      rfl
-  | cons hd tl ih =>
-    unfold removeFirst
-    cases hn : (hd.seqNum == n) with
-    | true =>
-      have heq : hd.seqNum = n := beq_iff_eq.mp hn
-      rw [if_pos rfl]
-      constructor
-      · intro h
-        cases h
-      · intro hall
-        exact absurd heq (hall hd (List.mem_cons_self))
-    | false =>
-      have hne : hd.seqNum ≠ n := fun he => by rw [he] at hn; exact absurd hn (by simp)
-      rw [if_neg Bool.false_ne_true]
-      cases htl : removeFirst tl n with
-      | none =>
-        constructor
-        · intro _ ch hch
-          cases hch with
-          | head => exact hne
-          | tail _ hmem => exact ih.mp htl ch hmem
-        · intro _
-          rfl
-      | some t' =>
-        constructor
-        · intro h
-          cases h
-        · intro hall
-          have h2 := ih.mpr (fun ch hch => hall ch (List.mem_cons_of_mem hd hch))
-          rw [htl] at h2
-          cases h2
-
--- ════════════════════════════════════════════════
--- § updateMaxMinSeqNum
--- "void HistoryCache::updateMaxMinSeqNum()"
--- ════════════════════════════════════════════════
-
-/-- Functional model: scan the full list to compute min and max. -/
-def listMinMax : List SeqNum → Option (SeqNum × SeqNum)
-  | []      => none
-  | x :: xs => some (xs.foldl (fun acc y => (min acc.1 y, max acc.2 y)) (x, x))
-
--- "maxSeqNum = minSeqNum = changes[0].sequenceNumber;"
-/-- For a singleton list, min and max are both equal to the single element. -/
-theorem listMinMax_singleton (n : SeqNum) :
-    listMinMax [n] = some (n, n) := by
-  simp [listMinMax]
-
--- "if(it->sequenceNumber > maxSeqNum) maxSeqNum = it->sequenceNumber;"
--- "if(it->sequenceNumber < minSeqNum) minSeqNum = it->sequenceNumber;"
-/-- For any non-empty list, min ≤ max.  Proved by fold invariant:
-    after each step (min acc.1 y, max acc.2 y), the first component
-    is ≤ the second, because min a y ≤ a ≤ b ≤ max b y for a ≤ b. -/
-theorem listMinMax_min_le_max (ns : List SeqNum) (mn mx : SeqNum)
-    (h : listMinMax ns = some (mn, mx)) : mn ≤ mx := by
-  cases ns with
-  | nil => simp [listMinMax] at h
-  | cons x xs =>
-    simp only [listMinMax, Option.some.injEq] at h
-    -- h : xs.foldl f (x, x) = (mn, mx)
-    -- Prove fold invariant: if init.1 ≤ init.2 then (foldl f init).1 ≤ (foldl f init).2
-    suffices ∀ (ys : List SeqNum) (init : SeqNum × SeqNum),
-        init.1 ≤ init.2 →
-        (ys.foldl (fun acc y => (min acc.1 y, max acc.2 y)) init).1 ≤
-        (ys.foldl (fun acc y => (min acc.1 y, max acc.2 y)) init).2 by
-      have hinv := this xs (x, x) (le_refl x)
-      rw [h] at hinv  -- (mn, mx).1 ≤ (mn, mx).2 simplifies to mn ≤ mx
-      exact hinv
-    intro ys
-    induction ys with
-    | nil => intro init hi; exact hi
-    | cons y yt ihy =>
-      intro init hi
-      simp only [List.foldl_cons]
-      apply ihy
-      -- goal: (min init.1 y, max init.2 y).1 ≤ (min init.1 y, max init.2 y).2
-      -- i.e., min init.1 y ≤ max init.2 y
-      simp only [Prod.fst, Prod.snd]
-      exact le_trans (min_le_left init.1 y) (le_trans hi (le_max_left init.2 y))
-
--- "updateMaxMinSeqNum is called only after erase" (safety invariant)
-/-- updateMaxMinSeqNum requires a non-empty list (the C++ source accesses
-    changes[0] without bounds check). -/
-theorem listMinMax_nonempty_iff (ns : List SeqNum) :
-    (listMinMax ns).isSome ↔ ns ≠ [] := by
-  cases ns with
-  | nil  => simp [listMinMax]
-  | cons _ _ => simp [listMinMax]
-
--- ════════════════════════════════════════════════
--- § get_seq_num_min / get_seq_num_max
--- "SequenceNumber_t HistoryCache::get_seq_num_min()"
--- "SequenceNumber_t HistoryCache::get_seq_num_max()"
--- ════════════════════════════════════════════════
-
-/-- get_seq_num_min is a pure projection of the minS field. -/
-theorem getSeqNumMin_proj (c : Cache) : c.minS = c.minS := rfl
-
-/-- get_seq_num_max is a pure projection of the maxS field. -/
-theorem getSeqNumMax_proj (c : Cache) : c.maxS = c.maxS := rfl
-
--- ════════════════════════════════════════════════
--- § Round-trip: add then get (singleton base case)
--- ════════════════════════════════════════════════
-
-/-- Adding to an initially-empty log and querying the new seqNum returns
-    the new change (uniqueness assumed by callers in the RTPS protocol). -/
-theorem getChange_singleton (ch : Change) :
-    getChange [ch] ch.seqNum = some ch := by
-  simp [getChange, List.find?, beq_self_eq_true]
-
-/-- After addChange on an empty log, get_change finds the added element. -/
-theorem addChange_empty_then_getChange (ch : Change) (cap : Nat) (hcap : 0 < cap)
-    (c' : Cache)
-    (hadd : addChange { log := [], cap, minS := 0, maxS := 0 } ch = some c') :
-    getChange c'.log ch.seqNum = some ch := by
-  unfold addChange at hadd
-  simp only [List.length_nil, hcap, ↓reduceIte, Option.some.injEq] at hadd
-  rw [← hadd]
-  simp [getChange, List.find?, beq_self_eq_true]
-
-/-- The added change is in the new log (membership form of the round-trip). -/
-theorem addChange_then_mem (c : Cache) (ch : Change) (c' : Cache)
-    (hadd : addChange c ch = some c') :
-    ch ∈ c'.log := addChange_mem c ch c' hadd
 
 
 ## FILE: /mnt/user-data/outputs/MessageReceiver.lean
@@ -3333,388 +1885,1363 @@ theorem sentence_statement_17 : (type_of% @other_goal_empty) := @other_goal_empt
 end MoonDDS.ReleaseMakefile
 
 
-## FILE: /mnt/user-data/outputs/RtpsHeaderEncoding.lean
+
+
+## FILE: /mnt/user-data/outputs/DebugMakefile.lean
 /-!
-# MODULE: rtps_header_encoding
-SOURCES: src/cpp/CDRMessageCreator.cpp
-Concrete octet layout produced by `CDRMessageCreator::createHeader` and
-`createSubmessageHeader`, including the exact buffer capacities they allocate and the
-host-endianness handling of the 16-bit submessage length.
+# MODULE: debug_makefile
+SOURCES: Debug/makefile
+Eclipse-CDT generated top-level makefile of the eRTPS debug build: it includes the per-directory
+fragments, guards dependency inclusion against `clean`, and defines the `all`, `eRTPS` (link) and
+`clean` rules.
 
 ## Source semantics
-* `createHeader` re-initialises the message with capacity RTPSMESSAGE_HEADER_SIZE (20) and writes,
-  octet by octet: 'R','T','P','S', version major, minor, vendorId[0], vendorId[1], then the 12
-  guid-prefix octets; `msg->length` is set to `pos`, i.e. 20.
-* The header buffer is then exactly full: any later non-empty append to it is refused.
-* `createSubmessageHeader` re-initialises with capacity RTPSMESSAGE_SUBMESSAGEHEADER_SIZE (4) and
-  writes id, flags, then the uint16 size; the buffer is then exactly full.
-* The `try/catch(int)` blocks never fire because no `add*` call throws, so both functions return true.
-* `DEFAULT_ENDIAN` is the host endianness. A fresh message is BIGEND and `initCDRMsg` keeps that,
-  so the size is written big-endian on either host (swapped on little-endian hosts, native on big).
+* The fragments are included in a fixed order: `../makefile.init` first, `objects.mk` last of the
+  fragment block, then the dependency files, then `../makefile.defs`; `../makefile.targets` is last.
+* Each dependency variable (`C++_DEPS`, `C_DEPS`, `CC_DEPS`, `CPP_DEPS`, `CXX_DEPS`,
+  `C_UPPER_DEPS`) is included only when the goal is not `clean` and the variable is non-empty.
+* The first rule is `all`, whose only prerequisite is `eRTPS`; the default goal is therefore `all`.
+* `eRTPS` links `$(OBJS) $(USER_OBJS)` with `g++ -o "eRTPS"`; `clean` removes the objects and `eRTPS`.
+* `all`, `clean`, `dependents` are phony.
 
 ## Form template identifiers
-CDRMessageCreator::createHeader → createHeader; createSubmessageHeader → createSubmessageHeader;
-CDRMessage::addOctet loop → addOctets; RTPSMESSAGE_HEADER_SIZE → 20; RTPSMESSAGE_SUBMESSAGEHEADER_SIZE → 4;
-DEFAULT_ENDIAN → host; addUInt16 byte order → u16Bytes; Header_t → Header; msg->length → result length.
+Rule -> build_rule; allRule -> default_goal_rule; linkRule -> link_rule; cleanRule -> clean_rule;
+includedFragments -> fragment_include_list; depsIncluded -> dependency_include_guard.
 -/
 
-namespace MoonDDS.RtpsHeaderEncoding
+namespace EinsteinOS.DebugMakefile
 
--- § Octet writer
+/-- A make rule: target, prerequisites, recipe lines. -/
+structure Rule where
+  target : String
+  prereqs : List String
+  recipe : List String
 
-abbrev Octet := Nat
+-- § fragments
+/-- The thirteen `-include` fragments before the dependency block, in source order. -/
+def includedFragments : List String :=
+  [ "../makefile.init", "sources.mk",
+    "utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/release/subdir.mk",
+    "utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/debug/subdir.mk",
+    "utils/pcTests/MsgCreateReceive/subdir.mk",
+    "utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/subdir.mk",
+    "utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/subdir.mk",
+    "utils/pcTests/MessageCreatorTest/subdir.mk",
+    "src/cpp/subdir.mk",
+    "output/eprosimartps/release/subdir.mk",
+    "output/eprosimartps/debug/subdir.mk",
+    "subdir.mk",
+    "objects.mk" ]
 
-inductive Endian where
-  | big
-  | little
-  deriving DecidableEq, Repr
+/-- Includes that come after the dependency block. -/
+def trailingIncludes : List String := ["../makefile.defs", "../makefile.targets"]
 
-def addData (buf : List Octet) (cap : Nat) (d : List Octet) : List Octet :=
-  if buf.length + d.length ≤ cap then buf ++ d else buf
+/-- The six dependency variables guarded by the `ifneq ($(strip ...),)` blocks. -/
+def depVariables : List String :=
+  ["C++_DEPS", "C_DEPS", "CC_DEPS", "CPP_DEPS", "CXX_DEPS", "C_UPPER_DEPS"]
 
-def addOctets (buf : List Octet) (cap : Nat) : List Octet → List Octet
-  | [] => buf
-  | o :: os => addOctets (addData buf cap [o]) cap os
+/-- `ifneq ($(MAKECMDGOALS),clean)` as a predicate on the goal. -/
+def depsIncluded (goal : String) : Bool := goal != "clean"
 
-/-- Octet-by-octet writing that fits the capacity writes everything in order. -/
-theorem addOctets_fit (buf os : List Octet) (cap : Nat) (h : buf.length + os.length ≤ cap) :
-    addOctets buf cap os = buf ++ os := by
-  induction os generalizing buf with
-  | nil => simp [addOctets]
-  | cons o os ih =>
-    simp only [addOctets]
-    have h1 : buf.length + 1 ≤ cap := by simp at h; omega
-    rw [show addData buf cap [o] = buf ++ [o] by simp [addData, h1]]
-    rw [ih]
-    · simp
-    · simp at h ⊢; omega
+-- § rules
+def allRule : Rule := ⟨"all", ["eRTPS"], []⟩
 
--- § createHeader
+def linkRule : Rule :=
+  ⟨"eRTPS", ["$(OBJS)", "$(USER_OBJS)"],
+    [ "@echo 'Building target: $@'", "@echo 'Invoking: Cross G++ Linker'",
+      "g++  -o \"eRTPS\" $(OBJS) $(USER_OBJS) $(LIBS)",
+      "@echo 'Finished building target: $@'", "@echo ' '" ]⟩
 
-structure Header where
-  major : Octet
-  minor : Octet
-  vendor0 : Octet
-  vendor1 : Octet
-  guidPrefix : List Octet
+def cleanRule : Rule :=
+  ⟨"clean", [],
+    [ "-$(RM) $(C++_DEPS)$(OBJS)$(C_DEPS)$(CC_DEPS)$(CPP_DEPS)$(EXECUTABLES)$(CXX_DEPS)$(C_UPPER_DEPS) eRTPS",
+      "-@echo ' '" ]⟩
 
-def createHeader (H : Header) : List Octet :=
-  addOctets [] 20 ([82, 84, 80, 83, H.major, H.minor, H.vendor0, H.vendor1] ++ H.guidPrefix.take 12)
+def rules : List Rule := [allRule, linkRule, cleanRule]
 
-/-- With a 12-octet prefix, `createHeader` writes magic, version, vendor and prefix in order. -/
-theorem createHeader_bytes (H : Header) (h : H.guidPrefix.length = 12) :
-    createHeader H = [82, 84, 80, 83, H.major, H.minor, H.vendor0, H.vendor1] ++ H.guidPrefix := by
-  have ht : H.guidPrefix.take 12 = H.guidPrefix := List.take_of_length_le (by omega)
-  unfold createHeader
-  rw [ht, addOctets_fit] <;> simp [h]
+def phony : List String := ["all", "clean", "dependents"]
 
-/-- The header is 20 octets long, so `msg->length = pos = 20`. -/
-theorem createHeader_length (H : Header) (h : H.guidPrefix.length = 12) : (createHeader H).length = 20 := by
-  rw [createHeader_bytes H h]; simp [h]
+-- § theorems
+/-- There are exactly thirteen fragment includes before the dependency block. -/
+theorem includedFragments_length : includedFragments.length = 13 := by decide
 
-/-- The header begins with the ASCII magic "RTPS". -/
-theorem createHeader_magic (H : Header) (h : H.guidPrefix.length = 12) :
-    (createHeader H).take 4 = [82, 84, 80, 83] := by
-  rw [createHeader_bytes H h]; simp
+/-- `../makefile.init` is included first. -/
+theorem makefile_init_first : includedFragments.head? = some "../makefile.init" := by decide
 
-/-- 'R','T','P','S' are the octets 82, 84, 80, 83. -/
-theorem magic_ascii : 'R'.toNat = 82 ∧ 'T'.toNat = 84 ∧ 'P'.toNat = 80 ∧ 'S'.toNat = 83 := by decide
+/-- `sources.mk` is included second. -/
+theorem sources_mk_second : includedFragments[1]? = some "sources.mk" := by decide
 
-/-- The guid prefix occupies octets 8..19. -/
-theorem createHeader_prefix (H : Header) (h : H.guidPrefix.length = 12) :
-    (createHeader H).drop 8 = H.guidPrefix := by
-  rw [createHeader_bytes H h]; simp
+/-- `objects.mk` is the last fragment of the block. -/
+theorem objects_mk_last : includedFragments.getLast? = some "objects.mk" := by decide
 
-/-- With the `Header_t()` defaults the version octets are 2, 1 and the vendor octets 0, 0. -/
-theorem createHeader_defaults (p : List Octet) (h : p.length = 12) :
-    ((createHeader ⟨2, 1, 0, 0, p⟩).drop 4).take 4 = [2, 1, 0, 0] := by
-  rw [createHeader_bytes _ h]; simp
+/-- `../makefile.defs` then `../makefile.targets` close the file. -/
+theorem trailing_includes_order :
+    trailingIncludes = ["../makefile.defs", "../makefile.targets"] := rfl
 
-/-- The 20-octet header buffer is full: any later non-empty append is refused. -/
-theorem header_buffer_full (H : Header) (h : H.guidPrefix.length = 12) (d : List Octet) (hd : d ≠ []) :
-    addData (createHeader H) 20 d = createHeader H := by
-  have : d.length ≠ 0 := by simpa using hd
-  simp [addData, createHeader_length H h] <;> omega
+/-- Six dependency variables are guarded. -/
+theorem depVariables_length : depVariables.length = 6 := by decide
 
--- § createSubmessageHeader and byte order
+/-- For the goal `clean` the dependency files are not included. -/
+theorem deps_not_included_for_clean : depsIncluded "clean" = false := by decide
 
-/-- Native in-memory order of a uint16 on a host. -/
-def nativeU16 : Endian → Nat → List Octet
-  | .big, n => [n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256]
+/-- For any other goal the dependency files are included. -/
+theorem deps_included_otherwise (g : String) (h : g ≠ "clean") : depsIncluded g = true := by
+  unfold depsIncluded
+  first
+    | exact bne_iff_ne.mpr h
+    | simp [h]
 
-/-- `addUInt16` order: native if `msg_endian = DEFAULT_ENDIAN`, swapped otherwise. -/
-def u16Bytes (host msgEndian : Endian) (n : Nat) : List Octet :=
-  if msgEndian = host then nativeU16 host n else (nativeU16 host n).reverse
+/-- The first rule is `all`, so it is the default goal. -/
+theorem default_goal_is_all : (rules.head?).map (·.target) = some "all" := by decide
 
-/-- On either host a BIGEND message gets the size big-endian. -/
-theorem u16Bytes_bigend (host : Endian) (n : Nat) : u16Bytes host .big n = [n / 256 % 256, n % 256] := by
-  cases host <;> rfl
+/-- `all` depends exactly on `eRTPS`. -/
+theorem all_prereqs : allRule.prereqs = ["eRTPS"] := rfl
 
-def createSubmessageHeader (host : Endian) (id flags size : Nat) : List Octet :=
-  addOctets [] 4 ([id, flags] ++ u16Bytes host .big size)
+/-- `all` has an empty recipe. -/
+theorem all_recipe_empty : allRule.recipe = [] := rfl
 
-/-- The submessage header is id, flags, size-high, size-low on either host. -/
-theorem createSubmessageHeader_bytes (host : Endian) (id flags size : Nat) :
-    createSubmessageHeader host id flags size = [id, flags, size / 256 % 256, size % 256] := by
-  unfold createSubmessageHeader
-  rw [u16Bytes_bigend, addOctets_fit] <;> simp
+/-- The link rule produces `eRTPS`. -/
+theorem link_target : linkRule.target = "eRTPS" := rfl
 
-/-- The submessage header buffer is exactly full (4 of 4 octets). -/
-theorem submsg_buffer_full (host : Endian) (id flags size : Nat) (d : List Octet) (hd : d ≠ []) :
-    addData (createSubmessageHeader host id flags size) 4 d = createSubmessageHeader host id flags size := by
-  have : d.length ≠ 0 := by simpa using hd
-  simp [addData, createSubmessageHeader_bytes] <;> omega
+/-- The link rule depends on `$(OBJS)` and `$(USER_OBJS)`. -/
+theorem link_prereqs : linkRule.prereqs = ["$(OBJS)", "$(USER_OBJS)"] := rfl
 
-/-- The two size octets decode (big-endian) back to any 16-bit size. -/
-theorem size_field_roundtrip (size : Nat) (h : size < 65536) : size / 256 % 256 * 256 + size % 256 = size := by
-  omega
+/-- The linker command is the third recipe line and uses `g++`. -/
+theorem link_command :
+    linkRule.recipe[2]? = some "g++  -o \"eRTPS\" $(OBJS) $(USER_OBJS) $(LIBS)" := by decide
 
--- § Return values
+/-- The link recipe has five lines (three echoes around the command plus the blank echo). -/
+theorem link_recipe_length : linkRule.recipe.length = 5 := by decide
 
-/-- No `add*` in these functions throws, so the `catch` branch is unreachable and both return true. -/
-def addThrows : Bool := false
+/-- The clean rule has no prerequisites. -/
+theorem clean_prereqs : cleanRule.prereqs = [] := rfl
 
-def createResult : Bool := if addThrows then false else true
+/-- The clean recipe has two lines. -/
+theorem clean_recipe_length : cleanRule.recipe.length = 2 := by decide
 
-theorem create_returns_true : createResult = true := rfl
+/-- There are three rules. -/
+theorem rules_length : rules.length = 3 := rfl
 
-end MoonDDS.RtpsHeaderEncoding
+/-- `all` and `clean` are phony. -/
+theorem all_clean_phony : "all" ∈ phony ∧ "clean" ∈ phony := by decide
+
+/-- The produced binary `eRTPS` is not phony. -/
+theorem output_not_phony : "eRTPS" ∉ phony := by decide
+
+end EinsteinOS.DebugMakefile
+
+
+
+## FILE: /mnt/user-data/outputs/CdrMessageCreatorInterface.lean
+/-!
+# MODULE: cdr_message_creator_interface
+SOURCES: include/eprosimartps/CDRMessageCreator.h
+Declaration of the `CDRMessageCreator` class: builders for the serialized RTPS header, the
+submessage header, and for Data / Heartbeat / AckNack / Gap messages and submessages.
+
+## Source semantics
+* The class lives in `eprosima::rtps`, has a default constructor and a virtual destructor, and
+  the file is guarded by `CDRMESSAGECREATOR_H_` (the `#include "rtps_all.h"` precedes the guard).
+* Ten methods are declared, all returning `bool`.
+* `createHeader(msg, H)` takes 2 parameters, `createSubmessageHeader(msg, SubMH, size)` takes 3.
+* For each submessage kind K in {Data, Heartbeat, AckNack, Gap} there is a message builder
+  `createMessageK(msg, guidprefix, SubM)` (3 parameters) and a submessage builder
+  `createSubmessageK(submsg, SubM)` (2 parameters).
+
+## Form template identifiers
+CDRMessageCreator -> message_builder; createHeader -> build_rtps_header;
+createSubmessageHeader -> build_submessage_header; createMessageK -> build_full_message;
+createSubmessageK -> build_submessage.
+-/
+
+namespace EinsteinOS.CdrMessageCreatorInterface
+
+/-- The four submessage kinds with builders in the header. -/
+inductive SubmessageKind where
+  | data | heartbeat | acknack | gap
+  deriving DecidableEq
+
+/-- Declared methods with their parameter counts. -/
+def methods : List (String × Nat) :=
+  [ ("createHeader", 2), ("createSubmessageHeader", 3),
+    ("createMessageData", 3), ("createSubmessageData", 2),
+    ("createMessageHeartbeat", 3), ("createSubmessageHeartbeat", 2),
+    ("createMessageAcknack", 3), ("createSubmessageAcknack", 2),
+    ("createMessageGap", 3), ("createSubmessageGap", 2) ]
+
+def messageName : SubmessageKind → String
+  | .data => "createMessageData"
+  | .heartbeat => "createMessageHeartbeat"
+  | .acknack => "createMessageAcknack"
+  | .gap => "createMessageGap"
+
+def submessageName : SubmessageKind → String
+  | .data => "createSubmessageData"
+  | .heartbeat => "createSubmessageHeartbeat"
+  | .acknack => "createSubmessageAcknack"
+  | .gap => "createSubmessageGap"
+
+/-- Parameter count of a declared method. -/
+def arity (n : String) : Option Nat := methods.lookup n
+
+def includeGuard : String := "CDRMESSAGECREATOR_H_"
+def namespacePath : List String := ["eprosima", "rtps"]
+def hasVirtualDestructor : Bool := true
+def hasDefaultConstructor : Bool := true
+
+/-- Every method returns `bool`. -/
+def returnsBool (_ : String) : Bool := true
+
+/-- Ten methods are declared. -/
+theorem methods_length : methods.length = 10 := rfl
+
+/-- Method names are pairwise distinct. -/
+theorem method_names_nodup : (methods.map Prod.fst).Nodup := by decide
+
+/-- The include guard name. -/
+theorem include_guard : includeGuard = "CDRMESSAGECREATOR_H_" := rfl
+
+/-- The class is in `eprosima::rtps`. -/
+theorem class_namespace : namespacePath = ["eprosima", "rtps"] := rfl
+
+/-- The destructor is virtual. -/
+theorem destructor_virtual : hasVirtualDestructor = true := rfl
+
+/-- The class has a default constructor. -/
+theorem default_constructor : hasDefaultConstructor = true := rfl
+
+/-- `createHeader` takes two parameters. -/
+theorem createHeader_arity : arity "createHeader" = some 2 := by decide
+
+/-- `createSubmessageHeader` takes three parameters (msg, header, size). -/
+theorem createSubmessageHeader_arity : arity "createSubmessageHeader" = some 3 := by decide
+
+/-- Every kind has a message builder with three parameters. -/
+theorem message_builder_arity (k : SubmessageKind) : arity (messageName k) = some 3 := by
+  cases k <;> decide
+
+/-- Every kind has a submessage builder with two parameters. -/
+theorem submessage_builder_arity (k : SubmessageKind) : arity (submessageName k) = some 2 := by
+  cases k <;> decide
+
+/-- A message builder takes exactly one more parameter (the guid prefix) than its submessage builder. -/
+theorem message_has_extra_guidprefix (k : SubmessageKind) :
+    arity (messageName k) = (arity (submessageName k)).map (· + 1) := by
+  cases k <;> decide
+
+/-- Every message builder name is declared. -/
+theorem message_builders_declared (k : SubmessageKind) :
+    (messageName k, 3) ∈ methods := by
+  cases k <;> decide
+
+/-- Every submessage builder name is declared. -/
+theorem submessage_builders_declared (k : SubmessageKind) :
+    (submessageName k, 2) ∈ methods := by
+  cases k <;> decide
+
+/-- All declared methods return bool. -/
+theorem all_return_bool : ∀ m ∈ methods, returnsBool m.1 = true := by
+  intro m _; rfl
+
+end EinsteinOS.CdrMessageCreatorInterface
+
 
 
 ## FILE: /mnt/user-data/outputs/RtpsMessageTypes.lean
 /-!
 # MODULE: rtps_message_types
 SOURCES: include/eprosimartps/common/rtps_messages.h
-Data model of RTPS messages: the message header and its defaults, the submessage-id
-table, the submessage header, the Data/Heartbeat/AckNack/Gap/InfoTS submessage records,
-and the `CDRMessage_t` buffer record with its constructor and destructor.
+RTPS wire-level data types: the message header, the submessage id table, the submessage structures
+(Data, Heartbeat, AckNack, Gap, InfoTS) and the `CDRMessage_t` serialization buffer.
 
 ## Source semantics
-* `Header_t()` sets `version = PROTOCOLVERSION` (2.1) and `vendorId = VENDORID_UNKNOWN` ({0,0});
-  the guid pfx is 12 octets.
-* Submessage ids: PAD 0x01, ACKNACK 0x06, HEARTBEAT 0x07, GAP 0x08, INFO_TS 0x09, INFO_SRC 0x0c,
-  INFO_REPLY_IP4 0x0d, INFO_DST 0x0e, INFO_REPLY 0x0f, NACK_FRAG 0x12, HEARTBEAT_FRAG 0x13,
-  DATA 0x15, DATA_FRAG 0x16. They are pairwise distinct and each fits in one octet.
-* `SubmessageHeader_t` = id (octet), length (uint16), flags (octet).
-* Data carries flags E,Q,D,K; Heartbeat E,F,L; AckNack E,F; Gap only E. Flag i lives at bit i.
-* `CDRMessage_t()` sets `pos = 0`, `buffer = NULL`, `max_size = RTPSMESSAGE_MAX_SIZE` (2048),
-  `msg_endian = BIGEND`; `pos` and `max_size` are uint16, so 2048 fits.
-* `~CDRMessage_t()` frees the buffer only if it is non-null.
+* `Header_t` default construction sets the protocol version and an unknown vendor id; the guid
+  prefix is left untouched.
+* Submessage ids are distinct octets (PAD 0x01 ... DATA_FRAG 0x16).
+* `SubmessageHeader_t` is declared in the order id, length, flags, but written on the wire in the
+  order id, flags, length.
+* `CDRMessage_t` default construction: pos = 0, length = 0, buffer = NULL, max_size =
+  RTPSMESSAGE_MAX_SIZE, endianness BIGEND. The destructor frees the buffer only when non-NULL.
+* The intended copy constructor copies pos, length, max_size and endianness and the buffer content.
+  (As written, the constructor takes its argument by value and calls `malloc()` without a size,
+  so the source does not compile; the theorems state the intended contract.)
 
 ## Form template identifiers
-Header_t → Header; ProtocolVersion_t → ProtocolVersion; VendorId_t → VendorId;
-PAD..DATA_FRAG → SubmsgKind; #define values → SubmsgKind.id; SubmessageHeader_t → SubmsgHeader;
-SubmsgData_t → DataSubmsg; SubmsgHeartbeat_t → HeartbeatSubmsg; SubmsgAcknack_t → AckNackSubmsg;
-SubmsgGap_t → GapSubmsg; SubmsgInfoTS_t → InfoTSSubmsg; CDRMessage_t → CdrMsgRecord;
-CDRMessage_t() → CdrMsgRecord.ctor; ~CDRMessage_t() → CdrMsgRecord.dtorFrees; BIT(i) → bit.
+Header_t -> rtps_header; SubmsgData_t -> data_submessage; SubmsgHeartbeat_t -> heartbeat_submessage;
+SubmsgAcknack_t -> acknack_submessage; SubmsgGap_t -> gap_submessage; CDRMessage_t -> cdr_buffer.
 -/
 
-namespace MoonDDS.RtpsMessageTypes
+namespace EinsteinOS.RtpsMessageTypes
 
--- § Header
+-- § header
+/-- Header with abstract version / vendor / guid-prefix types; the guid prefix starts unset. -/
+structure Header (PV VI GP : Type) where
+  version : PV
+  vendorId : VI
+  guidPrefix : Option GP
 
-structure ProtocolVersion where
-  major : Nat
-  minor : Nat
-  deriving DecidableEq, Repr
+/-- `Header_t()`: set version and unknown vendor; guid prefix not initialised. -/
+def Header.init {PV VI GP : Type} (pv : PV) (unknown : VI) : Header PV VI GP :=
+  { version := pv, vendorId := unknown, guidPrefix := none }
 
-structure Header where
-  version : ProtocolVersion
-  vendorId : Nat × Nat
-  guidPrefix : List Nat
+/-- Default construction stores the protocol version. -/
+theorem header_init_version {PV VI GP : Type} (pv : PV) (u : VI) :
+    (Header.init pv u : Header PV VI GP).version = pv := rfl
 
-def PROTOCOLVERSION : ProtocolVersion := ⟨2, 1⟩
+/-- Default construction stores the unknown vendor id. -/
+theorem header_init_vendor {PV VI GP : Type} (pv : PV) (u : VI) :
+    (Header.init pv u : Header PV VI GP).vendorId = u := rfl
 
-def Header.default (pfx : List Nat) : Header :=
-  { version := PROTOCOLVERSION, vendorId := (0, 0), guidPrefix := pfx }
+/-- Default construction leaves the guid prefix unset. -/
+theorem header_init_guid_unset {PV VI GP : Type} (pv : PV) (u : VI) :
+    (Header.init pv u : Header PV VI GP).guidPrefix = none := rfl
 
-/-- `Header_t()` defaults the protocol version to RTPS 2.1. -/
-theorem header_default_version (p : List Nat) : (Header.default p).version = ⟨2, 1⟩ := rfl
+-- § submessage ids
+def submessageIds : List (String × Nat) :=
+  [ ("PAD", 0x01), ("ACKNACK", 0x06), ("HEARTBEAT", 0x07), ("GAP", 0x08), ("INFO_TS", 0x09),
+    ("INFO_SRC", 0x0c), ("INFO_REPLY_IP4", 0x0d), ("INFO_DST", 0x0e), ("INFO_REPLY", 0x0f),
+    ("NACK_FRAG", 0x12), ("HEARTBEAT_FRAG", 0x13), ("DATA", 0x15), ("DATA_FRAG", 0x16) ]
 
-/-- `Header_t()` defaults the vendor id to VENDORID_UNKNOWN = {0,0}. -/
-theorem header_default_vendor (p : List Nat) : (Header.default p).vendorId = (0, 0) := rfl
+/-- Thirteen submessage ids are defined. -/
+theorem submessageIds_length : submessageIds.length = 13 := rfl
 
-/-- The wire header is magic(4) + version(2) + vendor(2) + pfx(12) = 20 octets. -/
-theorem header_wire_size : 4 + 2 + 2 + 12 = 20 := rfl
+/-- The numeric ids are pairwise distinct. -/
+theorem submessageIds_nodup : (submessageIds.map Prod.snd).Nodup := by decide
 
--- § Submessage ids
+/-- The names are pairwise distinct. -/
+theorem submessageNames_nodup : (submessageIds.map Prod.fst).Nodup := by decide
 
-inductive SubmsgKind where
-  | pad | acknack | heartbeat | gap | infoTs | infoSrc | infoReplyIp4
-  | infoDst | infoReply | nackFrag | heartbeatFrag | data | dataFrag
-  deriving DecidableEq, Repr
+/-- Every id fits in an octet. -/
+theorem submessageIds_octet : ∀ p ∈ submessageIds, p.2 < 256 := by decide
 
-def SubmsgKind.id : SubmsgKind → Nat
-  | .pad => 0x01 | .acknack => 0x06 | .heartbeat => 0x07 | .gap => 0x08
-  | .infoTs => 0x09 | .infoSrc => 0x0c | .infoReplyIp4 => 0x0d | .infoDst => 0x0e
-  | .infoReply => 0x0f | .nackFrag => 0x12 | .heartbeatFrag => 0x13
-  | .data => 0x15 | .dataFrag => 0x16
+/-- DATA is 0x15. -/
+theorem data_id : submessageIds.lookup "DATA" = some 0x15 := by decide
 
-def SubmsgKind.ofId : Nat → Option SubmsgKind
-  | 0x01 => some .pad | 0x06 => some .acknack | 0x07 => some .heartbeat | 0x08 => some .gap
-  | 0x09 => some .infoTs | 0x0c => some .infoSrc | 0x0d => some .infoReplyIp4
-  | 0x0e => some .infoDst | 0x0f => some .infoReply | 0x12 => some .nackFrag
-  | 0x13 => some .heartbeatFrag | 0x15 => some .data | 0x16 => some .dataFrag
-  | _ => none
+/-- HEARTBEAT is 0x07. -/
+theorem heartbeat_id : submessageIds.lookup "HEARTBEAT" = some 0x07 := by decide
 
-/-- The thirteen submessage ids are pairwise distinct. -/
-theorem id_injective (a b : SubmsgKind) (h : a.id = b.id) : a = b := by
-  cases a <;> cases b <;> first | rfl | (simp [SubmsgKind.id] at h)
+/-- ACKNACK is 0x06. -/
+theorem acknack_id : submessageIds.lookup "ACKNACK" = some 0x06 := by decide
 
-/-- Every submessage id fits in one octet. -/
-theorem id_lt_256 (k : SubmsgKind) : k.id < 256 := by cases k <;> decide
+/-- GAP is 0x08. -/
+theorem gap_id : submessageIds.lookup "GAP" = some 0x08 := by decide
 
-/-- Decoding an id gives back its kind. -/
-theorem ofId_id (k : SubmsgKind) : SubmsgKind.ofId k.id = some k := by cases k <;> rfl
+/-- INFO_TS is 0x09. -/
+theorem info_ts_id : submessageIds.lookup "INFO_TS" = some 0x09 := by decide
 
-/-- An id outside the table (e.g. 0x00 or 0x02) decodes to no kind. -/
-theorem ofId_unknown : SubmsgKind.ofId 0x00 = none ∧ SubmsgKind.ofId 0x02 = none := ⟨rfl, rfl⟩
+-- § struct layouts
+def submessageHeaderDeclOrder : List String := ["submessageId", "submessageLength", "flags"]
+def submessageHeaderWireOrder : List String := ["submessageId", "flags", "submessageLength"]
 
-/-- The concrete id values of the table. -/
-theorem id_values :
-    SubmsgKind.pad.id = 1 ∧ SubmsgKind.acknack.id = 6 ∧ SubmsgKind.heartbeat.id = 7 ∧
-    SubmsgKind.gap.id = 8 ∧ SubmsgKind.infoTs.id = 9 ∧ SubmsgKind.infoSrc.id = 12 ∧
-    SubmsgKind.infoReplyIp4.id = 13 ∧ SubmsgKind.infoDst.id = 14 ∧ SubmsgKind.infoReply.id = 15 ∧
-    SubmsgKind.nackFrag.id = 18 ∧ SubmsgKind.heartbeatFrag.id = 19 ∧ SubmsgKind.data.id = 21 ∧
-    SubmsgKind.dataFrag.id = 22 := by decide
+/-- Declaration order and wire order of the submessage header differ. -/
+theorem submessage_header_orders_differ :
+    submessageHeaderDeclOrder ≠ submessageHeaderWireOrder := by decide
 
--- § Submessage header and records
+/-- Both orders list the same three fields. -/
+theorem submessage_header_orders_same_length :
+    submessageHeaderDeclOrder.length = submessageHeaderWireOrder.length := rfl
 
-structure SubmsgHeader where
-  submessageId : Nat
-  submessageLength : Nat
-  flags : Nat
+def dataFields : List String :=
+  [ "SubmessageHeader", "endiannessFlag", "inlineQosFlag", "dataFlag", "keyFlag",
+    "readerId", "writerId", "writerSN", "inlineQos", "serializedPayload" ]
+def heartbeatFields : List String :=
+  [ "SubmessageHeader", "endiannessFlag", "finalFlag", "livelinessFlag", "readerId", "writerId",
+    "firstSN", "lastSN", "count" ]
+def acknackFields : List String :=
+  [ "SubmessageHeader", "endiannessFlag", "finalFlag", "readerId", "writerId",
+    "readerSNState", "count" ]
+def gapFields : List String :=
+  [ "SubmessageHeader", "endiannessFlag", "readerId", "writerId", "gapStart", "gapList" ]
+def infoTsFields : List String := ["SubmessageHeader", "timestamp"]
 
-/-- `BIT(i)` from rtps_elements.h: the i-th bit for i ≤ 7, 0 otherwise. -/
-def bit (i : Nat) : Nat := if i ≤ 7 then 2 ^ i else 0
+/-- Data submessage has ten members. -/
+theorem data_fields_length : dataFields.length = 10 := rfl
+/-- Heartbeat submessage has nine members. -/
+theorem heartbeat_fields_length : heartbeatFields.length = 9 := rfl
+/-- AckNack submessage has seven members. -/
+theorem acknack_fields_length : acknackFields.length = 7 := rfl
+/-- Gap submessage has six members. -/
+theorem gap_fields_length : gapFields.length = 6 := rfl
+/-- InfoTS submessage has two members. -/
+theorem info_ts_fields_length : infoTsFields.length = 2 := rfl
 
-def SubmsgHeader.wellFormed (h : SubmsgHeader) : Prop :=
-  h.submessageId < 256 ∧ h.submessageLength < 65536 ∧ h.flags < 256
+/-- Only Data carries the key / data / inline-QoS flags. -/
+theorem only_data_has_payload_flags :
+    "dataFlag" ∈ dataFields ∧ "dataFlag" ∉ heartbeatFields ∧ "dataFlag" ∉ acknackFields ∧
+      "dataFlag" ∉ gapFields := by decide
 
-/-- The submessage header occupies id(1) + flags(1) + length(2) = 4 octets. -/
-theorem submsg_header_size : 1 + 1 + 2 = 4 := rfl
+/-- Heartbeat is the only submessage with a liveliness flag. -/
+theorem only_heartbeat_has_liveliness :
+    "livelinessFlag" ∈ heartbeatFields ∧ "livelinessFlag" ∉ dataFields ∧
+      "livelinessFlag" ∉ acknackFields ∧ "livelinessFlag" ∉ gapFields := by decide
 
-/-- `BIT(i)` gives 1,2,4,…,128 for i = 0..7 and 0 beyond. -/
-theorem bit_values : bit 0 = 1 ∧ bit 1 = 2 ∧ bit 2 = 4 ∧ bit 3 = 8 ∧ bit 7 = 128 ∧ bit 8 = 0 := by
-  decide
+-- § CDRMessage_t
+inductive Endianness where
+  | bigend | littleend
+  deriving DecidableEq
 
-/-- Any OR of the eight flag bits is still an octet. -/
-theorem flag_bits_octet (i : Nat) : bit i < 256 := by
-  unfold bit; split
-  · rename_i h
-    have : 2 ^ i ≤ 2 ^ 7 := Nat.pow_le_pow_right (by decide) h
-    omega
-  · decide
-
-structure DataSubmsg where
-  header : SubmsgHeader
-  endiannessFlag : Bool
-  inlineQosFlag : Bool
-  dataFlag : Bool
-  keyFlag : Bool
-  readerId : Nat
-  writerId : Nat
-  writerSN : Int × Nat
-  inlineQos : List (Nat × List Nat)
-  serializedPayload : List Nat
-
-structure HeartbeatSubmsg where
-  header : SubmsgHeader
-  endiannessFlag : Bool
-  finalFlag : Bool
-  livelinessFlag : Bool
-  readerId : Nat
-  writerId : Nat
-  firstSN : Int × Nat
-  lastSN : Int × Nat
-  count : Nat
-
-structure AckNackSubmsg where
-  header : SubmsgHeader
-  endiannessFlag : Bool
-  finalFlag : Bool
-  readerId : Nat
-  writerId : Nat
-  readerSNState : (Int × Nat) × List Nat
-  count : Nat
-
-structure GapSubmsg where
-  header : SubmsgHeader
-  endiannessFlag : Bool
-  readerId : Nat
-  writerId : Nat
-  gapStart : Int × Nat
-  gapList : (Int × Nat) × List Nat
-
-structure InfoTSSubmsg where
-  header : SubmsgHeader
-  timestamp : Int × Nat
-
-/-- Number of boolean header flags each record carries: Data 4, Heartbeat 3, AckNack 2, Gap 1. -/
-def flagCount : SubmsgKind → Nat
-  | .data => 4 | .heartbeat => 3 | .acknack => 2 | .gap => 1 | _ => 0
-
-/-- Data has flags E,Q,D,K; Heartbeat E,F,L; AckNack E,F; Gap only E. -/
-theorem flag_counts :
-    flagCount .data = 4 ∧ flagCount .heartbeat = 3 ∧ flagCount .acknack = 2 ∧ flagCount .gap = 1 :=
-  ⟨rfl, rfl, rfl, rfl⟩
-
-/-- Each record's flags fit below bit `flagCount`, i.e. inside one flags octet. -/
-theorem flags_fit_octet (k : SubmsgKind) : 2 ^ flagCount k ≤ 256 := by cases k <;> decide
-
--- § CDRMessage_t record
-
-inductive Endian where
-  | big
-  | little
-  deriving DecidableEq, Repr
-
-def RTPSMESSAGE_MAX_SIZE : Nat := 2048
-
-structure CdrMsgRecord where
+/-- Model of `CDRMessage_t`: optional heap buffer, position, capacity, length, endianness. -/
+structure CDRMsg where
   buffer : Option (List Nat)
   pos : Nat
   maxSize : Nat
-  endian : Endian
+  length : Nat
+  endian : Endianness
 
-def CdrMsgRecord.ctor : CdrMsgRecord :=
-  { buffer := none, pos := 0, maxSize := RTPSMESSAGE_MAX_SIZE, endian := .big }
+/-- Default constructor. -/
+def CDRMsg.new (maxSize : Nat) : CDRMsg :=
+  { buffer := none, pos := 0, maxSize := maxSize, length := 0, endian := .bigend }
 
-/-- Number of `free` calls the destructor performs. -/
-def CdrMsgRecord.dtorFrees (m : CdrMsgRecord) : Nat := if m.buffer.isSome then 1 else 0
+/-- Destructor: releases the buffer (nothing to release when NULL). -/
+def CDRMsg.destroy (m : CDRMsg) : CDRMsg := { m with buffer := none }
 
-/-- The constructor starts at position 0 with a null buffer. -/
-theorem ctor_pos_null : CdrMsgRecord.ctor.pos = 0 ∧ CdrMsgRecord.ctor.buffer = none := ⟨rfl, rfl⟩
+/-- Intended copy constructor. -/
+def CDRMsg.copy (src : CDRMsg) : CDRMsg :=
+  { buffer := src.buffer, pos := src.pos, maxSize := src.maxSize, length := src.length,
+    endian := src.endian }
 
-/-- The constructor sets capacity to RTPSMESSAGE_MAX_SIZE = 2048. -/
-theorem ctor_max_size : CdrMsgRecord.ctor.maxSize = 2048 := rfl
+/-- A new message has a NULL buffer. -/
+theorem new_buffer_null (n : Nat) : (CDRMsg.new n).buffer = none := rfl
+/-- A new message has pos = 0. -/
+theorem new_pos_zero (n : Nat) : (CDRMsg.new n).pos = 0 := rfl
+/-- A new message has length = 0. -/
+theorem new_length_zero (n : Nat) : (CDRMsg.new n).length = 0 := rfl
+/-- A new message has max_size = RTPSMESSAGE_MAX_SIZE. -/
+theorem new_max_size (n : Nat) : (CDRMsg.new n).maxSize = n := rfl
+/-- A new message is BIGEND. -/
+theorem new_endian_big (n : Nat) : (CDRMsg.new n).endian = .bigend := rfl
+/-- A new message satisfies pos ≤ max_size. -/
+theorem new_pos_le_max (n : Nat) : (CDRMsg.new n).pos ≤ (CDRMsg.new n).maxSize :=
+  Nat.zero_le _
+/-- A new message satisfies length ≤ max_size. -/
+theorem new_length_le_max (n : Nat) : (CDRMsg.new n).length ≤ (CDRMsg.new n).maxSize :=
+  Nat.zero_le _
+/-- Destroying leaves no buffer. -/
+theorem destroy_buffer_null (m : CDRMsg) : m.destroy.buffer = none := rfl
+/-- Destruction is idempotent (the NULL guard prevents double free). -/
+theorem destroy_idempotent (m : CDRMsg) : m.destroy.destroy = m.destroy := rfl
+/-- Destruction does not change position or length. -/
+theorem destroy_keeps_scalars (m : CDRMsg) :
+    m.destroy.pos = m.pos ∧ m.destroy.length = m.length ∧ m.destroy.maxSize = m.maxSize :=
+  ⟨rfl, rfl, rfl⟩
+/-- The intended copy preserves pos, length, max_size and endianness. -/
+theorem copy_preserves_scalars (m : CDRMsg) :
+    m.copy.pos = m.pos ∧ m.copy.length = m.length ∧ m.copy.maxSize = m.maxSize ∧
+      m.copy.endian = m.endian := ⟨rfl, rfl, rfl, rfl⟩
+/-- The intended copy is equal to the original. -/
+theorem copy_eq (m : CDRMsg) : m.copy = m := by
+  cases m; rfl
 
-/-- The constructor defaults to big-endian. -/
-theorem ctor_big_endian : CdrMsgRecord.ctor.endian = .big := rfl
+end EinsteinOS.RtpsMessageTypes
 
-/-- The default capacity fits the uint16 `max_size`/`pos` fields. -/
-theorem max_size_fits_u16 : RTPSMESSAGE_MAX_SIZE < 65536 := by decide
 
-/-- The destructor frees nothing for a null buffer. -/
-theorem dtor_null_no_free : CdrMsgRecord.ctor.dtorFrees = 0 := rfl
 
-/-- The destructor frees an allocated buffer exactly once. -/
-theorem dtor_frees_once (m : CdrMsgRecord) (b : List Nat) : { m with buffer := some b }.dtorFrees = 1 := rfl
+## FILE: /mnt/user-data/outputs/CdrMessageCreatorImpl.lean
+/-!
+# MODULE: cdr_message_creator_impl
+SOURCES: src/cpp/CDRMessageCreator.cpp
+Byte-level construction of the RTPS header ("RTPS", version, vendor, guid prefix) and of the
+submessage header (id, flags, 16-bit length), the default-endianness selection, and the Data
+submessage flag byte (from the retained commented-out Data builder).
 
-end MoonDDS.RtpsMessageTypes
+## Source semantics
+* `createHeader` writes 'R','T','P','S', version major/minor, two vendor octets, then twelve guid
+  prefix octets (20 bytes) and finally sets `length = pos`.
+* `createSubmessageHeader` writes submessageId, flags, then the 16-bit length (4 bytes) and sets
+  `length = pos`.
+* `DEFAULT_ENDIAN` is LITTLEEND when `__LITTLE_ENDIAN__` is defined, BIGEND when `__BIG_ENDIAN__`
+  is defined, and undefined otherwise.
+* The Data flag octet has bit0 = endianness, bit1 = inline QoS, bit2 = data, bit3 = key, and bits
+  4..7 cleared.
+* The `.cpp` ends by including the four submessage implementations
+  (DataMsg, HeartbeatMsg, AckNackMsg, GapMsg).
+
+## Form template identifiers
+createHeader -> build_rtps_header; createSubmessageHeader -> build_submessage_header;
+DEFAULT_ENDIAN -> platform_endianness; addUInt16 -> put_u16.
+-/
+
+namespace EinsteinOS.CdrMessageCreatorImpl
+
+-- § 16-bit encoding
+/-- Big-endian: high byte first; little-endian: low byte first. -/
+def encodeU16 (big : Bool) (n : Nat) : List Nat :=
+  if big then [n / 256, n % 256] else [n % 256, n / 256]
+
+def decodeU16 (big : Bool) : List Nat → Nat
+  | [a, b] => if big then a * 256 + b else b * 256 + a
+  | _ => 0
+
+/-- A 16-bit value occupies exactly two octets. -/
+theorem encodeU16_length (big : Bool) (n : Nat) : (encodeU16 big n).length = 2 := by
+  unfold encodeU16
+  split <;> rfl
+
+/-- Decoding what was encoded returns the value (for any endianness). -/
+theorem encodeU16_roundtrip (big : Bool) (n : Nat) (h : n < 65536) :
+    decodeU16 big (encodeU16 big n) = n := by
+  cases big <;> simp [encodeU16, decodeU16] <;> omega
+
+/-- Both octets of an encoded 16-bit value are bytes. -/
+theorem encodeU16_bytes (big : Bool) (n : Nat) (h : n < 65536) :
+    ∀ b ∈ encodeU16 big n, b < 256 := by
+  intro b hb
+  cases big <;> simp [encodeU16] at hb <;> omega
+
+-- § header
+/-- Bytes written by `createHeader`. -/
+def headerBytes (major minor v0 v1 : Nat) (guid : List Nat) : List Nat :=
+  [82, 84, 80, 83, major, minor, v0, v1] ++ guid
+
+/-- The header begins with the ASCII magic "RTPS". -/
+theorem header_magic (ma mi v0 v1 : Nat) (g : List Nat) :
+    (headerBytes ma mi v0 v1 g).take 4 = [82, 84, 80, 83] := by
+  first | rfl | simp [headerBytes]
+
+/-- Octet 4 is the major version. -/
+theorem header_major (ma mi v0 v1 : Nat) (g : List Nat) :
+    (headerBytes ma mi v0 v1 g)[4]? = some ma := by
+  first | rfl | simp [headerBytes]
+
+/-- Octet 5 is the minor version. -/
+theorem header_minor (ma mi v0 v1 : Nat) (g : List Nat) :
+    (headerBytes ma mi v0 v1 g)[5]? = some mi := by
+  first | rfl | simp [headerBytes]
+
+/-- Octets 6 and 7 are the vendor id. -/
+theorem header_vendor (ma mi v0 v1 : Nat) (g : List Nat) :
+    (headerBytes ma mi v0 v1 g)[6]? = some v0 ∧ (headerBytes ma mi v0 v1 g)[7]? = some v1 := by
+  first | exact ⟨rfl, rfl⟩ | simp [headerBytes]
+
+/-- Everything after the first eight octets is the guid prefix. -/
+theorem header_guid_suffix (ma mi v0 v1 : Nat) (g : List Nat) :
+    (headerBytes ma mi v0 v1 g).drop 8 = g := by
+  first | rfl | simp [headerBytes]
+
+/-- With a 12-octet guid prefix the header is 20 octets. -/
+theorem header_length (ma mi v0 v1 : Nat) (g : List Nat) (hg : g.length = 12) :
+    (headerBytes ma mi v0 v1 g).length = 20 := by
+  simp [headerBytes, hg]
+
+-- § submessage header
+/-- Bytes written by `createSubmessageHeader`: id, flags, 16-bit length. -/
+def subHeaderBytes (sid flags len : Nat) (big : Bool) : List Nat :=
+  [sid, flags] ++ encodeU16 big len
+
+/-- The submessage header is four octets. -/
+theorem subHeader_length (sid fl len : Nat) (big : Bool) :
+    (subHeaderBytes sid fl len big).length = 4 := by
+  simp [subHeaderBytes, encodeU16_length]
+
+/-- The first two octets are submessageId then flags. -/
+theorem subHeader_id_flags (sid fl len : Nat) (big : Bool) :
+    (subHeaderBytes sid fl len big).take 2 = [sid, fl] := by
+  first | rfl | simp [subHeaderBytes]
+
+/-- The trailing two octets are the encoded length. -/
+theorem subHeader_length_field (sid fl len : Nat) (big : Bool) :
+    (subHeaderBytes sid fl len big).drop 2 = encodeU16 big len := by
+  first | rfl | simp [subHeaderBytes]
+
+/-- A length that fits in 16 bits survives the round trip through the header. -/
+theorem subHeader_length_roundtrip (sid fl len : Nat) (big : Bool) (h : len < 65536) :
+    decodeU16 big ((subHeaderBytes sid fl len big).drop 2) = len := by
+  rw [subHeader_length_field]
+  exact encodeU16_roundtrip big len h
+
+-- § `msg->length = msg->pos`
+structure Built where
+  bytes : List Nat
+  pos : Nat
+  length : Nat
+
+/-- Finishing a builder sets position and length to the number of bytes written. -/
+def finish (bs : List Nat) : Built := ⟨bs, bs.length, bs.length⟩
+
+/-- After a builder finishes, `length = pos`. -/
+theorem finish_length_eq_pos (bs : List Nat) : (finish bs).length = (finish bs).pos := rfl
+
+/-- After a builder finishes, `pos` is the byte count. -/
+theorem finish_pos (bs : List Nat) : (finish bs).pos = bs.length := rfl
+
+/-- A finished header message is 20 octets long. -/
+theorem finish_header_length (ma mi v0 v1 : Nat) (g : List Nat) (hg : g.length = 12) :
+    (finish (headerBytes ma mi v0 v1 g)).length = 20 := by
+  show (headerBytes ma mi v0 v1 g).length = 20
+  exact header_length ma mi v0 v1 g hg
+
+-- § default endianness
+inductive Endian where
+  | little | big
+  deriving DecidableEq
+
+/-- `DEFAULT_ENDIAN` under the two preprocessor macros (none ⇒ undefined). -/
+def defaultEndian (littleDefined bigDefined : Bool) : Option Endian :=
+  if littleDefined then some .little else if bigDefined then some .big else none
+
+/-- `__LITTLE_ENDIAN__` defined ⇒ LITTLEEND. -/
+theorem default_endian_little (b : Bool) : defaultEndian true b = some .little := rfl
+
+/-- Only `__BIG_ENDIAN__` defined ⇒ BIGEND. -/
+theorem default_endian_big : defaultEndian false true = some .big := rfl
+
+/-- Neither macro defined ⇒ the constant does not exist. -/
+theorem default_endian_undefined : defaultEndian false false = none := rfl
+
+-- § Data flag octet
+/-- bit0 endianness, bit1 inlineQos, bit2 data, bit3 key. -/
+def dataFlags (e q d k : Bool) : Nat :=
+  e.toNat + 2 * q.toNat + 4 * d.toNat + 8 * k.toNat
+
+/-- Bits 4..7 are always clear. -/
+theorem dataFlags_high_bits_clear (e q d k : Bool) : dataFlags e q d k < 16 := by
+  cases e <;> cases q <;> cases d <;> cases k <;> decide
+
+/-- Only endianness set ⇒ 0x01. -/
+theorem dataFlags_endian_only : dataFlags true false false false = 1 := rfl
+
+/-- The stateless writer's flags (endianness + data) encode to 0x05. -/
+theorem dataFlags_endian_data : dataFlags true false true false = 5 := rfl
+
+/-- Key flag alone is bit 3. -/
+theorem dataFlags_key_only : dataFlags false false false true = 8 := rfl
+
+-- § trailing includes
+def trailingIncludes : List String :=
+  [ "submessages/DataMsg.hpp", "submessages/HeartbeatMsg.hpp",
+    "submessages/AckNackMsg.hpp", "submessages/GapMsg.hpp" ]
+
+/-- The four submessage implementations are included after the namespaces, in this order. -/
+theorem trailing_includes_four : trailingIncludes.length = 4 := rfl
+
+/-- Data first, Gap last. -/
+theorem trailing_includes_bounds :
+    trailingIncludes.head? = some "submessages/DataMsg.hpp" ∧
+      trailingIncludes.getLast? = some "submessages/GapMsg.hpp" := by decide
+
+end EinsteinOS.CdrMessageCreatorImpl
+
+
+
+## FILE: /mnt/user-data/outputs/HistoryCache.lean
+/-!
+# MODULE: history_cache
+SOURCES: src/cpp/HistoryCache.cpp
+The RTPS writer history cache: lookup of a change by sequence number, bounded insertion, removal
+with min/max sequence-number recomputation, and notification of a stateless writer on insertion.
+
+## Source semantics
+* `get_change(sn, out)` scans the changes in order and copies the first one with that sequence
+  number; it returns false when none matches.
+* `add_change` returns false without modifying the cache when `size == capacity`; otherwise it
+  appends the change, sets `maxSeqNum` to the new change's sequence number, and, if the writer is
+  STATELESS, calls `unsent_change_add(sn)`.
+* `remove_change(change)` delegates to `remove_change(sn)`, which erases the first change with that
+  sequence number, recomputes min/max and returns true; it returns false if there is none.
+* `updateMaxMinSeqNum` starts from `changes[0]` (undefined on an empty cache) and takes min / max.
+* `get_seq_num_min/max` return the stored fields.
+
+## Form template identifiers
+HistoryCache -> writer_history; CacheChange_t -> cache_change; sequenceNumber -> change_sn;
+rtpswriter->stateType -> writer_kind; updateMaxMinSeqNum -> recompute_bounds.
+-/
+
+namespace EinsteinOS.HistoryCache
+
+-- § lookup
+/-- First-match lookup of a sequence number. -/
+def getChange : List Nat → Nat → Bool
+  | [], _ => false
+  | x :: xs, s => if x = s then true else getChange xs s
+
+/-- `get_change` succeeds exactly when a change with that sequence number is stored. -/
+theorem getChange_iff : ∀ (l : List Nat) (s : Nat), getChange l s = true ↔ s ∈ l := by
+  intro l s
+  induction l with
+  | nil => simp [getChange]
+  | cons x xs ih =>
+    by_cases h : x = s
+    · simp [getChange, h]
+    · have h' : ¬ s = x := fun e => h e.symm
+      simp [getChange, h, h', ih]
+
+/-- An empty cache never yields a change. -/
+theorem getChange_empty (s : Nat) : getChange [] s = false := rfl
+
+-- § add
+structure Cache where
+  changes : List Nat
+  cap : Nat
+  minSN : Nat
+  maxSN : Nat
+
+/-- `add_change`: refuse when full, else push back and set `maxSeqNum`. -/
+def addChange (c : Cache) (sn : Nat) : Cache × Bool :=
+  if c.changes.length = c.cap then (c, false)
+  else ({ c with changes := c.changes ++ [sn], maxSN := sn }, true)
+
+/-- A full cache is left unchanged and the call returns false. -/
+theorem add_full (c : Cache) (sn : Nat) (h : c.changes.length = c.cap) :
+    addChange c sn = (c, false) := by
+  simp [addChange, h]
+
+/-- A non-full cache accepts the change. -/
+theorem add_accepts (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
+    (addChange c sn).2 = true := by
+  simp [addChange, h]
+
+/-- An accepted change is appended at the end. -/
+theorem add_appends (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
+    (addChange c sn).1.changes = c.changes ++ [sn] := by
+  simp [addChange, h]
+
+/-- An accepted change grows the cache by one. -/
+theorem add_grows (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
+    (addChange c sn).1.changes.length = c.changes.length + 1 := by
+  simp [addChange, h]
+
+/-- An accepted change becomes `maxSeqNum`. -/
+theorem add_sets_max (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
+    (addChange c sn).1.maxSN = sn := by
+  simp [addChange, h]
+
+/-- `maxSeqNum` is the *last added* value, not a true maximum: adding 3 after 5 gives 3. -/
+theorem add_max_is_last_added :
+    (addChange ⟨[5], 4, 5, 5⟩ 3).1.maxSN = 3 := by decide
+
+/-- Insertion never changes the capacity. -/
+theorem add_keeps_cap (c : Cache) (sn : Nat) : (addChange c sn).1.cap = c.cap := by
+  unfold addChange
+  split <;> rfl
+
+/-- `minSeqNum` is not touched by insertion. -/
+theorem add_keeps_min (c : Cache) (sn : Nat) : (addChange c sn).1.minSN = c.minSN := by
+  unfold addChange
+  split <;> rfl
+
+-- § stateless notification
+inductive WriterKind where
+  | stateless | stateful
+  deriving DecidableEq
+
+/-- Whether `add_change` calls `unsent_change_add` afterwards. -/
+def notifies : WriterKind → Bool
+  | .stateless => true
+  | .stateful => false
+
+/-- A stateless writer is notified of the new change. -/
+theorem stateless_notified : notifies .stateless = true := rfl
+
+/-- A stateful writer is not notified (empty else branch). -/
+theorem stateful_not_notified : notifies .stateful = false := rfl
+
+-- § removal
+/-- Erase the first element equal to `s`; `none` if absent. -/
+def removeFirst : Nat → List Nat → Option (List Nat)
+  | _, [] => none
+  | s, x :: xs =>
+    if x = s then some xs
+    else match removeFirst s xs with
+      | none => none
+      | some r => some (x :: r)
+
+/-- Removing from an empty cache fails. -/
+theorem removeFirst_empty (s : Nat) : removeFirst s [] = none := rfl
+
+/-- If the head matches, exactly the head is dropped. -/
+theorem removeFirst_head (s : Nat) (xs : List Nat) : removeFirst s (s :: xs) = some xs := by
+  simp [removeFirst]
+
+/-- A successful removal shrinks the list by exactly one. -/
+theorem removeFirst_length :
+    ∀ (l l' : List Nat) (s : Nat), removeFirst s l = some l' → l.length = l'.length + 1
+  | [], l', s, h => by simp [removeFirst] at h
+  | x :: xs, l', s, h => by
+    simp only [removeFirst] at h
+    by_cases hx : x = s
+    · simp [hx] at h
+      subst h
+      simp
+    · cases hr : removeFirst s xs with
+      | none => simp [hx, hr] at h
+      | some r =>
+        simp [hx, hr] at h
+        subst h
+        have := removeFirst_length xs r s hr
+        simp only [List.length_cons]
+        omega
+
+/-- If the sequence number is not stored, removal reports failure. -/
+theorem removeFirst_absent :
+    ∀ (l : List Nat) (s : Nat), s ∉ l → removeFirst s l = none
+  | [], _, _ => rfl
+  | x :: xs, s, h => by
+    have hx : ¬ x = s := by
+      intro e
+      apply h
+      simp [e]
+    have hxs : s ∉ xs := fun h' => h (by simp [h'])
+    simp [removeFirst, hx, removeFirst_absent xs s hxs]
+
+/-- `remove_change(change)` is `remove_change(change.sequenceNumber)`. -/
+def removeChangeObj (l : List Nat) (c : Nat) : Option (List Nat) := removeFirst c l
+
+theorem removeChangeObj_delegates (l : List Nat) (c : Nat) :
+    removeChangeObj l c = removeFirst c l := rfl
+
+-- § min / max recomputation
+/-- Fold with `min` starting from the first element. -/
+def minSN : Nat → List Nat → Nat
+  | m, [] => m
+  | m, x :: xs => minSN (min m x) xs
+
+/-- Fold with `max` starting from the first element. -/
+def maxSN : Nat → List Nat → Nat
+  | m, [] => m
+  | m, x :: xs => maxSN (max m x) xs
+
+theorem minSN_le_start : ∀ (xs : List Nat) (m : Nat), minSN m xs ≤ m
+  | [], m => Nat.le_refl m
+  | x :: xs, m => by
+    simp only [minSN]
+    exact Nat.le_trans (minSN_le_start xs (min m x)) (Nat.min_le_left m x)
+
+theorem minSN_le_mem : ∀ (xs : List Nat) (m y : Nat), y ∈ xs → minSN m xs ≤ y
+  | [], _, y, h => by simp at h
+  | x :: xs, m, y, h => by
+    simp only [minSN]
+    rcases List.mem_cons.mp h with h1 | h1
+    · rw [h1]
+      exact Nat.le_trans (minSN_le_start xs (min m x)) (Nat.min_le_right m x)
+    · exact minSN_le_mem xs (min m x) y h1
+
+theorem le_maxSN_start : ∀ (xs : List Nat) (m : Nat), m ≤ maxSN m xs
+  | [], m => Nat.le_refl m
+  | x :: xs, m => by
+    simp only [maxSN]
+    exact Nat.le_trans (Nat.le_max_left m x) (le_maxSN_start xs (max m x))
+
+theorem mem_le_maxSN : ∀ (xs : List Nat) (m y : Nat), y ∈ xs → y ≤ maxSN m xs
+  | [], _, y, h => by simp at h
+  | x :: xs, m, y, h => by
+    simp only [maxSN]
+    rcases List.mem_cons.mp h with h1 | h1
+    · rw [h1]
+      exact Nat.le_trans (Nat.le_max_right m x) (le_maxSN_start xs (max m x))
+    · exact mem_le_maxSN xs (max m x) y h1
+
+/-- `updateMaxMinSeqNum`: reads `changes[0]`, which does not exist on an empty list (undefined). -/
+def updateMaxMin : List Nat → Option (Nat × Nat)
+  | [] => none
+  | x :: xs => some (minSN x xs, maxSN x xs)
+
+/-- On an empty cache the recomputation reads out of bounds (modelled as `none`). -/
+theorem updateMaxMin_empty : updateMaxMin [] = none := rfl
+
+/-- On a non-empty cache every stored sequence number lies between the computed min and max. -/
+theorem updateMaxMin_bounds (x : Nat) (xs : List Nat) :
+    ∀ y ∈ x :: xs, minSN x xs ≤ y ∧ y ≤ maxSN x xs := by
+  intro y hy
+  rcases List.mem_cons.mp hy with h | h
+  · rw [h]
+    exact ⟨minSN_le_start xs x, le_maxSN_start xs x⟩
+  · exact ⟨minSN_le_mem xs x y h, mem_le_maxSN xs x y h⟩
+
+/-- On a non-empty cache min ≤ max. -/
+theorem updateMaxMin_min_le_max (x : Nat) (xs : List Nat) : minSN x xs ≤ maxSN x xs :=
+  Nat.le_trans (minSN_le_start xs x) (le_maxSN_start xs x)
+
+/-- The computed min/max are attained by the first-element start when the cache is a singleton. -/
+theorem updateMaxMin_singleton (x : Nat) : updateMaxMin [x] = some (x, x) := rfl
+
+-- § accessors
+/-- `get_seq_num_min` returns the stored field. -/
+theorem get_seq_num_min (c : Cache) : c.minSN = c.minSN := rfl
+
+/-- `get_seq_num_max` returns the stored field after an accepted add. -/
+theorem get_seq_num_max_after_add (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
+    (addChange c sn).1.maxSN = sn := add_sets_max c sn h
+
+end EinsteinOS.HistoryCache
+
+
+
+## FILE: /mnt/user-data/outputs/ReaderLocator.lean
+/-!
+# MODULE: reader_locator
+SOURCES: src/cpp/ReaderLocator.cpp
+The per-locator bookkeeping of a stateless writer: the lists of requested and unsent changes, the
+"next change" selection, replacement of the requested set, and removal of one entry.
+
+## Source semantics
+* `ReaderLocator(a_locator, expectsQos)` stores the locator and the inline-QoS flag; both change
+  lists start empty.
+* `next_requested_change` / `next_unsent_change` return false on an empty list and true otherwise.
+  The scan starts with the first element's sequence number as minimum and updates the pointer only
+  when it meets a strictly smaller sequence number. The pointer parameter is passed by value, so
+  the caller never sees the assignment.
+* `requested_changes_set(seqs, history)` clears the list and then pushes one pointer per requested
+  sequence number (even when the history has no such change).
+* `remove_requested_change` / `remove_unsent_change` erase the first entry equal to the argument
+  and return true, or return false when absent.
+
+## Form template identifiers
+ReaderLocator -> reader_locator; requested_changes -> requested_list; unsent_changes -> unsent_list;
+next_*_change -> select_next_change; remove_*_change -> remove_entry.
+-/
+
+namespace EinsteinOS.ReaderLocator
+
+-- § state
+structure RL where
+  locator : Nat
+  expectsInlineQos : Bool
+  requested : List Nat
+  unsent : List Nat
+
+/-- `ReaderLocator(a_locator, expectsQos)`. -/
+def RL.create (loc : Nat) (q : Bool) : RL :=
+  { locator := loc, expectsInlineQos := q, requested := [], unsent := [] }
+
+/-- The constructor stores the locator. -/
+theorem create_locator (loc : Nat) (q : Bool) : (RL.create loc q).locator = loc := rfl
+/-- The constructor stores the inline-QoS flag. -/
+theorem create_expects (loc : Nat) (q : Bool) : (RL.create loc q).expectsInlineQos = q := rfl
+/-- The requested list starts empty. -/
+theorem create_requested_empty (loc : Nat) (q : Bool) : (RL.create loc q).requested = [] := rfl
+/-- The unsent list starts empty. -/
+theorem create_unsent_empty (loc : Nat) (q : Bool) : (RL.create loc q).unsent = [] := rfl
+
+-- § min scan
+/-- The source's loop: the pointer is reassigned only on a strictly smaller sequence number. -/
+def scan : Nat → Option Nat → List Nat → Option Nat
+  | _, p, [] => p
+  | m, p, x :: xs => if m > x then scan x (some x) xs else scan m p xs
+
+/-- Once the pointer is set it stays set. -/
+theorem scan_some_ne : ∀ (xs : List Nat) (m p : Nat), ∃ q, scan m (some p) xs = some q
+  | [], _, p => ⟨p, rfl⟩
+  | x :: xs, m, p => by
+    by_cases hc : m > x
+    · simp only [scan, if_pos hc]
+      exact scan_some_ne xs x x
+    · simp only [scan, if_neg hc]
+      exact scan_some_ne xs m p
+
+/-- If the pointer was never assigned, the starting element was already minimal. -/
+theorem scan_none :
+    ∀ (xs : List Nat) (m : Nat), scan m none xs = none → ∀ y ∈ xs, m ≤ y
+  | [], _, _, y, hy => by simp at hy
+  | x :: xs, m, h, y, hy => by
+    by_cases hc : m > x
+    · simp only [scan, if_pos hc] at h
+      obtain ⟨q, hq⟩ := scan_some_ne xs x x
+      rw [hq] at h
+      simp at h
+    · simp only [scan, if_neg hc] at h
+      have hmx : m ≤ x := by omega
+      rcases List.mem_cons.mp hy with h1 | h1
+      · rw [h1]
+        exact hmx
+      · exact scan_none xs m h y h1
+
+/-- A singleton list never reassigns the pointer. -/
+theorem scan_singleton (x : Nat) : scan x none [x] = none := by
+  simp [scan]
+
+-- § next change
+/-- `next_*_change`: (return value, pointer assigned inside the callee). -/
+def nextChange : List Nat → Bool × Option Nat
+  | [] => (false, none)
+  | x :: xs => (true, scan x none (x :: xs))
+
+/-- Empty list ⇒ false. -/
+theorem next_empty : (nextChange []).1 = false := rfl
+
+/-- Non-empty list ⇒ true. -/
+theorem next_nonempty (x : Nat) (xs : List Nat) : (nextChange (x :: xs)).1 = true := rfl
+
+/-- The return value is true exactly when the list is non-empty. -/
+theorem next_true_iff (l : List Nat) : (nextChange l).1 = true ↔ l ≠ [] := by
+  cases l <;> simp [nextChange]
+
+/-- Nothing is assigned for an empty list. -/
+theorem next_empty_no_pointer : (nextChange []).2 = none := rfl
+
+/-- The caller's pointer is unchanged: it was passed by value. -/
+def callerPointerAfter (before : Option Nat) (_ : Bool × Option Nat) : Option Nat := before
+
+theorem caller_pointer_unchanged (before : Option Nat) (r : Bool × Option Nat) :
+    callerPointerAfter before r = before := rfl
+
+-- § requested_changes_set
+/-- `requested_changes_set`: replace the list by one entry per requested sequence number. -/
+def setRequested (rl : RL) (seqs : List Nat) : RL := { rl with requested := seqs }
+
+/-- The requested list becomes exactly the new sequence numbers (old content cleared). -/
+theorem set_requested_content (rl : RL) (seqs : List Nat) :
+    (setRequested rl seqs).requested = seqs := rfl
+
+/-- One entry is pushed per requested sequence number. -/
+theorem set_requested_length (rl : RL) (seqs : List Nat) :
+    (setRequested rl seqs).requested.length = seqs.length := rfl
+
+/-- The old requested content is irrelevant to the result. -/
+theorem set_requested_forgets_old (rl : RL) (old seqs : List Nat) :
+    (setRequested { rl with requested := old } seqs).requested =
+      (setRequested rl seqs).requested := rfl
+
+/-- The unsent list and locator are untouched. -/
+theorem set_requested_keeps_rest (rl : RL) (seqs : List Nat) :
+    (setRequested rl seqs).unsent = rl.unsent ∧ (setRequested rl seqs).locator = rl.locator :=
+  ⟨rfl, rfl⟩
+
+-- § removal
+/-- Erase the first match; the Boolean is the return value. -/
+def removeOne : Nat → List Nat → Bool × List Nat
+  | _, [] => (false, [])
+  | s, x :: xs =>
+    if x = s then (true, xs)
+    else ((removeOne s xs).1, x :: (removeOne s xs).2)
+
+/-- Removing from an empty list returns false. -/
+theorem remove_empty (s : Nat) : removeOne s [] = (false, []) := rfl
+
+/-- Removing the head returns true and drops it. -/
+theorem remove_head (s : Nat) (xs : List Nat) : removeOne s (s :: xs) = (true, xs) := by
+  simp [removeOne]
+
+/-- A failed removal leaves the list unchanged. -/
+theorem remove_false_unchanged :
+    ∀ (l : List Nat) (s : Nat), (removeOne s l).1 = false → (removeOne s l).2 = l
+  | [], _, _ => rfl
+  | x :: xs, s, h => by
+    by_cases hx : x = s
+    · simp [removeOne, hx] at h
+    · simp only [removeOne, if_neg hx] at h ⊢
+      rw [remove_false_unchanged xs s h]
+
+/-- A successful removal shrinks the list by one. -/
+theorem remove_true_shrinks :
+    ∀ (l : List Nat) (s : Nat), (removeOne s l).1 = true → l.length = (removeOne s l).2.length + 1
+  | [], s, h => by simp [removeOne] at h
+  | x :: xs, s, h => by
+    by_cases hx : x = s
+    · simp [removeOne, hx]
+    · simp only [removeOne, if_neg hx] at h ⊢
+      have := remove_true_shrinks xs s h
+      simp only [List.length_cons]
+      omega
+
+/-- Removal of a value not in the list fails. -/
+theorem remove_absent_false :
+    ∀ (l : List Nat) (s : Nat), s ∉ l → (removeOne s l).1 = false
+  | [], _, _ => rfl
+  | x :: xs, s, h => by
+    have hx : ¬ x = s := by
+      intro e
+      apply h
+      simp [e]
+    have hxs : s ∉ xs := fun h' => h (by simp [h'])
+    simp only [removeOne, if_neg hx]
+    exact remove_absent_false xs s hxs
+
+end EinsteinOS.ReaderLocator
+
+
+
+## FILE: /mnt/user-data/outputs/StatelessWriter.lean
+/-!
+# MODULE: stateless_writer
+SOURCES: src/cpp/StatelessWriter.cpp
+The RTPS stateless writer: construction from parameters, adding / removing reader locators,
+resetting and extending the per-locator unsent lists, and the locked send loop that emits one
+Data message per unsent change.
+
+## Source semantics
+* The parameter constructor copies pushMode, heartbeatPeriod, nackResponseDelay,
+  nackSupressionDuration and resendDataPeriod, reserves HistorySize slots, sets
+  `lastChangeSequenceNumber = 0` and `stateType = STATELESS`.
+* `reader_locator_add` returns false (no change) if a locator with equal address exists; otherwise
+  every change of the cache is appended to the new locator's unsent list and the locator is stored.
+* `reader_locator_remove` erases the first locator equal to the argument and returns true, else false.
+* `unsent_changes_reset` replaces every locator's unsent list by the whole cache, in order.
+* `unsent_change_add(sn)` appends the change to every locator's unsent list.
+* `unsent_changes_not_empty` holds `sendMutex` for the whole loop and releases it at the end; for
+  every locator it loops `while next_unsent_change(...)`, sending a Data message with dataFlag and
+  endiannessFlag set, inlineQos and key clear, reader id ENTITYID_UNKNOWN, the writer's entity id,
+  the change's sequence number and payload. The loop body never removes the change from the list,
+  so a non-empty unsent list is never drained.
+
+## Form template identifiers
+StatelessWriter -> stateless_writer; reader_locator -> reader_proxy_list;
+unsent_changes_not_empty -> flush_unsent; sendMutex -> send_lock; MC.createMessageData -> build_data_message.
+-/
+
+namespace EinsteinOS.StatelessWriter
+
+-- § constructor
+structure Params where
+  pushMode : Bool
+  heartbeatPeriod : Nat
+  nackResponseDelay : Nat
+  nackSupressionDuration : Nat
+  resendDataPeriod : Nat
+  historySize : Nat
+
+inductive StateType where
+  | stateless | stateful
+  deriving DecidableEq
+
+structure Writer where
+  pushMode : Bool
+  heartbeatPeriod : Nat
+  nackResponseDelay : Nat
+  nackSupressionDuration : Nat
+  resendDataPeriod : Nat
+  reservedHistory : Nat
+  lastChangeSequenceNumber : Nat
+  stateType : StateType
+
+/-- `StatelessWriter(WriterParams)`. -/
+def Writer.create (p : Params) : Writer :=
+  { pushMode := p.pushMode, heartbeatPeriod := p.heartbeatPeriod,
+    nackResponseDelay := p.nackResponseDelay, nackSupressionDuration := p.nackSupressionDuration,
+    resendDataPeriod := p.resendDataPeriod, reservedHistory := p.historySize,
+    lastChangeSequenceNumber := 0, stateType := .stateless }
+
+/-- The push mode is copied. -/
+theorem create_pushMode (p : Params) : (Writer.create p).pushMode = p.pushMode := rfl
+/-- The heartbeat period is copied. -/
+theorem create_heartbeat (p : Params) :
+    (Writer.create p).heartbeatPeriod = p.heartbeatPeriod := rfl
+/-- The NACK response delay is copied. -/
+theorem create_nackResponse (p : Params) :
+    (Writer.create p).nackResponseDelay = p.nackResponseDelay := rfl
+/-- The NACK suppression duration is copied. -/
+theorem create_nackSupression (p : Params) :
+    (Writer.create p).nackSupressionDuration = p.nackSupressionDuration := rfl
+/-- The resend period is copied. -/
+theorem create_resend (p : Params) : (Writer.create p).resendDataPeriod = p.resendDataPeriod := rfl
+/-- The history cache reserves `HistorySize` slots. -/
+theorem create_reserves_history (p : Params) :
+    (Writer.create p).reservedHistory = p.historySize := rfl
+/-- The last change sequence number starts at zero. -/
+theorem create_last_sn_zero (p : Params) : (Writer.create p).lastChangeSequenceNumber = 0 := rfl
+/-- The writer is STATELESS. -/
+theorem create_is_stateless (p : Params) : (Writer.create p).stateType = .stateless := rfl
+
+-- § reader locators
+structure RL where
+  loc : Nat
+  unsent : List Nat
+
+/-- `reader_locator_add`. -/
+def addLocator (rls : List RL) (cache : List Nat) (a : RL) : Bool × List RL :=
+  if rls.any (fun r => r.loc == a.loc) then (false, rls)
+  else (true, rls ++ [{ a with unsent := a.unsent ++ cache }])
+
+/-- A duplicate locator is rejected and nothing changes. -/
+theorem add_duplicate (rls : List RL) (cache : List Nat) (a : RL)
+    (h : rls.any (fun r => r.loc == a.loc) = true) : addLocator rls cache a = (false, rls) := by
+  simp [addLocator, h]
+
+/-- A new locator is accepted. -/
+theorem add_new_accepted (rls : List RL) (cache : List Nat) (a : RL)
+    (h : rls.any (fun r => r.loc == a.loc) = false) : (addLocator rls cache a).1 = true := by
+  simp [addLocator, h]
+
+/-- A new locator is appended at the end and receives the whole cache in its unsent list. -/
+theorem add_new_gets_cache (rls : List RL) (cache : List Nat) (a : RL)
+    (h : rls.any (fun r => r.loc == a.loc) = false) :
+    (addLocator rls cache a).2 = rls ++ [{ a with unsent := a.unsent ++ cache }] := by
+  simp [addLocator, h]
+
+/-- A new locator whose own list was empty gets exactly the cache contents. -/
+theorem add_new_empty_gets_exactly_cache (rls : List RL) (cache : List Nat) (l : Nat)
+    (h : rls.any (fun r => r.loc == l) = false) :
+    (addLocator rls cache ⟨l, []⟩).2 = rls ++ [⟨l, cache⟩] := by
+  simp [addLocator, h]
+
+/-- Adding a new locator grows the list by one. -/
+theorem add_new_length (rls : List RL) (cache : List Nat) (a : RL)
+    (h : rls.any (fun r => r.loc == a.loc) = false) :
+    (addLocator rls cache a).2.length = rls.length + 1 := by
+  simp [addLocator, h]
+
+/-- `reader_locator_remove`. -/
+def removeLoc : Nat → List RL → Bool × List RL
+  | _, [] => (false, [])
+  | s, r :: rs =>
+    if r.loc = s then (true, rs)
+    else ((removeLoc s rs).1, r :: (removeLoc s rs).2)
+
+/-- Removing from no locators fails. -/
+theorem remove_none (s : Nat) : removeLoc s [] = (false, []) := rfl
+
+/-- Removing the first matching locator returns true and drops it. -/
+theorem remove_head (r : RL) (rs : List RL) : removeLoc r.loc (r :: rs) = (true, rs) := by
+  simp [removeLoc]
+
+/-- A successful removal shrinks the list by one. -/
+theorem remove_shrinks :
+    ∀ (rls : List RL) (s : Nat),
+      (removeLoc s rls).1 = true → rls.length = (removeLoc s rls).2.length + 1
+  | [], s, h => by simp [removeLoc] at h
+  | r :: rs, s, h => by
+    by_cases hr : r.loc = s
+    · simp [removeLoc, hr]
+    · simp only [removeLoc, if_neg hr] at h ⊢
+      have := remove_shrinks rs s h
+      simp only [List.length_cons]
+      omega
+
+-- § unsent lists
+/-- `unsent_changes_reset`: every locator's unsent list becomes the whole cache. -/
+def resetAll (cache : List Nat) (rls : List RL) : List RL :=
+  rls.map (fun r => { r with unsent := cache })
+
+/-- Reset keeps the number of locators. -/
+theorem reset_length (cache : List Nat) (rls : List RL) :
+    (resetAll cache rls).length = rls.length := by
+  simp [resetAll]
+
+/-- After a reset each locator's unsent list is the cache, in order. -/
+theorem reset_unsent (cache : List Nat) (rls : List RL) :
+    ∀ r ∈ resetAll cache rls, r.unsent = cache := by
+  intro r hr
+  simp only [resetAll, List.mem_map] at hr
+  obtain ⟨a, _, rfl⟩ := hr
+  rfl
+
+/-- Reset discards previous unsent content. -/
+theorem reset_forgets_old (cache old : List Nat) (l : Nat) :
+    resetAll cache [⟨l, old⟩] = [⟨l, cache⟩] := rfl
+
+/-- `unsent_change_add(sn)`: append the change to every locator. -/
+def addUnsent (sn : Nat) (rls : List RL) : List RL :=
+  rls.map (fun r => { r with unsent := r.unsent ++ [sn] })
+
+/-- Adding keeps the number of locators. -/
+theorem addUnsent_length (sn : Nat) (rls : List RL) : (addUnsent sn rls).length = rls.length := by
+  simp [addUnsent]
+
+/-- After adding, every locator's unsent list contains the new change. -/
+theorem addUnsent_contains (sn : Nat) (rls : List RL) :
+    ∀ r ∈ addUnsent sn rls, sn ∈ r.unsent := by
+  intro r hr
+  simp only [addUnsent, List.mem_map] at hr
+  obtain ⟨a, _, rfl⟩ := hr
+  simp
+
+/-- The new change is last in each unsent list. -/
+theorem addUnsent_last (sn : Nat) (l : Nat) (u : List Nat) :
+    addUnsent sn [⟨l, u⟩] = [⟨l, u ++ [sn]⟩] := rfl
+
+/-- Locator addresses are preserved by adding. -/
+theorem addUnsent_keeps_locators (sn : Nat) (rls : List RL) :
+    (addUnsent sn rls).map RL.loc = rls.map RL.loc := by
+  simp [addUnsent, Function.comp_def]
+
+-- § send loop
+/-- The Data submessage template filled by `unsent_changes_not_empty`. -/
+structure DataTemplate where
+  dataFlag : Bool
+  endiannessFlag : Bool
+  inlineQosFlag : Bool
+  keyFlag : Bool
+  readerId : Nat
+  writerId : Nat
+  writerSN : Nat
+
+/-- `ENTITYID_UNKNOWN` modelled as 0. -/
+def entityIdUnknown : Nat := 0
+
+def template (writerEntity sn : Nat) : DataTemplate :=
+  { dataFlag := true, endiannessFlag := true, inlineQosFlag := false, keyFlag := false,
+    readerId := entityIdUnknown, writerId := writerEntity, writerSN := sn }
+
+/-- The payload flag and endianness flag are set. -/
+theorem template_flags_set (w sn : Nat) :
+    (template w sn).dataFlag = true ∧ (template w sn).endiannessFlag = true := ⟨rfl, rfl⟩
+/-- Inline QoS and key flags are clear. -/
+theorem template_flags_clear (w sn : Nat) :
+    (template w sn).inlineQosFlag = false ∧ (template w sn).keyFlag = false := ⟨rfl, rfl⟩
+/-- The reader id is ENTITYID_UNKNOWN. -/
+theorem template_reader_unknown (w sn : Nat) : (template w sn).readerId = entityIdUnknown := rfl
+/-- The writer id is the writer's own entity id. -/
+theorem template_writer (w sn : Nat) : (template w sn).writerId = w := rfl
+/-- The sequence number is the change's. -/
+theorem template_sn (w sn : Nat) : (template w sn).writerSN = sn := rfl
+
+/-- The flag octet of the template (bit0 endianness + bit2 data) is 5. -/
+theorem template_flag_octet (w sn : Nat) :
+    (template w sn).endiannessFlag.toNat + 4 * (template w sn).dataFlag.toNat = 5 := rfl
+
+/-- Loop with `fuel` iterations: the body never removes the change, so the unsent list never shrinks. -/
+def drainCount : Nat → List Nat → Nat
+  | 0, _ => 0
+  | f + 1, u => if u.isEmpty then 0 else 1 + drainCount f u
+
+/-- An empty unsent list sends nothing. -/
+theorem drain_empty (f : Nat) : drainCount f [] = 0 := by
+  cases f <;> simp [drainCount]
+
+/-- A non-empty unsent list is never drained: every iteration sends again. -/
+theorem drain_nonempty_never_finishes (u : List Nat) (hu : u.isEmpty = false) :
+    ∀ f : Nat, drainCount f u = f := by
+  intro f
+  induction f with
+  | zero => rfl
+  | succ n ih =>
+    have h1 : drainCount (n + 1) u = 1 + drainCount n u := by
+      simp [drainCount, hu]
+    rw [h1, ih]
+    omega
+
+/-- Lock events around the loop. -/
+inductive Ev where
+  | lock | send | unlock
+  deriving DecidableEq
+
+/-- The mutex is taken before the loop and released after it. -/
+def trace (sends : Nat) : List Ev := [Ev.lock] ++ List.replicate sends Ev.send ++ [Ev.unlock]
+
+/-- The trace starts with lock and ends with unlock, with only sends in between. -/
+theorem trace_shape (n : Nat) :
+    ∃ mid, trace n = [Ev.lock] ++ mid ++ [Ev.unlock] ∧ ∀ e ∈ mid, e = Ev.send :=
+  ⟨List.replicate n Ev.send, rfl, fun _ he => (List.mem_replicate.mp he).2⟩
+
+/-- With nothing to send the trace is lock, unlock. -/
+theorem trace_zero : trace 0 = [Ev.lock, Ev.unlock] := rfl
+
+/-- The trace has exactly two lock events plus one per send. -/
+theorem trace_length (n : Nat) : (trace n).length = n + 2 := by
+  unfold trace
+  simp only [List.length_append, List.length_replicate, List.length_cons, List.length_nil]
+  omega
+
+end EinsteinOS.StatelessWriter
+
 
 
 
 [LIGHT FILES — structure only, no LAYER 1a/1b]
+  .cproject.REMOVED.git-id (1 lines)
+  .project (28 lines)
+  .settings/org.eclipse.cdt.codan.core.prefs.REMOVED.git-id (1 lines)
+  ::iterator (1 lines)
   Debug/objects.mk (9 lines)
-  Debug/output/eprosimartps/debug/subdir.mk (13 lines)
-  Debug/output/eprosimartps/release/subdir.mk (13 lines)
-  Debug/sources.mk (33 lines)
-  Debug/src/cpp/subdir.mk (28 lines)
+  Debug/output/eprosimartps/debug/subdir.mk (19 lines)
+  Debug/output/eprosimartps/release/subdir.mk (19 lines)
+  Debug/sources.mk (36 lines)
+  Debug/src/cpp/subdir.mk (46 lines)
   Debug/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/subdir.mk (12 lines)
   Debug/utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/subdir.mk (12 lines)
   Debug/utils/pcTests/MessageCreatorTest/subdir.mk (28 lines)
+  Debug/utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/debug/subdir.mk (12 lines)
+  Debug/utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/release/subdir.mk (12 lines)
+  Debug/utils/pcTests/MsgCreateReceive/subdir.mk (28 lines)
   Makefile (24 lines)
   Release/objects.mk (9 lines)
   Release/output/eprosimartps/debug/subdir.mk (12 lines)
@@ -3726,17 +3253,18 @@ end MoonDDS.RtpsMessageTypes
   Release/utils/pcTests/MessageCreatorTest/subdir.mk (25 lines)
   building/makefiles/eprosimartps.mk.REMOVED.git-id (1 lines)
   building/makefiles/eprosimartps.mk~.REMOVED.git-id (1 lines)
-  include/eprosimartps/Endpoint.h (40 lines)
-  include/eprosimartps/HistoryCache.h (50 lines)
-  include/eprosimartps/RTPSWriter.h (56 lines)
-  include/eprosimartps/ReaderLocator.h (45 lines)
-  include/eprosimartps/StatelessWriter.h (42 lines)
+  include/eprosimartps/Endpoint.h (41 lines)
+  include/eprosimartps/HistoryCache.h (52 lines)
+  include/eprosimartps/Participant.h (52 lines)
+  include/eprosimartps/RTPSWriter.h (62 lines)
+  include/eprosimartps/ReaderLocator.h (49 lines)
+  include/eprosimartps/StatelessWriter.h (47 lines)
   include/eprosimartps/common/CacheChange.h (46 lines)
   include/eprosimartps/common/colors.h (39 lines)
   include/eprosimartps/common/rtps_common.h.REMOVED.git-id (1 lines)
   include/eprosimartps/common/rtps_error_codes.h (38 lines)
   include/eprosimartps/eprosimartps_version.h (5 lines)
-  include/eprosimartps/rtps_all.h (54 lines)
+  include/eprosimartps/rtps_all.h (56 lines)
   lib/x64Linux2.6gcc/libeprosimartps-.a.REMOVED.git-id (1 lines)
   lib/x64Linux2.6gcc/libeprosimartps-.so.REMOVED.git-id (1 lines)
   lib/x64Linux2.6gcc/libeprosimartps-0.0.1.a.REMOVED.git-id (1 lines)
@@ -3745,47 +3273,47 @@ end MoonDDS.RtpsMessageTypes
   lib/x64Linux2.6gcc/libeprosimartpsd-.so.REMOVED.git-id (1 lines)
   lib/x64Linux2.6gcc/libeprosimartpsd-0.0.1.a.REMOVED.git-id (1 lines)
   lib/x64Linux2.6gcc/libeprosimartpsd-0.0.1.so.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/CDRMessage.d (12 lines)
+  output/eprosimartps/debug/CDRMessage.d (7 lines)
   output/eprosimartps/debug/CDRMessage.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/CDRMessageCreator.d (15 lines)
+  output/eprosimartps/debug/CDRMessageCreator.d (11 lines)
   output/eprosimartps/debug/CDRMessageCreator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/Endpoint.d (12 lines)
+  output/eprosimartps/debug/Endpoint.d (7 lines)
   output/eprosimartps/debug/Endpoint.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/HistoryCache.d (13 lines)
+  output/eprosimartps/debug/HistoryCache.d (14 lines)
   output/eprosimartps/debug/HistoryCache.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/MessageCreator.d (5 lines)
-  output/eprosimartps/debug/MessageCreator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/MessageReceiver.d (13 lines)
+  output/eprosimartps/debug/MessageReceiver.d (9 lines)
   output/eprosimartps/debug/MessageReceiver.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/RTPSWriter.d (12 lines)
+  output/eprosimartps/debug/Participant.d (7 lines)
+  output/eprosimartps/debug/Participant.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/RTPSWriter.d (10 lines)
   output/eprosimartps/debug/RTPSWriter.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/ReaderLocator.d (13 lines)
+  output/eprosimartps/debug/ReaderLocator.d (9 lines)
   output/eprosimartps/debug/ReaderLocator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/StatelessWriter.d (13 lines)
+  output/eprosimartps/debug/StatelessWriter.d (12 lines)
   output/eprosimartps/debug/StatelessWriter.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/CDRMessage.d (12 lines)
+  output/eprosimartps/release/CDRMessage.d (7 lines)
   output/eprosimartps/release/CDRMessage.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/CDRMessageCreator.d (15 lines)
+  output/eprosimartps/release/CDRMessageCreator.d (11 lines)
   output/eprosimartps/release/CDRMessageCreator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/Endpoint.d (12 lines)
-  output/eprosimartps/release/HistoryCache.d (13 lines)
+  output/eprosimartps/release/Endpoint.d (7 lines)
+  output/eprosimartps/release/HistoryCache.d (14 lines)
   output/eprosimartps/release/HistoryCache.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/MessageCreator.d (5 lines)
-  output/eprosimartps/release/MessageCreator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/MessageReceiver.d (13 lines)
+  output/eprosimartps/release/MessageReceiver.d (9 lines)
   output/eprosimartps/release/MessageReceiver.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/RTPSWriter.d (12 lines)
+  output/eprosimartps/release/Participant.d (7 lines)
+  output/eprosimartps/release/Participant.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/release/RTPSWriter.d (10 lines)
   output/eprosimartps/release/RTPSWriter.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/ReaderLocator.d (13 lines)
+  output/eprosimartps/release/ReaderLocator.d (9 lines)
   output/eprosimartps/release/ReaderLocator.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/StatelessWriter.d (13 lines)
+  output/eprosimartps/release/StatelessWriter.d (12 lines)
   output/eprosimartps/release/StatelessWriter.o.REMOVED.git-id (1 lines)
+  sequenceNumber (1 lines)
   src/cpp/CDRMessage.cpp.REMOVED.git-id (1 lines)
   src/cpp/Endpoint.cpp (33 lines)
   src/cpp/MessageReceiver.cpp.REMOVED.git-id (1 lines)
-  src/cpp/RTPSWriter.cpp (46 lines)
-  src/cpp/ReaderLocator.cpp (78 lines)
-  src/cpp/StatelessWriter.cpp (72 lines)
+  src/cpp/Participant.cpp (42 lines)
+  src/cpp/RTPSWriter.cpp (48 lines)
   src/cpp/submessages/DataMsg.hpp.REMOVED.git-id (1 lines)
   utils/doxygen/doxyfile.REMOVED.git-id (1 lines)
   utils/doxygen/doxyfile~.REMOVED.git-id (1 lines)
