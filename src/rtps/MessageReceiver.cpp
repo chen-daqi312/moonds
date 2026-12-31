@@ -131,8 +131,10 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
     }
     reset();
     dispatchedList.clear();
+    deliveryList.clear();
     // beginMsg_sets_state: destination is the local participant, the sender address is the
     // first unicast reply locator.
+    participantGuidPrefix = participantguidprefix;
     destGuidPrefix = participantguidprefix;
     haveDestGuidPrefix = true;
     if (address != nullptr) std::copy(address, address + 16, unicastReplyLocatorList[0].address.begin());
@@ -154,12 +156,25 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
         if (!stepSubmessage(msg.buffer.data(), n, pos, &d.header, &d.body, &next, &lastErr)) return false;
         msg.msg_endian = d.header.endian;
         d.action = dispatchSubmessage(d.header.id);
-        dispatchedList.push_back(d);
-        applySubmessage(d);
         // A skipped submessage lands on the next one (skip_lands_on_next); a handled one is
         // consumed over the same span.
         pos = d.action.handled ? next : skipTo(d.body, d.header);
+        // The submessage whose span reaches the end of the message is the one marked last.
+        d.last = pos >= n;
+        dispatchedList.push_back(d);
+        // A user submessage is delivered with the state the INFO_* submessages before it produced
+        // (walk_delivers_current_state); delivery happens before its own step, which changes nothing.
+        if (d.action.handled && isUserSubmessage(d.action.handler)) {
+            SubmessageDelivery dv;
+            dv.kind = d.action.handler;
+            dv.index = dispatchedList.size() - 1;
+            dv.state = currentState();
+            deliveryList.push_back(dv);
+        }
+        applySubmessage(d);
         msg.w_pos = static_cast<uint32_t>(pos);
+        // walk_stops_at_last: nothing after a submessage marked last is interpreted.
+        if (d.last) break;
     }
     lastErr = ReceiverError::None;
     return true;
@@ -178,6 +193,8 @@ void MessageReceiver::applySubmessage(const DispatchedSubmessage& d) {
         case SubmessageHandler::InfoDst:  // payload: the 12-octet GUID prefix
             if (n < 12) return;
             std::copy(b, b + 12, destGuidPrefix.value.begin());
+            // An unknown (all-zero) prefix means "the receiving participant" (step_infoDst_unknown).
+            if (destGuidPrefix == GUIDPREFIX_UNKNOWN) destGuidPrefix = participantGuidPrefix;
             haveDestGuidPrefix = true;
             break;
         case SubmessageHandler::InfoSrc:  // payload: 4 unused, version 2, vendor 2, prefix 12
@@ -223,6 +240,19 @@ void MessageReceiver::applySubmessage(const DispatchedSubmessage& d) {
         default:  // DATA, GAP, ACKNACK, HEARTBEAT, PAD, INFO_REPLY_IP4: consumed by their length only
             break;
     }
+}
+
+ReceiverState MessageReceiver::currentState() const {
+    ReceiverState st;
+    st.sourceVersion = sourceVersion;
+    st.sourceVendorId = sourceVendorId;
+    st.sourceGuidPrefix = sourceGuidPrefix;
+    st.destGuidPrefix = destGuidPrefix;
+    st.unicastReplyLocatorList = unicastReplyLocatorList;
+    st.multicastReplyLocatorList = multicastReplyLocatorList;
+    st.haveTimestamp = haveTimestamp;
+    st.timestamp = getTimestamp();
+    return st;
 }
 
 bool MessageReceiver::extractHeader(CDRMessage_t* m, Header_t* H) {

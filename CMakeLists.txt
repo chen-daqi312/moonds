@@ -43,6 +43,7 @@ foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage t
           test_u912dd08698_buffer_sentences
           test_u912dd08698_acknack_sentences
           test_u912dd08698_data_sentences
+          test_u40d97b1eb6_port
           test_ue7253632fe_acknack_theorems test_ue7253632fe_gap_theorems test_ue7253632fe_heartbeat_theorems test_ue7253632fe_receiver_theorems)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
