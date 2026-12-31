@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 648334,
     "started": "2026-12-31T06:43:40.899620768Z",
-    "renewed": "2026-12-31T09:24:53.045281739Z"
+    "renewed": "2026-12-31T09:28:40.572370287Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -112,6 +112,21 @@
       "pass": true,
       "unit_id": "udd8b2335bf"
     },
+    "CdrMessage.lean": {
+      "hash": "5fae72339621",
+      "pass": true,
+      "unit_id": "ub0f13bf4f2"
+    },
+    "CdrMessageCreator.lean": {
+      "hash": "33d383657f20",
+      "pass": true,
+      "unit_id": "ub0f13bf4f2"
+    },
+    "DataSubmessageSerialization.lean": {
+      "hash": "42ad8e2fff02",
+      "pass": true,
+      "unit_id": "ub0f13bf4f2"
+    },
     "DebugBuildMakefile.lean": {
       "hash": "3894067ce5e5",
       "pass": true,
@@ -162,40 +177,8 @@
       "merge_conflict"
     ]
   },
-  "last_failure": {
-    "ub0f13bf4f2": {
-      "kind": "merge_conflict",
-      "text": "merge einsteinOS/dev-6367447f46-wip-ub0f13bf4f2-cont into einsteinOS/dev-6367447f46: both changed the same lines of CMakeLists.txt\n[THE FILES YOUR VERIFIED TREE AND einsteinOS/dev-6367447f46 BOTH CHANGED — this attempt continues from your tree with them as einsteinOS/dev-6367447f46 holds them]\n  CMakeLists.txt — changed on einsteinOS/dev-6367447f46 since your tree left it by:\n78bb75b 12/26 03:03:10 unit u0b0549cb82: DebugBuildMakefile.lean, HistoryCache.lean, MessageReceiver.lean, ReleaseBuildMakefile.lean [compile=pass smoke=fail gate=not judged, verified by the kernel]\n  your version, as a diff from einsteinOS/dev-6367447f46's:\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex 3701ec8..a0f4102 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -113,14 +113,9 @@ add_executable(test_p03745736ad_port tests/test_p03745736ad_port.cpp)\n target_link_libraries(test_p03745736ad_port moonds_rtps)\n add_test(NAME test_p03745736ad_port COMMAND test_p03745736ad_port)\n \n-# unit u0b0549cb82: HistoryCache (25), MessageReceiver (44), DebugBuildMakefile (58),\n-# ReleaseBuildMakefile (58) sentences\n-foreach(t test_u0b0549cb82_history_cache_sentences test_u0b0549cb82_message_receiver_sentences)\n+# unit ub0f13bf4f2: CdrMessage, CdrMessageCreator and DataSubmessageSerialization theorem tests\n+foreach(t test_ub0f13bf4f2_cdr_message test_ub0f13bf4f2_cdr_message_creator test_ub0f13bf4f2_data_serialization)\n   add_executable(${t} tests/${t}.cpp)\n   target_link_libraries(${t} moonds_rtps)\n   add_test(NAME ${t} COMMAND ${t})\n endforeach()\n-add_test(NAME test_u0b0549cb82_debug_makefile_sentences\n-  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u0b0549cb82_debug_makefile_sentences.sh Debug)\n-add_test(NAME test_u0b0549cb82_release_makefile_sentences\n-  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u0b0549cb82_release_makef\n…\n",
-      "base_ref": "einsteinOS/dev-6367447f46-wip-ub0f13bf4f2-cont",
-      "base_sha": "1b0a78502ddf61e080c3d0ab15ff856e64cc7f49"
-    }
-  },
-  "passed_pushed": {
-    "ub0f13bf4f2": {
-      "pushed": "einsteinOS/dev-6367447f46",
-      "sha": "7a67f128497957a4d59541cfe3452d6572a0964e",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2026-12-31T09:23:31.080605635Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "13984094-d334-4b37-b446-dd081ddea4c5",
-        "smoke": "pass"
-      },
-      "changed": [
-        "CMakeLists.txt",
-        "tests/test_ub0f13bf4f2_data_sentences.cpp"
-      ]
-    }
-  },
+  "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "ub0f13bf4f2": {
-      "compile": "pass",
-      "dev_conv": "13984094-d334-4b37-b446-dd081ddea4c5",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p03745736ad",
