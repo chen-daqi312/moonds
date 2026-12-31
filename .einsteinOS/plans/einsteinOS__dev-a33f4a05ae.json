@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T21:27:09.310263219Z"
+    "renewed": "2026-12-31T21:32:37.198927007Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -167,8 +167,21 @@
       "unit_id": "u9281ff1ed4"
     }
   },
-  "fix_attempts": {},
-  "last_failure": {},
+  "fix_attempts": {
+    "pee4a72ad1b": 1
+  },
+  "fail_history": {
+    "pee4a72ad1b": [
+      "review_fail"
+    ]
+  },
+  "last_failure": {
+    "pee4a72ad1b": {
+      "kind": "review_fail",
+      "text": "tsv/test on einsteinOS/dev-a33f4a05ae still have 24 definitions; the 25th, ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE (dev commit 4fd6973), never landed on the branch",
+      "base_ref": "einsteinOS/dev-a33f4a05ae"
+    }
+  },
   "in_progress": {
     "u38bc2dadba": {
       "kind": "port_count_in_script",
@@ -217,13 +230,6 @@
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "p8e4eba59ce": {
-      "compile": "pass",
-      "dev_conv": "f9eb2495-a72d-4dd8-b4f4-f4e0ae5ef2a2",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p31b375833d",
