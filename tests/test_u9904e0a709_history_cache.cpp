@@ -60,3 +60,27 @@ UTEST(u99_hc_update_bounds) {
     HistoryCache a(3);
     CHECK(a.add_change(chg(4)) && toInt64(a.get_seq_num_max()) == 4);
 }
+
+// § fold bounds — minSN_le_start, minSN_le_mem, le_maxSN_start, mem_le_maxSN: updateMaxMinSeqNum starts both
+// folds at changes[0]; the minimum ends at or below that start and every stored number, the maximum at or above.
+UTEST(u99_hc_fold_bounds) {
+    HistoryCache h(8);
+    h.changes = {chg(7), chg(4), chg(12), chg(9), chg(4)};
+    h.updateMaxMinSeqNum();
+    const int64_t start = toInt64(h.changes[0].sequenceNumber);
+    const int64_t mn = toInt64(h.get_seq_num_min()), mx = toInt64(h.get_seq_num_max());
+    CHECK(mn <= start);                                          // minSN_le_start
+    CHECK(start <= mx);                                          // le_maxSN_start
+    for (const CacheChange_t& c : h.changes) {
+        CHECK(mn <= toInt64(c.sequenceNumber));                  // minSN_le_mem
+        CHECK(toInt64(c.sequenceNumber) <= mx);                  // mem_le_maxSN
+    }
+    // the bounds also hold after remove_change, which recomputes them (start is the new head)
+    CHECK(h.remove_change(sn(7)));
+    const int64_t s2 = toInt64(h.changes[0].sequenceNumber);
+    CHECK(toInt64(h.get_seq_num_min()) <= s2 && s2 <= toInt64(h.get_seq_num_max()));
+    for (const CacheChange_t& c : h.changes)
+        CHECK(toInt64(h.get_seq_num_min()) <= toInt64(c.sequenceNumber) &&
+              toInt64(c.sequenceNumber) <= toInt64(h.get_seq_num_max()));
+    CHECK(toInt64(h.get_seq_num_min()) == 4 && toInt64(h.get_seq_num_max()) == 12);
+}

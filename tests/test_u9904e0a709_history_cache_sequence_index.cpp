@@ -56,3 +56,18 @@ UTEST(u99_si_owner) {
     w.writer_cache.add_change(chg(1));
     CHECK(w.writer_cache.rtpswriter == &w);
 }
+
+// § minOpt_none_iff — both directions: no minimum exactly when the cache holds nothing, including after the
+// last stored change is removed again.
+UTEST(u99_si_minopt_none_iff) {
+    HistoryCache h(3);
+    SequenceNumber_t lo = sn(55);
+    CHECK(h.changes.empty() && !h.get_seq_num_bounds(&lo, nullptr) && toInt64(lo) == 55);   // [] -> none
+    CHECK(h.add_change(chg(2)));
+    CHECK(!h.changes.empty() && h.get_seq_num_bounds(&lo, nullptr) && toInt64(lo) == 2);    // a :: t -> some
+    CHECK(h.add_change(chg(6)) && h.get_seq_num_bounds(&lo, nullptr) && toInt64(lo) == 2);
+    CHECK(h.remove_change(sn(2)) && h.get_seq_num_bounds(&lo, nullptr) && toInt64(lo) == 6);
+    CHECK(h.remove_change(sn(6)) && h.changes.empty());
+    lo = sn(55);
+    CHECK(!h.get_seq_num_bounds(&lo, nullptr) && toInt64(lo) == 55);                         // none again
+}
