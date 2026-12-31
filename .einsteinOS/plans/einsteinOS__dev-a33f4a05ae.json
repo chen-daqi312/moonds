@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T22:09:28.236911463Z"
+    "renewed": "2026-12-31T22:16:14.790643555Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -221,6 +221,27 @@
       "text": "port_count_in_script: .einsteinOS/verify/u38bc2dadba/test.sh (line 10) read the port map — the kernel checks .einsteinOS/port/u38bc2dadba.tsv against the 4 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
       "base_ref": "einsteinOS/dev-a33f4a05ae-wip-u38bc2dadba",
       "base_sha": "dcc55a9e06b3dbabeb13de35411cc7fbab02e5e4"
+    }
+  },
+  "passed_pushed": {
+    "u40d97b1eb6": {
+      "pushed": "einsteinOS/dev-a33f4a05ae",
+      "sha": "bfa958a51d6719f99f9b11b7ef0692af49fb601e",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2026-12-31T22:14:50.790783202Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "a7535f04-0743-495a-9c24-7182a9babfe9",
+        "smoke": "pass"
+      },
+      "changed": [
+        "include/moonds/rtps/MessageReceiver.hpp",
+        "include/moonds/rtps/Participant.hpp",
+        "src/rtps/MessageReceiver.cpp",
+        "src/rtps/Participant.cpp",
+        "tests/test_u40d97b1eb6_port.cpp"
+      ]
     }
   },
   "infra_fails": 0,
