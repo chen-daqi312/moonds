@@ -6,7 +6,11 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstring>
+
+#include "moonds/rtps/RTPSReader.hpp"
+#include "moonds/rtps/RTPSWriter.hpp"
 
 namespace moonds {
 namespace rtps {
@@ -28,6 +32,66 @@ ThreadListen::~ThreadListen() {
         ::close(listenSocket);
         listenSocket = -1;
     }
+    std::lock_guard<std::mutex> lock(assocMutex);
+    for (RTPSWriter* w : writers)
+        if (w->threadListen == this) w->threadListen = nullptr;
+    for (RTPSReader* r : readers)
+        if (r->threadListen == this) r->threadListen = nullptr;
+}
+
+namespace {
+// Records `e` in `list` once and points its back-pointer at `self`; refuses an endpoint owned elsewhere.
+template <typename E>
+bool attach(std::vector<E*>& list, E* e, ThreadListen* self) {
+    if (e == nullptr) return false;
+    if (e->threadListen != nullptr && e->threadListen != self) return false;
+    if (std::find(list.begin(), list.end(), e) == list.end()) list.push_back(e);
+    e->threadListen = self;
+    return true;
+}
+// Removes every entry of `list` with this GUID, clearing the back-pointers; true if any was removed.
+template <typename E>
+bool detach(std::vector<E*>& list, const GUID_t& guid, ThreadListen* self) {
+    const auto mid = std::stable_partition(list.begin(), list.end(),
+                                           [&guid](const E* e) { return !(e->guid == guid); });
+    const bool any = mid != list.end();
+    for (auto it = mid; it != list.end(); ++it)
+        if ((*it)->threadListen == self) (*it)->threadListen = nullptr;
+    list.erase(mid, list.end());
+    return any;
+}
+}  // namespace
+
+bool ThreadListen::addWriter(RTPSWriter* w) {
+    std::lock_guard<std::mutex> lock(assocMutex);
+    return attach(writers, w, this);
+}
+
+bool ThreadListen::addReader(RTPSReader* r) {
+    std::lock_guard<std::mutex> lock(assocMutex);
+    return attach(readers, r, this);
+}
+
+bool ThreadListen::removeEndpoint(const GUID_t& guid) {
+    std::lock_guard<std::mutex> lock(assocMutex);
+    const bool w = detach(writers, guid, this);
+    const bool r = detach(readers, guid, this);
+    return w || r;
+}
+
+std::vector<RTPSWriter*> ThreadListen::assocWriters() const {
+    std::lock_guard<std::mutex> lock(assocMutex);
+    return writers;
+}
+
+std::vector<RTPSReader*> ThreadListen::assocReaders() const {
+    std::lock_guard<std::mutex> lock(assocMutex);
+    return readers;
+}
+
+bool ThreadListen::hasEndpoints() const {
+    std::lock_guard<std::mutex> lock(assocMutex);
+    return !writers.empty() || !readers.empty();
 }
 
 bool ThreadListen::init_thread(const Locator_t& locator) {

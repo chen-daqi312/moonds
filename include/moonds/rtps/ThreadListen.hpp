@@ -3,13 +3,18 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <thread>
+#include <vector>
 
 #include "moonds/rtps/CacheChange.hpp"
 #include "moonds/rtps/MessageReceiver.hpp"
 
 namespace moonds {
 namespace rtps {
+
+class RTPSReader;  // a reader fed by this thread (RTPSReader.hpp)
+class RTPSWriter;  // a writer whose acknowledgements arrive on this thread (RTPSWriter.hpp)
 
 class ThreadListen {
 public:
@@ -34,6 +39,21 @@ public:
     uint64_t receivedCount() const { return received.load(); }
     uint64_t acceptedCount() const { return accepted.load(); }
 
+    /// Attaches a writer: recorded once, and its Endpoint::threadListen points here.
+    /// False for nullptr or a writer already attached to a different thread.
+    bool addWriter(RTPSWriter* w);
+    /// Attaches a reader: recorded once, and its Endpoint::threadListen points here.
+    /// False for nullptr or a reader already attached to a different thread.
+    bool addReader(RTPSReader* r);
+    /// Detaches the endpoint with this GUID from both lists and clears its back-pointer.
+    /// False (nothing changed) when no attached endpoint has the GUID.
+    bool removeEndpoint(const GUID_t& guid);
+    /// Copies of the attached lists, taken under the association mutex.
+    std::vector<RTPSWriter*> assocWriters() const;
+    std::vector<RTPSReader*> assocReaders() const;
+    /// True while at least one writer or reader is attached.
+    bool hasEndpoints() const;
+
 private:
     GuidPrefix_t participantPrefix;
     Handler handler;
@@ -44,6 +64,9 @@ private:
     std::atomic<uint64_t> received;
     std::atomic<uint64_t> accepted;
     std::thread worker;
+    mutable std::mutex assocMutex;
+    std::vector<RTPSWriter*> writers;
+    std::vector<RTPSReader*> readers;
 };
 
 }  // namespace rtps
