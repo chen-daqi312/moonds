@@ -22,3 +22,4 @@ include/eprosimartps/common/rtps_error_codes.h	ERR_MESSAGE_TOO_SHORT	include/moo
 include/eprosimartps/common/rtps_error_codes.h	ERR_MESSAGE_VERSION_UNSUPPORTED	include/moonds/rtps_error_codes.h	ERR_MESSAGE_VERSION_UNSUPPORTED
 include/eprosimartps/common/rtps_error_codes.h	ERR_SUBMSGHEADER_TOO_SHORT	include/moonds/rtps_error_codes.h	ERR_SUBMSGHEADER_TOO_SHORT
 include/eprosimartps/common/rtps_error_codes.h	ERR_SUBMSG_LENGTH_INVALID	include/moonds/rtps_error_codes.h	ERR_SUBMSG_LENGTH_INVALID
+include/eprosimartps/common/rtps_error_codes.h	ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE	include/moonds/rtps_error_codes.h	ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE

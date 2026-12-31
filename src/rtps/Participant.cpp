@@ -8,6 +8,8 @@
 
 #include <cstring>
 
+#include "moonds/rtps_error_codes.h"
+
 namespace moonds {
 namespace rtps {
 
@@ -38,6 +40,28 @@ bool Participant::sendSync(const CDRMessage_t* msg, Endpoint* /*pend*/, const Lo
     const ssize_t n = ::sendto(sendSocket, msg->buffer.data(), msg->buffer.size(), 0,
                                reinterpret_cast<const sockaddr*>(&to), sizeof(to));
     return n == static_cast<ssize_t>(msg->buffer.size());
+}
+
+bool Participant::isWriterKind(const Endpoint& e) {
+    const octet k = e.guid.entityId.value[3] & 0x0F;
+    return k == 0x02 || k == 0x03;
+}
+
+bool Participant::isReaderKind(const Endpoint& e) {
+    const octet k = e.guid.entityId.value[3] & 0x0F;
+    return k == 0x04 || k == 0x07;
+}
+
+int Participant::addWriter(Endpoint* w) {
+    if (w == nullptr || !isWriterKind(*w)) return ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE;
+    writerList.push_back(w);
+    return 0;
+}
+
+int Participant::addReader(Endpoint* r) {
+    if (r == nullptr || !isReaderKind(*r)) return ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE;
+    readerList.push_back(r);
+    return 0;
 }
 
 StatelessWriter::SendFn Participant::senderFor(Endpoint* writer) {
