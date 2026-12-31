@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T21:32:37.198927007Z"
+    "renewed": "2026-12-31T21:32:50.502708235Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -202,33 +202,6 @@
       "base_sha": "0941b20bb19e17450e1eb917af01b784bfa31f49"
     }
   },
-  "passed_pushed": {
-    "p8e4eba59ce": {
-      "pushed": "einsteinOS/dev-a33f4a05ae",
-      "sha": "25f5184121c56177be32a25d24ac0c08485d7f9e",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2026-12-31T21:25:47.280767096Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "f9eb2495-a72d-4dd8-b4f4-f4e0ae5ef2a2",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/p8e4eba59ce.tsv",
-        ".einsteinOS/verify/p8e4eba59ce/build.sh",
-        ".einsteinOS/verify/p8e4eba59ce/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/rtps/RTPSReader.hpp",
-        "include/moonds/rtps/ThreadListen.hpp",
-        "include/moonds/rtps/ThreadSend.hpp",
-        "src/rtps/RTPSReader.cpp",
-        "src/rtps/ThreadListen.cpp",
-        "src/rtps/ThreadSend.cpp",
-        "tests/test_p8e4eba59ce_port.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
   "port_units": [
     {
@@ -267,6 +240,9 @@
       ]
     }
   ],
+  "port_pass": {
+    "p8e4eba59ce": true
+  },
   "verify_seen": {
     "p8e4eba59ce": true,
     "pee4a72ad1b": true,
