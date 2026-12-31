@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T17:09:46.422610234Z"
+    "renewed": "2026-12-31T17:12:55.85015259Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -111,7 +111,33 @@
       "conv": "0ce66521-6d5e-4e71-9962-a087d29a5d29"
     }
   ],
-  "state": {},
+  "state": {
+    "DebugMakefile.lean": {
+      "hash": "7893c64d5611",
+      "pass": true,
+      "unit_id": "u0d32789f83"
+    },
+    "HistoryCache.lean": {
+      "hash": "d2586fbb1d41",
+      "pass": true,
+      "unit_id": "u0d32789f83"
+    },
+    "ReaderLocator.lean": {
+      "hash": "c11239373fb3",
+      "pass": true,
+      "unit_id": "u0d32789f83"
+    },
+    "ReleaseBuildMakefile.lean": {
+      "hash": "8fac1dabdab1",
+      "pass": true,
+      "unit_id": "u0d32789f83"
+    },
+    "StatelessWriter.lean": {
+      "hash": "2925365663d7",
+      "pass": true,
+      "unit_id": "u0d32789f83"
+    }
+  },
   "fix_attempts": {},
   "last_failure": {},
   "in_progress": {
@@ -120,27 +146,6 @@
       "text": "",
       "base_ref": "einsteinOS/dev-3df472b655-wip-u0de454cd6f",
       "base_sha": "748006f2918cb8615afc8d1182fce3f4d629d58c"
-    }
-  },
-  "passed_pushed": {
-    "u0d32789f83": {
-      "pushed": "einsteinOS/dev-3df472b655",
-      "sha": "e083ced3dbd7ba1dcabb76b07ade4dbaf69db193",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2026-12-31T17:00:02.970669003Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "0ce66521-6d5e-4e71-9962-a087d29a5d29",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u0d32789f83.tsv",
-        ".einsteinOS/verify/u0d32789f83/build.sh",
-        ".einsteinOS/verify/u0d32789f83/test.sh",
-        "CMakeLists.txt",
-        "tests/test_u0d32789f83_definitions.cpp"
-      ]
     }
   },
   "infra_fails": 0,
