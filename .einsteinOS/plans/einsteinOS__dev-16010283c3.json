@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 648334,
     "started": "2026-12-31T06:43:40.899620768Z",
-    "renewed": "2026-12-31T10:02:59.300970913Z"
+    "renewed": "2026-12-31T10:06:03.215205587Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -147,6 +147,27 @@
   "fix_attempts": {},
   "last_failure": {},
   "passed_pushed": {
+    "pcc6bc39690": {
+      "pushed": "einsteinOS/dev-16010283c3",
+      "sha": "66248d0973b0fe6a3385665077c14f47a213bc92",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2026-12-31T10:05:24.120224568Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "a4c5017d-0c13-449d-aa0b-a4a1503ec1aa",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/pcc6bc39690.tsv",
+        ".einsteinOS/verify/pcc6bc39690/build.sh",
+        ".einsteinOS/verify/pcc6bc39690/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/rtps/Participant.hpp",
+        "src/rtps/Participant.cpp",
+        "tests/test_pcc6bc39690_participant.cpp"
+      ]
+    },
     "ua2aac42baf": {
       "pushed": "einsteinOS/dev-16010283c3",
       "sha": "d7f768f4a2eb0b57e5caef512bd9ab79d78409ef",
