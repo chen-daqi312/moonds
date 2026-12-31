@@ -13,6 +13,7 @@ namespace rtps {
 constexpr Time_t NACK_RESPONSE_DELAY_DEFAULT{0, 858993459u};
 constexpr Time_t HEARTBEAT_PERIOD_DEFAULT{3, 0u};
 constexpr Time_t NACK_SUPPRESSION_DURATION_DEFAULT{0, 0u};
+constexpr Time_t RESEND_DATA_PERIOD_DEFAULT{0, 0u};
 
 /// Everything a writer is configured with besides its GUID, gathered so a writer (or a subclass
 /// that fixes the state kind) can be built from one value. Defaults: no key, best effort, push mode,
@@ -28,6 +29,7 @@ struct WriterParams {
     Time_t heartbeatPeriod = HEARTBEAT_PERIOD_DEFAULT;
     Time_t nackResponseDelay = NACK_RESPONSE_DELAY_DEFAULT;
     Time_t nackSuppressionDuration = NACK_SUPPRESSION_DURATION_DEFAULT;
+    Time_t resendDataPeriod = RESEND_DATA_PERIOD_DEFAULT;
 };
 
 /// A writer endpoint: push mode, timing, the last sequence number it issued and its history.
@@ -48,6 +50,7 @@ public:
     Time_t heartbeatPeriod;
     Time_t nackResponseDelay;
     Time_t nackSuppressionDuration;
+    Time_t resendDataPeriod;
     SequenceNumber_t lastChangeSequenceNumber;
     HistoryCache writer_cache;
 };

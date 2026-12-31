@@ -131,3 +131,13 @@ add_test(NAME test_u0b0549cb82_debug_makefile_sentences
   COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u0b0549cb82_debug_makefile_sentences.sh Debug)
 add_test(NAME test_u0b0549cb82_release_makefile_sentences
   COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u0b0549cb82_release_makefile_sentences.sh Release)
+
+# unit uf25acd142f: HistoryCache, ReaderLocator and StatelessWriter definition tests
+find_package(Threads REQUIRED)
+target_link_libraries(moonds_rtps PUBLIC Threads::Threads)
+foreach(t test_uf25acd142f_history_cache test_uf25acd142f_reader_locator test_uf25acd142f_stateless_writer)
+  add_executable(${t} tests/${t}.cpp tests/uf25acd142f_main.cpp)
+  target_include_directories(${t} PRIVATE tests)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()

@@ -31,11 +31,13 @@ inline bool seq_gt(const SequenceNumber_t& a, const SequenceNumber_t& b) { retur
 /// Capacity reserved when no capacity is given.
 constexpr std::size_t HISTORYCACHE_DEFAULT_CAPACITY = 50;
 
+class RTPSWriter;
+
 /// "structure Cache where log, cap, minS, maxS".
 class HistoryCache {
 public:
     /// "capacity (pre-reserved) → cap": reserves cap slots; the log starts empty.
-    explicit HistoryCache(std::size_t cap = HISTORYCACHE_DEFAULT_CAPACITY);
+    explicit HistoryCache(std::size_t cap = HISTORYCACHE_DEFAULT_CAPACITY, RTPSWriter* writer = nullptr);
     virtual ~HistoryCache();
 
     std::size_t get_capacity() const { return capacity; }
@@ -63,6 +65,8 @@ public:
     void updateMaxMinSeqNum();
     /// "changes (std::vector field) → log"
     std::vector<CacheChange_t> changes;
+    /// The writer that owns this cache (null for a free-standing cache); a stateless writer is told of each added change.
+    RTPSWriter* rtpswriter;
 
 protected:
     std::size_t capacity;

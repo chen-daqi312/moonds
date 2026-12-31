@@ -1,11 +1,14 @@
 // moonds — RTPS HistoryCache (clean-room; behaviour from .einsteinOS/theory.md, MODULE history_cache).
 #include "moonds/rtps/HistoryCache.hpp"
 
+#include "moonds/rtps/StatelessWriter.hpp"
+
 namespace moonds {
 namespace rtps {
 
 // "capacity (pre-reserved) → cap"; "Cache.wf: c.log.length ≤ c.cap" holds for the empty log.
-HistoryCache::HistoryCache(std::size_t cap) : capacity(cap), minSeqNum(), maxSeqNum() {
+HistoryCache::HistoryCache(std::size_t cap, RTPSWriter* writer)
+    : rtpswriter(writer), capacity(cap), minSeqNum(), maxSeqNum() {
     changes.reserve(capacity);
 }
 
@@ -24,6 +27,10 @@ bool HistoryCache::add_change(CacheChange_t a_change) {
     changes.push_back(a_change);
     // "maxSeqNum = a_change.sequenceNumber;"
     maxSeqNum = a_change.sequenceNumber;
+    // A STATELESS writer is told of the new change so every reader locator sends it; a stateful writer is not.
+    if (rtpswriter != nullptr && rtpswriter->stateKind == STATELESS) {
+        if (StatelessWriter* sw = dynamic_cast<StatelessWriter*>(rtpswriter)) sw->unsent_change_add(a_change);
+    }
     return true;
 }
 

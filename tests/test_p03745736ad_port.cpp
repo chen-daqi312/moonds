@@ -81,8 +81,8 @@ static Row reg_rtps_writer(row_rtps_writer);
 // end row 3
 
 // Row: ReaderLocator.h ReaderLocator — starts with nothing unsent or requested; next_* hand out the lowest
-// sequence number first and remove it; requested_changes_set only takes changes the writer's history
-// holds, never twice, and reports whether it added any.
+// sequence number first and remove it; requested_changes_set replaces the requested list with one entry
+// per listed sequence number (the history need not hold it) and reports whether the list is non-empty.
 static void row_reader_locator() {
     ReaderLocator rl(make_locator(7420,4),true);
     CHECK(rl.locator==make_locator(7420,4)); CHECK(rl.expectsInlineQos);
@@ -93,8 +93,9 @@ static void row_reader_locator() {
     CHECK(rl.next_unsent_change(out)&&toInt64(out.sequenceNumber)==2); CHECK(rl.unsent_changes.size()==1);
     HistoryCache hist(10); CHECK(hist.add_change(change_with_sn(5))); CHECK(hist.add_change(change_with_sn(6)));
     CHECK(rl.requested_changes_set({fromInt64(6),fromInt64(9),fromInt64(5)},hist));
-    CHECK(rl.requested_changes.size()==2);
-    CHECK(!rl.requested_changes_set({fromInt64(5)},hist)); CHECK(!rl.requested_changes_set({fromInt64(42)},hist));
+    CHECK(rl.requested_changes.size()==3);  // one entry per requested number, even 9 which the history lacks
+    CHECK(rl.requested_changes_set({fromInt64(5)},hist)); CHECK(rl.requested_changes.size()==1);  // old list replaced
+    CHECK(rl.requested_changes_set({fromInt64(6),fromInt64(5)},hist));
     CHECK(rl.next_requested_change(out)&&toInt64(out.sequenceNumber)==5);
     CHECK(rl.next_requested_change(out)&&toInt64(out.sequenceNumber)==6); CHECK(!rl.next_requested_change(out));
 }

@@ -1,7 +1,10 @@
 // moonds — RTPS StatelessWriter (clean-room; RTPS 2.1 §8.4.8).
 #pragma once
+#include <functional>
+#include <mutex>
 #include <vector>
 
+#include "moonds/rtps/CDRMessageCreator.hpp"
 #include "moonds/rtps/RTPSWriter.hpp"
 #include "moonds/rtps/ReaderLocator.hpp"
 
@@ -25,6 +28,15 @@ public:
     /// Makes every change in the history unsent again for every locator.
     void unsent_changes_reset();
 
+    /// Appends a change to the unsent list of every reader locator.
+    void unsent_change_add(const CacheChange_t& change);
+    /// Under sendMutex, sends one Data message per unsent change of every locator.
+    void unsent_changes_not_empty();
+
+    /// Delivers a finished message to a locator (the transport); unset → messages are built and dropped.
+    using SendFn = std::function<bool(const Locator_t&, const CDRMessage_t&)>;
+    SendFn send_fn;
+    std::mutex sendMutex;
     std::vector<ReaderLocator> reader_locators;
 };
 

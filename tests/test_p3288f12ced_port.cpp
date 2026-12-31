@@ -116,20 +116,21 @@ int main() {
         CHECK(rl.requested_changes.size() == 1);
     }
 
-    // ReaderLocator::requested_changes_set: only sequence numbers held by the writer's history become requested,
-    // each once; true when anything was added.
+    // ReaderLocator::requested_changes_set: replaces the requested list with one entry per listed sequence
+    // number (even one the history lacks); true when the list is non-empty.
     {
         HistoryCache hc(8);
         for (int i = 1; i <= 4; ++i) { CacheChange_t c; c.sequenceNumber = sn(i); c.data = {octet(i)}; hc.add_change(c); }
         ReaderLocator rl(makeLoc(1, 1), false);
         CHECK(rl.requested_changes_set({sn(2), sn(4), sn(9)}, hc));
-        CHECK(rl.requested_changes.size() == 2);
-        CHECK(!rl.requested_changes_set({sn(2), sn(9)}, hc));  // 2 already requested, 9 absent
+        CHECK(rl.requested_changes.size() == 3);
+        CHECK(rl.requested_changes_set({sn(2), sn(9)}, hc));
         CHECK(rl.requested_changes.size() == 2);
         CHECK(!rl.requested_changes_set({}, hc));
+        CHECK(rl.requested_changes_set({sn(2), sn(3)}, hc));
         CacheChange_t out;
         CHECK(rl.next_requested_change(out) && toInt64(out.sequenceNumber) == 2 && out.data[0] == 2);
-        CHECK(rl.requested_changes_set({sn(2)}, hc) && rl.requested_changes.size() == 2);
+        CHECK(rl.requested_changes_set({sn(2)}, hc) && rl.requested_changes.size() == 1);
     }
 
     // StatelessWriter::~StatelessWriter: a stateless writer is a writer, destroyed through RTPSWriter or Endpoint.

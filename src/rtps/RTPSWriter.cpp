@@ -15,8 +15,9 @@ RTPSWriter::RTPSWriter(const GUID_t& guid_, TopicKind_t topicKind_, ReliabilityK
       heartbeatPeriod(HEARTBEAT_PERIOD_DEFAULT),
       nackResponseDelay(NACK_RESPONSE_DELAY_DEFAULT),
       nackSuppressionDuration(NACK_SUPPRESSION_DURATION_DEFAULT),
+      resendDataPeriod(RESEND_DATA_PERIOD_DEFAULT),
       lastChangeSequenceNumber(),
-      writer_cache(historyDepth) {}
+      writer_cache(historyDepth, this) {}
 
 RTPSWriter::RTPSWriter(const GUID_t& guid_, const WriterParams& params)
     : Endpoint(guid_, params.topicKind, params.reliabilityKind, params.stateKind, params.unicastLocatorList,
@@ -25,8 +26,9 @@ RTPSWriter::RTPSWriter(const GUID_t& guid_, const WriterParams& params)
       heartbeatPeriod(params.heartbeatPeriod),
       nackResponseDelay(params.nackResponseDelay),
       nackSuppressionDuration(params.nackSuppressionDuration),
+      resendDataPeriod(params.resendDataPeriod),
       lastChangeSequenceNumber(),
-      writer_cache(params.historySize) {}
+      writer_cache(params.historySize, this) {}
 
 CacheChange_t RTPSWriter::new_change(ChangeKind_t kind, const std::vector<octet>& data,
                                      const InstanceHandle_t& handle) {

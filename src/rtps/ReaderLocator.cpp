@@ -25,6 +25,19 @@ bool takeLowest(std::vector<CacheChange_t>& list, CacheChange_t& out) {
 }
 }  // namespace
 
+namespace {
+/// Erases the first change carrying this sequence number.
+bool eraseFirst(std::vector<CacheChange_t>& list, const SequenceNumber_t& s) {
+    for (auto it = list.begin(); it != list.end(); ++it) {
+        if (it->sequenceNumber == s) {
+            list.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+}  // namespace
+
 bool ReaderLocator::next_requested_change(CacheChange_t& change) {
     return takeLowest(requested_changes, change);
 }
@@ -33,20 +46,21 @@ bool ReaderLocator::next_unsent_change(CacheChange_t& change) {
     return takeLowest(unsent_changes, change);
 }
 
+bool ReaderLocator::remove_requested_change(const SequenceNumber_t& seqNum) { return eraseFirst(requested_changes, seqNum); }
+
+bool ReaderLocator::remove_unsent_change(const SequenceNumber_t& seqNum) { return eraseFirst(unsent_changes, seqNum); }
+
 bool ReaderLocator::requested_changes_set(const std::vector<SequenceNumber_t>& seqNums,
                                           const HistoryCache& writerCache) {
-    bool added = false;
+    // The old requested list is discarded, then one entry is pushed per requested sequence number,
+    // whether or not the writer's history still holds that change.
+    requested_changes.clear();
     for (const SequenceNumber_t& s : seqNums) {
-        bool already = std::any_of(requested_changes.begin(), requested_changes.end(),
-                                   [&](const CacheChange_t& c) { return c.sequenceNumber == s; });
-        if (already) continue;
         CacheChange_t change;
-        if (writerCache.get_change(s, &change)) {
-            requested_changes.push_back(change);
-            added = true;
-        }
+        if (!writerCache.get_change(s, &change)) change.sequenceNumber = s;
+        requested_changes.push_back(change);
     }
-    return added;
+    return !requested_changes.empty();
 }
 
 }  // namespace rtps

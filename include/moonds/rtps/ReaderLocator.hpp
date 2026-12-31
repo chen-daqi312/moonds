@@ -18,8 +18,13 @@ public:
     bool next_requested_change(CacheChange_t& change);
     /// Takes the unsent change with the lowest sequence number; none → false.
     bool next_unsent_change(CacheChange_t& change);
-    /// Marks as requested each listed change found in the writer's history; true if any was added.
+    /// Replaces the requested list: one entry per listed sequence number (taken from the writer's history
+    /// when it holds that change, otherwise an entry carrying only the sequence number). True if the list is non-empty.
     bool requested_changes_set(const std::vector<SequenceNumber_t>& seqNums, const HistoryCache& writerCache);
+    /// Erases the first requested change with this sequence number; absent -> false.
+    bool remove_requested_change(const SequenceNumber_t& seqNum);
+    /// Erases the first unsent change with this sequence number; absent -> false.
+    bool remove_unsent_change(const SequenceNumber_t& seqNum);
 
     Locator_t locator;
     bool expectsInlineQos;
