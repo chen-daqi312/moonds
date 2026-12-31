@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 648334,
     "started": "2026-12-31T06:43:40.899620768Z",
-    "renewed": "2026-12-31T09:55:03.320632447Z"
+    "renewed": "2026-12-31T09:55:24.060632356Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -158,6 +158,24 @@
         "existing_code": "true",
         "smoke": "pass"
       }
+    },
+    "ua2aac42baf": {
+      "pushed": "einsteinOS/dev-16010283c3",
+      "sha": "d7f768f4a2eb0b57e5caef512bd9ab79d78409ef",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2026-12-31T09:54:48.835685219Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "7173a8cf-17ef-48f8-8899-01519c79cc9c",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/ua2aac42baf.tsv",
+        ".einsteinOS/verify/ua2aac42baf/build.sh",
+        ".einsteinOS/verify/ua2aac42baf/test.sh",
+        "tests/test_ua2aac42baf_port.cpp"
+      ]
     }
   },
   "infra_fails": 0,
