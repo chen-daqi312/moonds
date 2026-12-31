@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T17:17:50.249342276Z"
+    "renewed": "2026-12-31T18:25:12.460740865Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -169,30 +169,7 @@
       "base_sha": "748006f2918cb8615afc8d1182fce3f4d629d58c"
     }
   },
-  "passed_pushed": {
-    "pcc6bc39690": {
-      "pushed": "einsteinOS/dev-3df472b655",
-      "sha": "1d13697475043e0b875723da8f56432ff109d601",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2026-12-31T17:16:56.861251953Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "7c2825c2-c630-4019-b6e8-522058273cf0",
-        "existing_code": "true",
-        "smoke": "pass"
-      }
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "pcc6bc39690": {
-      "compile": "pass",
-      "dev_conv": "7c2825c2-c630-4019-b6e8-522058273cf0",
-      "existing_code": "true",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p3825877c06",
@@ -228,6 +205,7 @@
     }
   ],
   "port_pass": {
+    "pcc6bc39690": true,
     "pee4a72ad1b": true
   },
   "verify_seen": {
