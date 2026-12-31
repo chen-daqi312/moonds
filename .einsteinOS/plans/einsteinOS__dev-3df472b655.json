@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T17:17:38.011657961Z"
+    "renewed": "2026-12-31T17:17:50.249342276Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -185,6 +185,14 @@
     }
   },
   "infra_fails": 0,
+  "review_pending": {
+    "pcc6bc39690": {
+      "compile": "pass",
+      "dev_conv": "7c2825c2-c630-4019-b6e8-522058273cf0",
+      "existing_code": "true",
+      "smoke": "pass"
+    }
+  },
   "port_units": [
     {
       "id": "p3825877c06",
@@ -223,6 +231,7 @@
     "pee4a72ad1b": true
   },
   "verify_seen": {
+    "pcc6bc39690": true,
     "pee4a72ad1b": true,
     "u0d32789f83": true,
     "u0de454cd6f": true
