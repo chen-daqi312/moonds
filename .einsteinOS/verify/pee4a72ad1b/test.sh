@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unit pee4a72ad1b: run value test for all 24 port-mapped definitions, then full suite.
+# Unit pee4a72ad1b: run value test for all 25 port-mapped definitions, then full suite.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 cd build/pee4a72ad1b

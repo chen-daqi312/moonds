@@ -2,6 +2,7 @@
 #pragma once
 #include <cstddef>
 #include <mutex>
+#include <vector>
 
 #include "moonds/rtps/CacheChange.hpp"
 #include "moonds/rtps/Endpoint.hpp"
@@ -28,9 +29,26 @@ public:
     /// A StatelessWriter::SendFn that sends through this participant on behalf of `writer`.
     StatelessWriter::SendFn senderFor(Endpoint* writer);
 
+    /// True when the endpoint's entityKind (RTPS 2.1 §9.3.1.2, low nibble 0x2/0x3) marks a writer.
+    static bool isWriterKind(const Endpoint& e);
+    /// True when the endpoint's entityKind (low nibble 0x4/0x7) marks a reader.
+    static bool isReaderKind(const Endpoint& e);
+
+    /// Adds a writer to this participant. Returns 0 on success,
+    /// ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE when `w` is null or not a writer entity.
+    int addWriter(Endpoint* w);
+    /// Adds a reader to this participant. Returns 0 on success,
+    /// ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE when `r` is null or not a reader entity.
+    int addReader(Endpoint* r);
+
+    const std::vector<Endpoint*>& writers() const { return writerList; }
+    const std::vector<Endpoint*>& readers() const { return readerList; }
+
     GuidPrefix_t guidPrefix;
 
 private:
+    std::vector<Endpoint*> writerList;
+    std::vector<Endpoint*> readerList;
     int sendSocket;
     std::mutex sendMutex;
 };
