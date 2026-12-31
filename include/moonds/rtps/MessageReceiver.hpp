@@ -27,7 +27,7 @@ using LocatorList_t = std::vector<Locator_t>;
 // Time_t (seconds, fraction) is declared in rtps_messages.hpp with SubmsgInfoTS_t.
 constexpr Time_t TIME_INVALID{-1, 0xFFFFFFFFu};
 
-constexpr GuidPrefix_t GUIDPREFIX_UNKNOWN{};
+// GUIDPREFIX_UNKNOWN (twelve zero octets) is declared in rtps_messages.hpp, next to GuidPrefix_t.
 
 /// The value a received length takes as processMsg's `short` parameter: n mod 65536, read as signed.
 /// Exact exactly when n <= 32767; always within [-32768, 32767].

@@ -3,5 +3,5 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.."; pwd)"
 cd "${ROOT}/build/u0de454cd6f"
-ctest --output-on-failure -R '^test_u0de454cd6f_'
+ctest --output-on-failure --no-tests=error -R '^test_u0de454cd6f_'
 ctest --output-on-failure

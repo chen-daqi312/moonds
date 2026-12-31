@@ -65,6 +65,13 @@ U decode(Endianness_t e, const octet* src) {
     for (uint32_t i = 0; i < n; ++i) v = static_cast<U>((v << 8) | b[i]);
     return v;
 }
+// Writers: CdrMessage.addData's guard — the written bytes plus n must fit the capacity
+// (buffer.length + n <= cap), whatever the cursor; the cursor then advances by n.
+bool room(const CDRMessage_t* msg, uint64_t n) {
+    return static_cast<uint64_t>(msg->buffer.size()) + n <= msg->max_size;
+}
+// SequenceNumberSet bitmap words on the wire: ceil(numBits / 32).
+uint32_t bitmapWords(uint32_t numBits) { return (numBits + 31u) / 32u; }
 // Readers: enough bytes must remain in the buffer after the cursor (w_pos).
 bool remains(const CDRMessage_t* msg, uint32_t n) {
     return static_cast<uint64_t>(msg->w_pos) + n <= msg->buffer.size();
@@ -82,9 +89,9 @@ bool CDRMessage::initCDRMsg(CDRMessage_t* msg, uint32_t size) {
 // CDRMessage::initCDRMsg(msg): the protocol-defined default size (RTPS_MESSAGE_DEFAULT_SIZE).
 bool CDRMessage::initCDRMsg(CDRMessage_t* msg) { return initCDRMsg(msg, RTPS_MESSAGE_DEFAULT_SIZE); }
 
-// addData: succeeds iff w_pos + n <= max_size; on failure the message is unchanged.
+// addData: succeeds iff written + n <= max_size; appends, advances the cursor by n; on failure unchanged.
 bool CDRMessage::addData(CDRMessage_t* msg, const octet* data, uint32_t n) {
-    if (static_cast<uint64_t>(msg->w_pos) + n > msg->max_size) return false;
+    if (!room(msg, n)) return false;
     msg->buffer.insert(msg->buffer.end(), data, data + n);
     msg->w_pos = static_cast<uint16_t>(msg->w_pos + n);
     return true;
@@ -137,27 +144,33 @@ bool CDRMessage::addInt64(CDRMessage_t* msg, int64_t n) {
 
 // addEntityId: strict guard pos+4>=max_size (one stricter than addData); verbatim, any endian.
 bool CDRMessage::addEntityId(CDRMessage_t* msg, const EntityId_t* id) {
-    if (static_cast<uint32_t>(msg->w_pos) + 4 >= msg->max_size) return false;
+    if (msg->buffer.size() + 4 >= msg->max_size) return false;
     return addData(msg, id->value.data(), 4);
 }
 
 // addSequenceNumber: high (int32) then low (uint32): 8 bytes.
 bool CDRMessage::addSequenceNumber(CDRMessage_t* msg, const SequenceNumber_t* sn) {
-    if (static_cast<uint64_t>(msg->w_pos) + 8 > msg->max_size) return false;
+    if (!room(msg, 8)) return false;
     return addInt32(msg, sn->high) && addUInt32(msg, sn->low);
 }
 
-// addSequenceNumberSet: 8-byte base then bitmap tail (numBits uint32, one uint32 per word).
+// addSequenceNumberSet: 8-byte base, numBits (uint32), then exactly ceil(numBits / 32) bitmap words:
+// 12 + ceil(numBits/32) * 4 bytes. Missing words are written as 0, words beyond numBits are not written.
 bool CDRMessage::addSequenceNumberSet(CDRMessage_t* msg, const SequenceNumberSet_t* sns) {
-    if (static_cast<uint64_t>(msg->w_pos) + 12 + 4ull * sns->bitmap.size() > msg->max_size) return false;
+    const uint32_t words = bitmapWords(sns->numBits);
+    if (!room(msg, 12 + 4ull * words)) return false;
     bool ok = addSequenceNumber(msg, &sns->base) && addUInt32(msg, sns->numBits);
-    for (uint32_t w : sns->bitmap) ok = ok && addUInt32(msg, w);
+    for (uint32_t i = 0; i < words; ++i) ok = ok && addUInt32(msg, i < sns->bitmap.size() ? sns->bitmap[i] : 0u);
     return ok;
+}
+
+uint32_t CDRMessage::sequenceNumberSetWireSize(const SequenceNumberSet_t* sns) {
+    return 12 + 4 * bitmapWords(sns->numBits);
 }
 
 // addParameter: the TLV triple, all or nothing.
 bool CDRMessage::addParameter(CDRMessage_t* msg, const Parameter_t* param) {
-    if (static_cast<uint64_t>(msg->w_pos) + 4 + param->value.size() > msg->max_size) return false;
+    if (!room(msg, 4ull + param->value.size())) return false;
     octet h[2];
     encode<uint16_t>(msg->msg_endian, param->pid, h); addData(msg, h, 2);
     encode<uint16_t>(msg->msg_endian, static_cast<uint16_t>(param->value.size()), h); addData(msg, h, 2);
@@ -189,7 +202,37 @@ bool CDRMessage::readData(CDRMessage_t* msg, octet* out, uint32_t n) {
     msg->w_pos = static_cast<uint16_t>(msg->w_pos + n); return true;
 }
 bool CDRMessage::readDataReversed(CDRMessage_t* msg, octet* out, uint32_t n) {
-    if (!readData(msg, out, n)) return false; std::reverse(out, out + n); return true;
+    if (!readData(msg, out, n)) return false;
+    std::reverse(out, out + n);
+    return true;
+}
+// readInt64: the symmetric reader of addInt64 — 8 bytes in msg_endian, two's complement.
+bool CDRMessage::readInt64(CDRMessage_t* msg, int64_t* n) {
+    if (!remains(msg, 8)) return false;
+    *n = static_cast<int64_t>(decode<uint64_t>(msg->msg_endian, &msg->buffer[msg->w_pos]));
+    msg->w_pos = static_cast<uint16_t>(msg->w_pos + 8); return true;
+}
+// readSequenceNumberSet: the symmetric reader of addSequenceNumberSet (base, numBits, ceil(numBits/32) words).
+// All or nothing: on failure the cursor is where it was.
+bool CDRMessage::readSequenceNumberSet(CDRMessage_t* msg, SequenceNumberSet_t* sns) {
+    const uint16_t at = msg->w_pos;
+    SequenceNumberSet_t r;
+    if (!readSequenceNumber(msg, &r.base) || !readUInt32(msg, &r.numBits) ||
+        !remains(msg, 4ull * bitmapWords(r.numBits))) { msg->w_pos = at; return false; }
+    r.bitmap.resize(bitmapWords(r.numBits));
+    for (uint32_t& w : r.bitmap) readUInt32(msg, &w);
+    *sns = r;
+    return true;
+}
+// setPos: moves the cursor within the written bytes (Msg.wf: cursor <= buffer.length).
+bool CDRMessage::setPos(CDRMessage_t* msg, uint32_t pos) {
+    if (pos > msg->buffer.size()) return false;
+    msg->w_pos = static_cast<uint16_t>(pos);
+    return true;
+}
+// Msg.wf: cursor <= written bytes <= capacity.
+bool CDRMessage::wellFormed(const CDRMessage_t* msg) {
+    return msg->w_pos <= msg->buffer.size() && msg->buffer.size() <= msg->max_size;
 }
 bool CDRMessage::readSequenceNumber(CDRMessage_t* msg, SequenceNumber_t* sn) {
     if (!remains(msg, 8)) return false;

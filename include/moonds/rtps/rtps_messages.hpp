@@ -63,6 +63,8 @@ constexpr VendorId_t VENDORID_UNKNOWN{};
 
 struct GuidPrefix_t { std::array<octet, 12> value{}; };
 static_assert(sizeof(GuidPrefix_t) == 12, "a GUID prefix is 12 octets");
+/// The unset prefix: twelve zero octets (what a GuidPrefix_t holds before anyone assigns it).
+constexpr GuidPrefix_t GUIDPREFIX_UNKNOWN{};
 
 /// Three key octets and a kind octet; written raw, in order, in either byte order.
 struct EntityId_t {
@@ -99,7 +101,11 @@ struct Header_t {
     ProtocolVersion_t version;
     VendorId_t vendorId;
     GuidPrefix_t guidPrefix;
+    /// RtpsMessageTypes: Header.init sets the version and the unknown vendor only; the guid prefix
+    /// is not initialised by the constructor and stays unset (GUIDPREFIX_UNKNOWN) until assigned.
     Header_t() : version(PROTOCOLVERSION), vendorId(VENDORID_UNKNOWN) {}
+    /// header_init_guid_unset: false for a freshly constructed header, true once a prefix is assigned.
+    bool hasGuidPrefix() const { return guidPrefix.value != GUIDPREFIX_UNKNOWN.value; }
 };
 
 /// A header value is fully determined by its fields (the destructor does nothing).
@@ -158,6 +164,45 @@ constexpr bool submessageCodesDistinct() {
     return true;
 }
 static_assert(submessageCodesDistinct(), "SubmessageKind codes are pairwise distinct");
+
+/// RtpsMessageTypes: submessageIds — the name/id table, PAD 0x01 ... DATA_FRAG 0x16.
+struct SubmessageIdEntry {
+    const char* name;
+    octet id;
+};
+constexpr SubmessageIdEntry kSubmessageIdTable[13] = {
+    {"PAD", PAD},           {"ACKNACK", ACKNACK},       {"HEARTBEAT", HEARTBEAT},
+    {"GAP", GAP},           {"INFO_TS", INFO_TS},       {"INFO_SRC", INFO_SRC},
+    {"INFO_REPLY_IP4", INFO_REPLY_IP4},                 {"INFO_DST", INFO_DST},
+    {"INFO_REPLY", INFO_REPLY},                         {"NACK_FRAG", NACK_FRAG},
+    {"HEARTBEAT_FRAG", HEARTBEAT_FRAG},                 {"DATA", DATA},
+    {"DATA_FRAG", DATA_FRAG}};
+constexpr bool cstrEqual(const char* a, const char* b) {
+    while (*a != '\0' && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+/// submessageIds.lookup: true and *id set when `name` is in the table; false (id untouched) otherwise.
+constexpr bool submessageIdByName(const char* name, octet* id) {
+    for (const SubmessageIdEntry& e : kSubmessageIdTable)
+        if (cstrEqual(e.name, name)) { *id = e.id; return true; }
+    return false;
+}
+constexpr octet submessageIdOf(const char* name) {
+    octet id = 0;
+    return submessageIdByName(name, &id) ? id : octet{0};
+}
+/// submessageNames_nodup: the thirteen names are pairwise distinct.
+constexpr bool submessageNamesDistinct() {
+    for (int i = 0; i < 13; ++i)
+        for (int j = i + 1; j < 13; ++j)
+            if (cstrEqual(kSubmessageIdTable[i].name, kSubmessageIdTable[j].name)) return false;
+    return true;
+}
+static_assert(sizeof(kSubmessageIdTable) / sizeof(kSubmessageIdTable[0]) == 13, "thirteen submessage ids");
+static_assert(submessageNamesDistinct(), "submessage names are pairwise distinct");
+static_assert(submessageIdOf("DATA") == 0x15 && submessageIdOf("HEARTBEAT") == 0x07 &&
+              submessageIdOf("ACKNACK") == 0x06 && submessageIdOf("GAP") == 0x08 &&
+              submessageIdOf("INFO_TS") == 0x09, "data/heartbeat/acknack/gap/info_ts ids");
 static_assert(sizeof(SubmessageKind) == 1, "a SubmessageKind is one octet on the wire");
 
 /// Decodes a submessage id octet: true and *kind set for a listed code; false (kind untouched)
@@ -182,6 +227,18 @@ static_assert(BIT(0) == 1 && BIT(1) == 2 && BIT(2) == 4 && BIT(3) == 8 && BIT(7)
 /// The submessage header occupies id(1) + flags(1) + length(2) octets.
 constexpr uint16_t RTPSMESSAGE_SUBMESSAGEHEADER_SIZE = 1 + 1 + 2;
 static_assert(RTPSMESSAGE_SUBMESSAGEHEADER_SIZE == 4, "the submessage header is 4 octets");
+
+/// The submessage header's fields: declared id, length, flags; written id, flags, length.
+enum class SubmessageHeaderField : octet { submessageId, submessageLength, flags };
+constexpr SubmessageHeaderField kSubmessageHeaderDeclOrder[3] = {
+    SubmessageHeaderField::submessageId, SubmessageHeaderField::submessageLength, SubmessageHeaderField::flags};
+constexpr SubmessageHeaderField kSubmessageHeaderWireOrder[3] = {
+    SubmessageHeaderField::submessageId, SubmessageHeaderField::flags, SubmessageHeaderField::submessageLength};
+/// Wire offset of each field (createSubmessageHeader writes in kSubmessageHeaderWireOrder).
+constexpr int submessageHeaderWireOffset(SubmessageHeaderField f) {
+    return f == SubmessageHeaderField::submessageId ? 0 : (f == SubmessageHeaderField::flags ? 1 : 2);
+}
+static_assert(kSubmessageHeaderDeclOrder[1] != kSubmessageHeaderWireOrder[1], "declaration and wire orders differ");
 
 /// Submessage header: id (octet), 16-bit length, eight flags (flag i is BIT(i) of the flags octet).
 struct SubmessageHeader_t {
@@ -209,6 +266,8 @@ struct SubmsgData_t {
     std::vector<Parameter_t> inlineQos;
     std::vector<octet> serializedPayload;
     SubmsgData_t() { SubmessageHeader.submessageId = SUBMSG_DATA; }
+    /// RtpsMessageTypes: SubmsgData_t has 10 members (SubmessageHeader included).
+    static constexpr int kNumFields = 10;
     /// DATA carries four flags, endianness first.
     static constexpr int kNumFlags = 4;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, inlineQosFlag, dataFlag, keyFlag}}; }
@@ -225,6 +284,8 @@ struct SubmsgHeartbeat_t {
     SequenceNumber_t firstSN, lastSN;
     int32_t count = 0;
     SubmsgHeartbeat_t() { SubmessageHeader.submessageId = SUBMSG_HEARTBEAT; }
+    /// RtpsMessageTypes: SubmsgHeartbeat_t has 9 members (SubmessageHeader included).
+    static constexpr int kNumFields = 9;
     /// HEARTBEAT carries three flags, endianness first.
     static constexpr int kNumFlags = 3;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, finalFlag, livelinessFlag}}; }
@@ -241,6 +302,8 @@ struct SubmsgAcknack_t {
     SequenceNumberSet_t readerSNState;
     int32_t count = 0;
     SubmsgAcknack_t() { SubmessageHeader.submessageId = SUBMSG_ACKNACK; }
+    /// RtpsMessageTypes: SubmsgAcknack_t has 7 members (SubmessageHeader included).
+    static constexpr int kNumFields = 7;
     /// ACKNACK carries two flags, endianness first.
     static constexpr int kNumFlags = 2;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, finalFlag}}; }
@@ -255,6 +318,8 @@ struct SubmsgGap_t {
     SequenceNumber_t gapStart;
     SequenceNumberSet_t gapList;
     SubmsgGap_t() { SubmessageHeader.submessageId = SUBMSG_GAP; }
+    /// RtpsMessageTypes: SubmsgGap_t has 6 members (SubmessageHeader included).
+    static constexpr int kNumFields = 6;
     /// GAP carries only the endianness flag.
     static constexpr int kNumFlags = 1;
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag}}; }
@@ -273,6 +338,8 @@ struct SubmsgInfoTS_t {
     SubmessageHeader_t SubmessageHeader;
     Time_t timestamp;
     SubmsgInfoTS_t() { SubmessageHeader.submessageId = SUBMSG_INFO_TS; }
+    /// RtpsMessageTypes: SubmsgInfoTS_t has 2 members (SubmessageHeader included).
+    static constexpr int kNumFields = 2;
     static constexpr int kNumFlags = 0;
 };
 

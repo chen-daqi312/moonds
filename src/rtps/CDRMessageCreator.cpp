@@ -71,19 +71,18 @@ bool CDRMessageCreator::addParameter(CDRMessage_t* msg, const Parameter_t* param
 // No add* throws, so the result is always true.
 bool CDRMessageCreator::createHeader(CDRMessage_t* msg, const Header_t* h) {
     initCDRMsg(msg, RTPSMESSAGE_HEADER_SIZE);
-    const octet head[8] = {'R', 'T', 'P', 'S', h->version.major, h->version.minor, h->vendorId.v[0], h->vendorId.v[1]};
-    for (octet o : head) addOctet(msg, o);
-    for (octet o : h->guidPrefix.value) addOctet(msg, o);
-    msg->length = msg->w_pos;
+    for (octet o : headerBytes(*h)) addOctet(msg, o);
+    finishMessage(msg);
     return true;
 }
 
 // createSubmessageHeader: id, flags octet (flag i = bit i), 16-bit length in the message's byte order: 4 octets.
 // Like createHeader it finishes with msg->length = pos (CdrMessageCreatorImpl: finish_length_eq_pos).
 bool CDRMessageCreator::createSubmessageHeader(CDRMessage_t* msg, const SubmessageHeader_t* sh, uint16_t length) {
-    if (!fits(msg, 4)) return false;
-    const bool ok = addOctet(msg, sh->submessageId) && addOctet(msg, sh->flagsOctet()) && addUshort(msg, length);
-    msg->length = msg->w_pos;
+    if (!fits(msg, RTPSMESSAGE_SUBMESSAGEHEADER_SIZE)) return false;
+    const auto b = subHeaderBytes(sh->submessageId, sh->flagsOctet(), length, msg->msg_endian);
+    const bool ok = addData(msg, b.data(), static_cast<uint32_t>(b.size()));
+    finishMessage(msg);
     return ok;
 }
 
