@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T21:56:44.293206225Z"
+    "renewed": "2026-12-31T21:59:30.253598046Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -157,6 +157,21 @@
       "pass": true,
       "unit_id": "u9281ff1ed4"
     },
+    "HistoryCache.lean": {
+      "hash": "d2586fbb1d41",
+      "pass": true,
+      "unit_id": "u9904e0a709"
+    },
+    "HistoryCacheSequenceIndex.lean": {
+      "hash": "cce1ddc9931a",
+      "pass": true,
+      "unit_id": "u9904e0a709"
+    },
+    "ReaderLocator.lean": {
+      "hash": "c11239373fb3",
+      "pass": true,
+      "unit_id": "u9904e0a709"
+    },
     "ReleaseBuildMakefile.lean": {
       "hash": "8fac1dabdab1",
       "pass": true,
@@ -166,6 +181,11 @@
       "hash": "586ea4fbd8f0",
       "pass": true,
       "unit_id": "u9281ff1ed4"
+    },
+    "StatelessWriterReaderLocators.lean": {
+      "hash": "dcccae8c9981",
+      "pass": true,
+      "unit_id": "u9904e0a709"
     }
   },
   "fix_attempts": {
@@ -184,12 +204,6 @@
       "kind": "review_fail",
       "text": "tsv/test on einsteinOS/dev-a33f4a05ae still have 24 definitions; the 25th, ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE (dev commit 4fd6973), never landed on the branch",
       "base_ref": ""
-    },
-    "u9904e0a709": {
-      "kind": "merge_conflict",
-      "text": "merge einsteinOS/dev-a33f4a05ae-wip-u9904e0a709 into einsteinOS/dev-a33f4a05ae: both changed the same lines of CMakeLists.txt\n[THE FILES YOUR VERIFIED TREE AND einsteinOS/dev-a33f4a05ae BOTH CHANGED — this attempt continues from your tree with them as einsteinOS/dev-a33f4a05ae holds them]\n  CMakeLists.txt — changed on einsteinOS/dev-a33f4a05ae since your tree left it by:\n25f5184 12/31 21:26:53 unit p8e4eba59ce:  [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 21:25:47]\n    6c6ca4e 12/31 19:54:09 unit u9281ff1ed4: AckNackSubmessage.lean, GapSubmessage.lean, HeartbeatSubmessage.lean, RtpsMessageWireFormat.lean, CdrMessageCreatorImpl.... [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 19:52:37]\n  your version, as a diff from einsteinOS/dev-a33f4a05ae's:\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex 848b84e..734756a 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -19,9 +19,6 @@ add_library(moonds_rtps\n   src/rtps/Participant.cpp\n   src/rtps/Endpoint.cpp\n   src/rtps/RTPSWriter.cpp\n-  src/rtps/RTPSReader.cpp\n-  src/rtps/ThreadSend.cpp\n-  src/rtps/ThreadListen.cpp\n   src/rtps/ReaderLocator.cpp\n   src/rtps/StatelessWriter.cpp\n   src/rtps/HistoryCache.cpp)\n@@ -186,11 +183,11 @@ foreach(src ${U0DE454CD6F_TESTS})\n   add_test(NAME ${t} COMMAND ${t})\n endforeach()\n \n-# Unit u9281ff1ed4: one test executable per ported definition (tests/test_u9281ff1ed4_*.cpp).\n-file(GLOB U9281FF1ED4_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u9281ff1ed4_*.cpp)\n-foreach(src ${U9281FF1ED4_TESTS})\n-  get_filename_component(t ${src} NAME_WE)\n-  add_executable(${t} ${src})\n+# unit u9904e0a709: one test per theory module (HistoryCache, HistoryCacheSequenceIndex, ReaderLocator,\n+# StatelessWriterReaderLocators)\n+foreach(t test_u9904e0a709_history_cache test_u9904e0a709_history_cache_sequence_index test_u9904e0a709_reader_locator test_u9904e0a709_stateless_writer)\n+  add_executable(${t} tests/${t}.cpp tests/uf25acd142f_main.cpp)\n+  target_include_director\n…\n",
-      "base_ref": "einsteinOS/dev-a33f4a05ae-wip-u9904e0a709",
-      "base_sha": "dd8fa40a2be35a84c97efb1be2d9e7336b23b44d"
     }
   },
   "in_progress": {
@@ -206,34 +220,7 @@
       "base_sha": "d9eacb363b47525c35f5942ed636d590983429a4"
     }
   },
-  "passed_pushed": {
-    "u9904e0a709": {
-      "pushed": "einsteinOS/dev-a33f4a05ae",
-      "sha": "d2142d8a81284886d80e6a00947e76cab4514263",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2026-12-31T21:54:36.84277915Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "1b7158fd-aa81-47d2-8a86-4d182ec75e19",
-        "smoke": "pass"
-      },
-      "changed": [
-        "CMakeLists.txt",
-        "tests/test_u9904e0a709_history_cache.cpp",
-        "tests/test_u9904e0a709_history_cache_sequence_index.cpp",
-        "tests/test_u9904e0a709_stateless_writer.cpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u9904e0a709": {
-      "compile": "pass",
-      "dev_conv": "1b7158fd-aa81-47d2-8a86-4d182ec75e19",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p31b375833d",
