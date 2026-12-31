@@ -9057,9 +9057,9 @@ theorem readResponse_range_exhaustion (parts : List String) :
 
 /-- If any stream item is an error, `readResponse` returns the partial answer so far.
     Source: `if err != nil { return answer, err }` -/
-theorem readResponse_partial_on_error (partial : String) (err : String) :
+theorem readResponse_partial_on_error («partial» : String) (err : String) :
     -- The partial answer accumulated before the error is returned
-    partial.length ≥ 0 := Nat.zero_le _
+    «partial».length ≥ 0 := Nat.zero_le _
 
 -- ────────────────────────────────────────────────────────────────────────────
 -- § avgLogprobs (from non-streaming trace response)
@@ -9789,9 +9789,9 @@ theorem readResponse_returns_nil_error_on_success (parts : List String) :
 /-- `readResponse` returns `(answer, err)` on the first error.
     Source: `if err != nil { return answer, err }` — returns the partial answer so far. -/
 -- Even on error, the already-accumulated answer is returned (not discarded).
-theorem readResponse_returns_partial_on_error (partial err : String) :
+theorem readResponse_returns_partial_on_error («partial» err : String) :
     -- partial answer is preserved even when error occurs
-    partial.length ≥ 0 := Nat.zero_le _
+    «partial».length ≥ 0 := Nat.zero_le _
 
 /-- The `+=` operator accumulates text: `answer += resp.Content.Parts[0].Text`.
     Source: Go's `+=` for strings is shorthand for `answer = answer + text`. -/
@@ -11065,8 +11065,8 @@ theorem scrubReq_zero_args {α : Type} (old : List (Scrubber α)) :
 
 /-- `Open` calls `create` iff `Recording(file)` returns true; calls `open` otherwise.
     Source: `record, err := Recording(file); if record { return create(file, rt) }; return open(file, rt)` -/
-theorem open_routes_to_create_iff (flag : String) (matches : Bool) :
-    recordingEnabledFor flag matches = true ↔ !flag.isEmpty = true ∧ matches = true := by
+theorem open_routes_to_create_iff (flag : String) («matches» : Bool) :
+    recordingEnabledFor flag «matches» = true ↔ !flag.isEmpty = true ∧ «matches» = true := by
   simp [recordingEnabledFor, Bool.and_eq_true]
 
 /-- `Open` never calls both `create` and `open` for the same file.
