@@ -1,19 +1,24 @@
-// moonds — RTPS Reader (clean-room; RTPS 2.1 §8.4.10). A reader endpoint attached to listen threads.
+// moonds — RTPS Reader (clean-room; RTPS 2.1 §8.4.11).
 #pragma once
+#include <cstddef>
+
 #include "moonds/rtps/Endpoint.hpp"
+#include "moonds/rtps/HistoryCache.hpp"
 
 namespace moonds {
 namespace rtps {
 
-/// A reader endpoint: the GUID, kinds and locators of Endpoint plus whether it expects inline QoS.
+/// A reader endpoint: whether it wants inline QoS with each sample, and the history it fills.
 class RTPSReader : public Endpoint {
 public:
     RTPSReader(const GUID_t& guid, TopicKind_t topicKind, ReliabilityKind_t reliabilityKind,
                StateKind_t stateKind, const LocatorList_t& unicastLocatorList,
-               const LocatorList_t& multicastLocatorList, bool expectsInlineQos = false);
+               const LocatorList_t& multicastLocatorList, bool expectsInlineQos,
+               std::size_t historyDepth);
     ~RTPSReader() override;
 
     bool expectsInlineQos;
+    HistoryCache reader_cache;
 };
 
 }  // namespace rtps

@@ -20,6 +20,8 @@ add_library(moonds_rtps
   src/rtps/Endpoint.cpp
   src/rtps/RTPSWriter.cpp
   src/rtps/RTPSReader.cpp
+  src/rtps/ThreadSend.cpp
+  src/rtps/ThreadListen.cpp
   src/rtps/ReaderLocator.cpp
   src/rtps/StatelessWriter.cpp
   src/rtps/HistoryCache.cpp)
@@ -190,6 +192,15 @@ file(GLOB U9281FF1ED4_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u9281ff1ed4_*
 foreach(src ${U9281FF1ED4_TESTS})
   get_filename_component(t ${src} NAME_WE)
   add_executable(${t} ${src})
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# unit u9904e0a709: one test per theory module (HistoryCache, HistoryCacheSequenceIndex, ReaderLocator,
+# StatelessWriterReaderLocators)
+foreach(t test_u9904e0a709_history_cache test_u9904e0a709_history_cache_sequence_index test_u9904e0a709_reader_locator test_u9904e0a709_stateless_writer)
+  add_executable(${t} tests/${t}.cpp tests/uf25acd142f_main.cpp)
+  target_include_directories(${t} PRIVATE tests)
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()

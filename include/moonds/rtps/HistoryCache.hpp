@@ -41,6 +41,9 @@ public:
     virtual ~HistoryCache();
 
     std::size_t get_capacity() const { return capacity; }
+    /// Sets the capacity and reserves room for it (the writer's init: "reserves room for the history size").
+    /// Stored changes are kept; a capacity below the current size only stops further insertion.
+    void reserve_capacity(std::size_t cap);
 
     /// "get_seq_num_min / get_seq_num_max are pure projections of the tracked fields."
     SequenceNumber_t get_seq_num_min();
@@ -48,6 +51,7 @@ public:
 
     /// "add_change appends and sets maxSeqNum = a_change.sequenceNumber when size < capacity;
     /// it returns false (and does not modify the cache) when size == capacity."
+    /// A change whose sequence number is already stored is refused the same way (unique sequence numbers).
     bool add_change(CacheChange_t a_change);
 
     /// "get_change performs a linear scan and copies the first entry whose sequenceNumber == seqNum
@@ -63,6 +67,12 @@ public:
     /// "updateMaxMinSeqNum rescans the entire list starting from changes[0]". On an empty list
     /// (listMinMax [] = none) it reads nothing and leaves minSeqNum/maxSeqNum as they were.
     void updateMaxMinSeqNum();
+
+    /// HistoryCacheSequenceIndex minSeq / maxSeq: the least and greatest sequence numbers actually stored,
+    /// recomputed on every call. An empty history has neither (returns false, outputs untouched); otherwise
+    /// every stored number lies in [*lo, *hi], lo <= hi, and both bounds are stored (found by get_change).
+    /// Either output may be null.
+    bool get_seq_num_bounds(SequenceNumber_t* lo, SequenceNumber_t* hi) const;
     /// "changes (std::vector field) → log"
     std::vector<CacheChange_t> changes;
     /// The writer that owns this cache (null for a free-standing cache); a stateless writer is told of each added change.
