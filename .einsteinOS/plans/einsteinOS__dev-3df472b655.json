@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T18:43:05.64546837Z"
+    "renewed": "2026-12-31T18:46:17.317665048Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -163,10 +163,10 @@
   "last_failure": {},
   "in_progress": {
     "u0de454cd6f": {
-      "kind": "",
-      "text": "",
+      "kind": "port_count_in_script",
+      "text": "port_count_in_script: .einsteinOS/verify/u0de454cd6f/test.sh (line 6) read the port map — the kernel checks .einsteinOS/port/u0de454cd6f.tsv against the 28 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
       "base_ref": "einsteinOS/dev-3df472b655-wip-u0de454cd6f-cont",
-      "base_sha": "f1a37cf0e5f3b584fc7be9de812252737c0d2954"
+      "base_sha": "ec95f7050e31dac3ba02ad1110489c87d7dc51ca"
     }
   },
   "infra_fails": 0,
