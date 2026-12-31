@@ -1,8 +1,9 @@
 // tests/test_pee4a72ad1b_port.cpp - unit pee4a72ad1b corrected via heredoc.
-// 24 definitions: CacheChange_t, ChangeKind_t, InstanceHandle_t, 15 colors, 6 errors.
+// 25 definitions: CacheChange_t, ChangeKind_t, InstanceHandle_t, 15 colors, 7 errors.
 #include "moonds/rtps/CacheChange.hpp"
 #include "moonds/colors.h"
 #include "moonds/rtps_error_codes.h"
+#include "moonds/rtps/Participant.hpp"
 #include "check.hpp"
 #include <array>
 #include <string>
@@ -117,5 +118,26 @@ int main() {
     CHECK(ERR_SUBMSGHEADER_TOO_SHORT==204);
     // ERR_SUBMSG_LENGTH_INVALID (rtps_error_codes.h, 205)
     CHECK(ERR_SUBMSG_LENGTH_INVALID==205);
+    // ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE (rtps_error_codes.h, 301): returned by the participant
+    CHECK(ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE==301);
+    {
+        GuidPrefix_t prefix{};
+        Participant p(prefix);
+        GUID_t wg; wg.guidPrefix = prefix; wg.entityId = EntityId_t(0, 0, 1, 0x02);  // user writer, keyed
+        GUID_t rg; rg.guidPrefix = prefix; rg.entityId = EntityId_t(0, 0, 2, 0x07);  // user reader, keyed
+        GUID_t bw; bw.guidPrefix = prefix; bw.entityId = EntityId_t(0, 1, 0, 0xC2);  // built-in writer
+        Endpoint w(wg, WITH_KEY, BEST_EFFORT, STATELESS, {}, {});
+        Endpoint r(rg, WITH_KEY, BEST_EFFORT, STATELESS, {}, {});
+        Endpoint b(bw, WITH_KEY, BEST_EFFORT, STATELESS, {}, {});
+        CHECK(p.addWriter(&r) == ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE);
+        CHECK(p.addReader(&w) == ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE);
+        CHECK(p.addWriter(nullptr) == ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE);
+        CHECK(p.addReader(nullptr) == ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE);
+        CHECK(p.writers().empty() && p.readers().empty());
+        CHECK(p.addWriter(&w) == 0);
+        CHECK(p.addWriter(&b) == 0);
+        CHECK(p.addReader(&r) == 0);
+        CHECK(p.writers().size() == 2 && p.readers().size() == 1);
+    }
     DONE();
 }

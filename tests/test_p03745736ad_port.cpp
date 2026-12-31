@@ -104,7 +104,7 @@ static Row reg_reader_locator(row_reader_locator);
 
 // Row: StatelessWriter.h StatelessWriter — an RTPSWriter whose state kind is always STATELESS; it adds
 // each locator once, removes only present ones, and unsent_changes_reset makes every change in the
-// history unsent again for every locator.
+// history unsent again for every locator and sends it.
 static void row_stateless_writer() {
     CHECK((std::is_base_of<RTPSWriter,StatelessWriter>::value));
     LocatorList_t none; StatelessWriter w(make_guid(0x44),NO_KEY,BEST_EFFORT,none,none,true,8);
@@ -115,13 +115,12 @@ static void row_stateless_writer() {
     CHECK(!w.reader_locator_add(make_locator(7430,1),true));
     CHECK(w.reader_locator_add(make_locator(7431,2),true)); CHECK(w.reader_locators.size()==2);
     CHECK(!w.reader_locators[0].expectsInlineQos);
+    int sent=0; w.send_fn=[&](const Locator_t&,const CDRMessage_t&){++sent;return true;};
     CHECK(w.writer_cache.add_change(w.new_change(ALIVE,{1},InstanceHandle_t{})));
     CHECK(w.writer_cache.add_change(w.new_change(ALIVE,{2},InstanceHandle_t{})));
-    w.unsent_changes_reset();
-    for (const ReaderLocator& rl : w.reader_locators) CHECK(rl.unsent_changes.size()==2);
-    CacheChange_t out;
-    CHECK(w.reader_locators[1].next_unsent_change(out)&&toInt64(out.sequenceNumber)==1);
-    w.unsent_changes_reset(); CHECK(w.reader_locators[1].unsent_changes.size()==2);
+    CHECK(sent==4);                              // each add is sent to both locators at once
+    w.unsent_changes_reset(); CHECK(sent==8);    // reset re-sends the whole history to every locator
+    for (const ReaderLocator& rl : w.reader_locators) CHECK(rl.unsent_changes.empty());
     CHECK(w.reader_locator_remove(make_locator(7430,1)));
     CHECK(!w.reader_locator_remove(make_locator(7430,1)));
     CHECK(w.reader_locators.size()==1&&w.reader_locators[0].locator==make_locator(7431,2));

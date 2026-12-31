@@ -21,15 +21,21 @@ public:
     StatelessWriter(const GUID_t& guid, const WriterParams& params);
     ~StatelessWriter() override;
 
+    /// SWriter.init: copies push mode, heartbeat period, NACK response delay, NACK suppression duration and
+    /// resend period from params, reserves room for params.historySize, sets the last change sequence
+    /// number to 0, marks the writer STATELESS and makes it the owner of its cache.
+    void init(const WriterParams& params);
+
     /// Adds a locator to send to; already present → false, unchanged.
     bool reader_locator_add(const Locator_t& locator, bool expectsInlineQos);
     /// Removes a locator; absent → false.
     bool reader_locator_remove(const Locator_t& locator);
-    /// Makes every change in the history unsent again for every locator.
+    /// Makes every change in the history unsent again for every locator, then sends.
     void unsent_changes_reset();
 
-    /// Appends a change to the unsent list of every reader locator.
-    void unsent_change_add(const CacheChange_t& change);
+    /// Queues the cached change with this sequence number last in every locator's unsent list, then sends.
+    /// A sequence number the cache does not hold queues nothing (the send still runs for what was queued).
+    void unsent_change_add(const SequenceNumber_t& seqNum);
     /// Under sendMutex, sends one Data message per unsent change of every locator.
     void unsent_changes_not_empty();
 

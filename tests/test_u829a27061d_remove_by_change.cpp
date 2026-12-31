@@ -8,7 +8,7 @@ static CacheChange_t ch(int64_t n, uint8_t tag = 0) {
 }
 static HistoryCache* fill() {
     HistoryCache* h = new HistoryCache(4);
-    h->add_change(ch(5, 1)); h->add_change(ch(2, 2)); h->add_change(ch(5, 3)); h->add_change(ch(8, 4));
+    h->changes.push_back(ch(5, 1)); h->changes.push_back(ch(2, 2)); h->changes.push_back(ch(5, 3)); h->changes.push_back(ch(8, 4));
     return h;
 }
 static bool same(HistoryCache& a, HistoryCache& b) {

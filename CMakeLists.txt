@@ -19,6 +19,9 @@ add_library(moonds_rtps
   src/rtps/Participant.cpp
   src/rtps/Endpoint.cpp
   src/rtps/RTPSWriter.cpp
+  src/rtps/RTPSReader.cpp
+  src/rtps/ThreadSend.cpp
+  src/rtps/ThreadListen.cpp
   src/rtps/ReaderLocator.cpp
   src/rtps/StatelessWriter.cpp
   src/rtps/HistoryCache.cpp)
@@ -40,6 +43,7 @@ foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage t
           test_u912dd08698_buffer_sentences
           test_u912dd08698_acknack_sentences
           test_u912dd08698_data_sentences
+          test_u40d97b1eb6_port
           test_ue7253632fe_acknack_theorems test_ue7253632fe_gap_theorems test_ue7253632fe_heartbeat_theorems test_ue7253632fe_receiver_theorems)
   add_executable(${t} tests/${t}.cpp)
   target_link_libraries(${t} moonds_rtps)
@@ -183,6 +187,20 @@ foreach(src ${U0DE454CD6F_TESTS})
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# Unit u9281ff1ed4: one test executable per ported definition (tests/test_u9281ff1ed4_*.cpp).
+file(GLOB U9281FF1ED4_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u9281ff1ed4_*.cpp)
+foreach(src ${U9281FF1ED4_TESTS})
+  get_filename_component(t ${src} NAME_WE)
+  add_executable(${t} ${src})
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# unit u9904e0a709: one test per theory module (HistoryCache, HistoryCacheSequenceIndex, ReaderLocator,
+# StatelessWriterReaderLocators)
+foreach(t test_u9904e0a709_history_cache test_u9904e0a709_history_cache_sequence_index test_u9904e0a709_reader_locator test_u9904e0a709_stateless_writer)
+  add_executable(${t} tests/${t}.cpp tests/uf25acd142f_main.cpp)
+  target_include_directories(${t} PRIVATE tests)
 # unit u38bc2dadba: documentation facts (tests/u38bc2dadba/NN_<sentence>.cpp -> test_u38bc2dadba_NN_<sentence>)
 file(GLOB U38BC2DADBA_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/u38bc2dadba/*.cpp)
 foreach(src ${U38BC2DADBA_TESTS})

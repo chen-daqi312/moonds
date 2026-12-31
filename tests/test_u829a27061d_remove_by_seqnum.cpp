@@ -13,7 +13,8 @@ int main() {
     CHECK(!e.remove_change(make_seq_num(1)));
     CHECK(e.changes.empty() && to_int64(e.get_seq_num_min()) == 0 && to_int64(e.get_seq_num_max()) == 0);
     HistoryCache h(6);
-    h.add_change(ch(4, 1)); h.add_change(ch(9, 2)); h.add_change(ch(4, 3)); h.add_change(ch(1, 4)); h.add_change(ch(6, 5));
+    // duplicates can only be seeded directly: add_change refuses a sequence number already stored
+    h.changes = {ch(4, 1), ch(9, 2), ch(4, 3), ch(1, 4), ch(6, 5)};
     // removeFirst_length
     CHECK(h.remove_change(make_seq_num(4)));
     CHECK(h.changes.size() == 4);

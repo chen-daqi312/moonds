@@ -14,10 +14,10 @@ int main() {
     CHECK(!e.get_change(make_seq_num(0), &out));
     CHECK(to_int64(out.sequenceNumber) == -1 && out.data[0] == 0xEE);
     HistoryCache h(5);
-    h.add_change(ch(3, 1));
-    h.add_change(ch(8, 2));
-    h.add_change(ch(3, 3));
-    h.add_change(ch((int64_t(1) << 32) + 3, 4));
+    h.changes.push_back(ch(3, 1));
+    h.changes.push_back(ch(8, 2));
+    h.changes.push_back(ch(3, 3));
+    h.changes.push_back(ch((int64_t(1) << 32) + 3, 4));
     // getChange_some_iff
     CHECK(h.get_change(make_seq_num(8), &out));
     // getChange_correct

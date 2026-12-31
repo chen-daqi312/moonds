@@ -108,7 +108,42 @@ struct DispatchedSubmessage {
     SubmessageHeaderView header;
     size_t body = 0;
     SubmessageAction action;
+    /// Marked last: its span reaches the end of the message, so nothing after it is interpreted
+    /// (theory MessageReceiverInterpreterState, walk_stops_at_last). A zero length keeps its
+    /// meaning from the submessage-header theory (an empty body, the walk goes on).
+    bool last = false;
 };
+
+/// The interpreter state a user submessage is delivered with (theory MessageReceiverInterpreterState,
+/// RxState): source version / vendor / prefix, destination prefix, both reply locator lists and the
+/// timestamp, as the INFO_* submessages before it left them.
+struct ReceiverState {
+    ProtocolVersion_t sourceVersion;
+    VendorId_t sourceVendorId;
+    GuidPrefix_t sourceGuidPrefix;
+    GuidPrefix_t destGuidPrefix;
+    LocatorList_t unicastReplyLocatorList;
+    LocatorList_t multicastReplyLocatorList;
+    bool haveTimestamp = false;
+    Time_t timestamp = TIME_INVALID;
+};
+
+/// True for the submessages routed to an endpoint: DATA, HEARTBEAT, GAP and ACKNACK (theory Body.user).
+constexpr bool isUserSubmessage(SubmessageHandler h) {
+    return h == SubmessageHandler::Data || h == SubmessageHandler::Heartbeat || h == SubmessageHandler::Gap ||
+           h == SubmessageHandler::AckNack;
+}
+
+/// One delivery (theory Delivery): the user submessage's kind, its position in dispatched(), and the
+/// interpreter state current when it was reached.
+struct SubmessageDelivery {
+    SubmessageHandler kind = SubmessageHandler::Data;
+    size_t index = 0;
+    ReceiverState state;
+};
+
+/// forMe: a delivery is for this participant exactly when its destination prefix is this participant's.
+inline bool deliveredForMe(const GuidPrefix_t& me, const SubmessageDelivery& d) { return d.state.destGuidPrefix == me; }
 
 /// Interprets one received RTPS message. Per-message state: source/destination prefixes,
 /// unicast and multicast reply locator lists (separate), and a timestamp that only counts while
@@ -144,6 +179,10 @@ public:
     ReceiverError lastError() const { return lastErr; }
     /// The submessages of the last processed message, in order, with dispatch's decision.
     const std::vector<DispatchedSubmessage>& dispatched() const { return dispatchedList; }
+    /// The user submessages of the last processed message, each with the state it was delivered with.
+    const std::vector<SubmessageDelivery>& deliveries() const { return deliveryList; }
+    /// A snapshot of the interpreter state as it stands now.
+    ReceiverState currentState() const;
     bool getHaveTimestamp() const { return haveTimestamp; }
     /// The timestamp, or TIME_INVALID when haveTimestamp is clear.
     Time_t getTimestamp() const { return haveTimestamp ? timestamp : TIME_INVALID; }
@@ -178,12 +217,14 @@ private:
     GuidPrefix_t sourceGuidPrefix;   // 12 octets
     GuidPrefix_t destGuidPrefix;     // 12 octets; meaningful only while haveDestGuidPrefix
     bool haveDestGuidPrefix;
+    GuidPrefix_t participantGuidPrefix;  // the receiving participant, what an unknown INFO_DST prefix means
     LocatorList_t unicastReplyLocatorList;
     LocatorList_t multicastReplyLocatorList;
     bool haveTimestamp;
     Time_t timestamp;
     ReceiverError lastErr = ReceiverError::None;
     std::vector<DispatchedSubmessage> dispatchedList;
+    std::vector<SubmessageDelivery> deliveryList;
 
     /// Reads the RTPS header at the start of msg into H (readRtpsHeader with destVersion.major);
     /// on success the read position moves past the 20 header octets.

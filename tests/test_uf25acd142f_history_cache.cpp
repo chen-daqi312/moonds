@@ -42,8 +42,10 @@ UTEST(history_cache_add_change) {
     CHECK(toInt64(h.get_seq_num_max()) == 3);
     StatelessWriter sw(mkguid(), NO_KEY, BEST_EFFORT, LocatorList_t(), LocatorList_t(), true, 4);
     CHECK(sw.reader_locator_add(loc(1), false));
+    int sent = 0;
+    sw.send_fn = [&](const Locator_t&, const CDRMessage_t&) { ++sent; return true; };
     CHECK(sw.writer_cache.add_change(chg(8)));
-    CHECK(sw.reader_locators[0].unsent_changes.size() == 1);
+    CHECK(sent == 1 && sw.reader_locators[0].unsent_changes.empty());  // notified, queued and sent
     RTPSWriter st(mkguid(), NO_KEY, RELIABLE, STATEFUL, LocatorList_t(), LocatorList_t(), true, 4);
     CHECK(st.writer_cache.add_change(chg(1)) && st.writer_cache.changes.size() == 1);
 }
@@ -84,7 +86,7 @@ UTEST(history_cache_get_seq_num_min) {
 UTEST(history_cache_remove_change) {
     HistoryCache h(5);
     CHECK(!h.remove_change(sn(1)));
-    h.add_change(chg(4)); h.add_change(chg(1)); h.add_change(chg(4)); h.add_change(chg(7));
+    h.changes = {chg(4), chg(1), chg(4), chg(7)};  // duplicates: add_change would refuse the second 4
     CHECK(!h.remove_change(sn(99)) && h.changes.size() == 4);
     CHECK(h.remove_change(sn(4)) && h.changes.size() == 3);
     CHECK(toInt64(h.changes[0].sequenceNumber) == 1 && toInt64(h.changes[1].sequenceNumber) == 4);
