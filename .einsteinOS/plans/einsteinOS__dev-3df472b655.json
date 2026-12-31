@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T18:25:12.460740865Z"
+    "renewed": "2026-12-31T18:43:05.64546837Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -165,8 +165,8 @@
     "u0de454cd6f": {
       "kind": "",
       "text": "",
-      "base_ref": "einsteinOS/dev-3df472b655-wip-u0de454cd6f",
-      "base_sha": "748006f2918cb8615afc8d1182fce3f4d629d58c"
+      "base_ref": "einsteinOS/dev-3df472b655-wip-u0de454cd6f-cont",
+      "base_sha": "f1a37cf0e5f3b584fc7be9de812252737c0d2954"
     }
   },
   "infra_fails": 0,
