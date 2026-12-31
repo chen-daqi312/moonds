@@ -13,8 +13,8 @@ int main() {
       CHECK(M::initCDRMsg(&m,128)); CHECK(m.buffer.empty()&&m.w_pos==0&&m.length==0&&m.max_size==128); }
     // initCDRMsg_keeps_endian: msg_endian is not touched
     { CDRMessage_t m; m.msg_endian=LITTLEEND; M::initCDRMsg(&m,64); CHECK(m.msg_endian==LITTLEEND); }
-    // initCDRMsgDefault_capacity: one-arg form uses RTPSMESSAGE_MAX_SIZE=2048
-    { CDRMessage_t m; m.max_size=1; M::initCDRMsg(&m); CHECK(m.max_size==RTPSMESSAGE_MAX_SIZE&&RTPSMESSAGE_MAX_SIZE==2048); }
+    // initCDRMsgDefault_capacity: one-arg form uses RTPS_MESSAGE_DEFAULT_SIZE=10000 (current CdrMessage theory)
+    { CDRMessage_t m; m.max_size=1; M::initCDRMsg(&m); CHECK(m.max_size==RTPS_MESSAGE_DEFAULT_SIZE&&RTPS_MESSAGE_DEFAULT_SIZE==10000); }
     // fresh_is_big_empty: default CDRMessage_t is BIGEND, empty, pos=0
     { CDRMessage_t m; CHECK(m.msg_endian==BIGEND&&m.buffer.empty()&&m.w_pos==0); }
     // addData_ok_iff: succeeds iff pos+n<=max_size

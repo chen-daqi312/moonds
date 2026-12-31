@@ -79,9 +79,12 @@ bool CDRMessageCreator::createHeader(CDRMessage_t* msg, const Header_t* h) {
 }
 
 // createSubmessageHeader: id, flags octet (flag i = bit i), 16-bit length in the message's byte order: 4 octets.
+// Like createHeader it finishes with msg->length = pos (CdrMessageCreatorImpl: finish_length_eq_pos).
 bool CDRMessageCreator::createSubmessageHeader(CDRMessage_t* msg, const SubmessageHeader_t* sh, uint16_t length) {
     if (!fits(msg, 4)) return false;
-    return addOctet(msg, sh->submessageId) && addOctet(msg, sh->flagsOctet()) && addUshort(msg, length);
+    const bool ok = addOctet(msg, sh->submessageId) && addOctet(msg, sh->flagsOctet()) && addUshort(msg, length);
+    msg->length = msg->w_pos;
+    return ok;
 }
 
 }  // namespace rtps

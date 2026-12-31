@@ -1,10 +1,14 @@
 // moonds — CDR message buffer and creator (clean-room; behaviour from .einsteinOS/theory.md, CdrMessageBuffer).
-#pragma once
+// The RTPS types include precedes the include guard (CdrMessageCreatorInterface).
+#include "moonds/rtps/rtps_messages.hpp"
+
+#ifndef CDRMESSAGECREATOR_H_
+#define CDRMESSAGECREATOR_H_
+
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-
-#include "moonds/rtps/rtps_messages.hpp"
 
 namespace moonds {
 namespace rtps {
@@ -46,6 +50,11 @@ struct CDRMessage_t {
 /// Every add* returns true exactly when the write fits in max_size; on false nothing is written.
 class CDRMessageCreator {
 public:
+    /// The submessage implementations that complete the creator, in the order they follow it
+    /// (CdrMessageCreatorImpl: trailingIncludes): Data first, Gap last. Each is src/rtps/<name>.cpp.
+    static std::array<const char*, 4> submessageImplementations() {
+        return {{"DataMsg", "HeartbeatMsg", "AckNackMsg", "GapMsg"}};
+    }
     /// Holds no state of its own: every operation is static.
     CDRMessageCreator();
     /// Releases nothing: there is nothing owned.
@@ -122,3 +131,10 @@ public:
 
 }  // namespace rtps
 }  // namespace moonds
+
+// The class is reachable as eprosima::rtps::CDRMessageCreator (CdrMessageCreatorInterface: class_namespace).
+namespace eprosima {
+namespace rtps = ::moonds::rtps;
+}  // namespace eprosima
+
+#endif  // CDRMESSAGECREATOR_H_

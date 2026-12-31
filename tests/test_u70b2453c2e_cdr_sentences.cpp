@@ -19,8 +19,8 @@ int main() {
     // initMsg_wf: initCDRMsg always produces a well-formed message (cursor <= used <= cap).
     { CDRMessage_t m; CHECK(M::initCDRMsg(&m, 50));
       CHECK(m.w_pos <= m.buffer.size() && m.buffer.size() <= m.max_size); }
-    // initMsg_default_cap: the no-argument variant uses RTPSMESSAGE_MAX_SIZE.
-    { CDRMessage_t m; CHECK(M::initCDRMsg(&m)); CHECK(m.max_size == RTPSMESSAGE_MAX_SIZE); }
+    // initMsg_default_cap: the no-argument variant uses RTPS_MESSAGE_DEFAULT_SIZE (10000).
+    { CDRMessage_t m; CHECK(M::initCDRMsg(&m)); CHECK(m.max_size == RTPS_MESSAGE_DEFAULT_SIZE); }
     // initMsg_default_wf: the default-size message is well-formed.
     { CDRMessage_t m; CHECK(M::initCDRMsg(&m));
       CHECK(m.w_pos <= m.buffer.size() && m.buffer.size() <= m.max_size); }

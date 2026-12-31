@@ -14,8 +14,8 @@ int main() {
       CHECK(m.buffer.empty() && m.w_pos == 0 && m.length == 0 && m.max_size == 100);
       CHECK(m.msg_endian == LITTLEEND); }  // msg_endian is not touched
 
-    // The one-argument form uses RTPSMESSAGE_MAX_SIZE (2048).
-    { CDRMessage_t m; m.max_size = 1; M::initCDRMsg(&m); CHECK(m.max_size == RTPSMESSAGE_MAX_SIZE); }
+    // The one-argument form uses RTPS_MESSAGE_DEFAULT_SIZE (10000; current CdrMessage theory).
+    { CDRMessage_t m; m.max_size = 1; M::initCDRMsg(&m); CHECK(m.max_size == RTPS_MESSAGE_DEFAULT_SIZE); }
 
     // addData succeeds iff pos + n <= max_size; on failure the message is unchanged.
     { CDRMessage_t m; M::initCDRMsg(&m, 4); octet d[4] = {1, 2, 3, 4};

@@ -10,10 +10,11 @@ add_compile_options(-Wall -Wextra)
 add_library(moonds_rtps
   src/rtps/CDRMessage.cpp
   src/rtps/CDRMessageCreator.cpp
-  src/rtps/AckNackMsg.cpp
+  # the four submessage implementations follow the creator: Data, Heartbeat, AckNack, Gap
   src/rtps/DataMsg.cpp
-  src/rtps/GapMsg.cpp
   src/rtps/HeartbeatMsg.cpp
+  src/rtps/AckNackMsg.cpp
+  src/rtps/GapMsg.cpp
   src/rtps/MessageReceiver.cpp
   src/rtps/Participant.cpp
   src/rtps/Endpoint.cpp
@@ -147,3 +148,12 @@ endforeach()
 add_executable(test_pcc6bc39690_participant tests/test_pcc6bc39690_participant.cpp)
 target_link_libraries(test_pcc6bc39690_participant moonds_rtps)
 add_test(NAME test_pcc6bc39690_participant COMMAND test_pcc6bc39690_participant)
+
+# unit u2689cc8e8f: CdrMessage, CdrMessageCreatorInterface and CdrMessageCreatorImpl sentence tests
+foreach(t test_u2689cc8e8f_cdr_message test_u2689cc8e8f_creator_interface test_u2689cc8e8f_creator_impl
+          test_u2689cc8e8f_default_endian test_u2689cc8e8f_data_flags test_u2689cc8e8f_trailing_impls)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  target_compile_definitions(${t} PRIVATE MOONDS_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()

@@ -35,7 +35,11 @@ bool CDRMessageCreator::createSubmessageData(CDRMessage_t* msg, SubmsgData_t* Su
     }
 
     // The submessage header with the body's w_pos as length, then the body appended.
-    createSubmessageHeader(msg, &SubM->SubmessageHeader, static_cast<uint16_t>(body.w_pos));
+    // The DATA flag octet carries E, Q, D, K in bits 0..3 only; bits 4..7 are cleared on the wire.
+    SubmessageHeader_t sh = SubM->SubmessageHeader;
+    const octet fo = dataFlagsOctet(flags[0], flags[1], flags[2], flags[3]);
+    for (int i = 0; i < 8; ++i) sh.flags[i] = ((fo >> i) & 1) != 0;
+    createSubmessageHeader(msg, &sh, static_cast<uint16_t>(body.w_pos));
     appendMsg(msg, &body);
     return true;
 }

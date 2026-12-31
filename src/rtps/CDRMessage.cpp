@@ -79,7 +79,8 @@ bool CDRMessage::initCDRMsg(CDRMessage_t* msg, uint32_t size) {
     return true;  // msg_endian is not touched
 }
 
-bool CDRMessage::initCDRMsg(CDRMessage_t* msg) { return initCDRMsg(msg, RTPSMESSAGE_MAX_SIZE); }
+// CDRMessage::initCDRMsg(msg): the protocol-defined default size (RTPS_MESSAGE_DEFAULT_SIZE).
+bool CDRMessage::initCDRMsg(CDRMessage_t* msg) { return initCDRMsg(msg, RTPS_MESSAGE_DEFAULT_SIZE); }
 
 // addData: succeeds iff w_pos + n <= max_size; on failure the message is unchanged.
 bool CDRMessage::addData(CDRMessage_t* msg, const octet* data, uint32_t n) {

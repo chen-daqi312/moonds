@@ -12,8 +12,35 @@ using octet = uint8_t;
 /// Byte order of a CDR message. In moonds, a set endianness flag means BIGEND.
 enum Endianness_t : octet { LITTLEEND = 0, BIGEND = 1 };
 
+/// The choice DEFAULT_ENDIAN makes (CdrMessageCreatorImpl: defaultEndian): LITTLEEND when
+/// __LITTLE_ENDIAN__ is defined, else BIGEND when __BIG_ENDIAN__ is defined, else no value.
+struct DefaultEndianChoice {
+    bool defined;
+    Endianness_t value;
+};
+constexpr DefaultEndianChoice defaultEndianFor(bool littleDefined, bool bigDefined) {
+    return littleDefined ? DefaultEndianChoice{true, LITTLEEND}
+                         : (bigDefined ? DefaultEndianChoice{true, BIGEND} : DefaultEndianChoice{false, LITTLEEND});
+}
+
+#if defined(__LITTLE_ENDIAN__)
+#define MOONDS_LITTLE_ENDIAN_MACRO 1
+#else
+#define MOONDS_LITTLE_ENDIAN_MACRO 0
+#endif
+#if defined(__BIG_ENDIAN__)
+#define MOONDS_BIG_ENDIAN_MACRO 1
+#else
+#define MOONDS_BIG_ENDIAN_MACRO 0
+#endif
+
 /// The host's byte order: a payload already in this order is copied as is.
-#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+/// __LITTLE_ENDIAN__ / __BIG_ENDIAN__ decide first. GCC on Linux defines neither, where the reference
+/// leaves the constant undefined (and does not build); moonds then falls back to __BYTE_ORDER__.
+#if MOONDS_LITTLE_ENDIAN_MACRO || MOONDS_BIG_ENDIAN_MACRO
+constexpr Endianness_t DEFAULT_ENDIAN =
+    defaultEndianFor(MOONDS_LITTLE_ENDIAN_MACRO != 0, MOONDS_BIG_ENDIAN_MACRO != 0).value;
+#elif defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
 constexpr Endianness_t DEFAULT_ENDIAN = BIGEND;
 #else
 constexpr Endianness_t DEFAULT_ENDIAN = LITTLEEND;
@@ -168,6 +195,12 @@ struct SubmessageHeader_t {
     }
 };
 
+/// The DATA flag octet (CdrMessageCreatorImpl: dataFlags): bit0 endianness, bit1 inline QoS,
+/// bit2 data, bit3 key; bits 4..7 are always clear, so the octet is below 16.
+constexpr octet dataFlagsOctet(bool endianness, bool inlineQos, bool data, bool key) {
+    return static_cast<octet>((endianness ? 1 : 0) + 2 * (inlineQos ? 1 : 0) + 4 * (data ? 1 : 0) + 8 * (key ? 1 : 0));
+}
+
 struct SubmsgData_t {
     SubmessageHeader_t SubmessageHeader;
     bool endiannessFlag = true, inlineQosFlag = false, dataFlag = false, keyFlag = false;
@@ -181,8 +214,7 @@ struct SubmsgData_t {
     std::array<bool, kNumFlags> flagList() const { return {{endiannessFlag, inlineQosFlag, dataFlag, keyFlag}}; }
     /// The flags octet from the bool fields: E = BIT(0), Q = BIT(1), D = BIT(2), K = BIT(3).
     octet headerFlags() const {
-        return static_cast<octet>((endiannessFlag ? BIT(0) : 0) | (inlineQosFlag ? BIT(1) : 0) |
-                                  (dataFlag ? BIT(2) : 0) | (keyFlag ? BIT(3) : 0));
+        return dataFlagsOctet(endiannessFlag, inlineQosFlag, dataFlag, keyFlag);
     }
 };
 

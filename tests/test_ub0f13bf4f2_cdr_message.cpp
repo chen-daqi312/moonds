@@ -20,7 +20,7 @@ int main() {
     { CDRMessage_t m; CHECK(M::initCDRMsg(&m, 128)); CHECK(m.max_size == 128); }
     { CDRMessage_t m = fresh(50); CHECK(wf(m)); }
     // initMsg_default_cap / default_wf
-    { CDRMessage_t m; CHECK(M::initCDRMsg(&m)); CHECK(m.max_size == RTPSMESSAGE_MAX_SIZE); CHECK(wf(m)); }
+    { CDRMessage_t m; CHECK(M::initCDRMsg(&m)); CHECK(m.max_size == RTPS_MESSAGE_DEFAULT_SIZE); CHECK(wf(m)); }
     // addData_none_iff: fails exactly when the data would exceed the capacity, and changes nothing.
     { CDRMessage_t m = fresh(4); octet d[5] = {1, 2, 3, 4, 5};
       CHECK(!M::addData(&m, d, 5)); CHECK(m.w_pos == 0 && m.buffer.empty());

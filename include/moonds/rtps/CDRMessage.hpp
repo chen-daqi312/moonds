@@ -9,6 +9,11 @@
 namespace moonds {
 namespace rtps {
 
+/// The protocol-defined default byte size of a CDRMessage initialised without a size
+/// (CdrMessage: rtpsDefaultMsgSize = 10000). Fits the uint16 max_size field unchanged.
+constexpr uint32_t RTPS_MESSAGE_DEFAULT_SIZE = 10000;
+static_assert(storeU16(RTPS_MESSAGE_DEFAULT_SIZE) == RTPS_MESSAGE_DEFAULT_SIZE, "default size fits a uint16 field");
+
 /// Static cursor-based operations on a CDRMessage_t.
 ///
 /// Writers keep the invariant w_pos == buffer.size().
@@ -20,7 +25,7 @@ public:
     // § initialisation
     /// Empties the buffer; sets w_pos = length = 0 and max_size = size; msg_endian is kept.
     static bool initCDRMsg(CDRMessage_t* msg, uint32_t size);
-    /// The same with RTPSMESSAGE_MAX_SIZE (2048).
+    /// The same with RTPS_MESSAGE_DEFAULT_SIZE (10000): empty, pos 0, capacity 10000.
     static bool initCDRMsg(CDRMessage_t* msg);
 
     // § bounded appends
