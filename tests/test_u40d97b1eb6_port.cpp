@@ -24,7 +24,7 @@ int main() {
 
     // parse_spec / parse_reject: only 'W' and 'R'.
     ListenThread scratch;
-    RTPSReader r1(guid(1, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(100)}, {loc(200)});
+    RTPSReader r1(guid(1, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(100)}, {loc(200)}, false, 16);
     CHECK(addEndpoint(scratch, &r1, 'R') == 0 && scratch.assocReaders.size() == 1);
     CHECK(addEndpoint(scratch, &r1, 'W') == 0 && scratch.assocWriters.size() == 1);
     CHECK(addEndpoint(scratch, &r1, 'X') == ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE);
@@ -50,7 +50,7 @@ int main() {
     for (const auto& th : p.listenThreads()) CHECK(th->assocWriters.size() == 1);
 
     // assignAll_serves for a reader sharing a locator with the writer.
-    RTPSReader r2(guid(3, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(2)}, {});
+    RTPSReader r2(guid(3, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(2)}, {}, false, 16);
     CHECK(p.assignEnpointToListenThreads(&r2, 'R') == 0);
     CHECK(p.listenThreads().size() == 3 && p.listenThreads()[1]->assocReaders.size() == 1);
     CHECK(p.assignEnpointToListenThreads(&r2, 'Z') == ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE);
@@ -139,11 +139,42 @@ int main() {
       CHECK(q.processMsg(me, addr, m2b.data(), static_cast<short>(m2b.size())));
       CHECK(q.getDestGuidPrefix() == me); }
 
+    // ---- Delivery: DATA, HEARTBEAT, GAP and ACKNACK carry the current interpreter state ----
+    // fresh_user_forMe / walk_delivers_current_state: right after the header a DATA is for me and
+    // sees the header's source prefix.
+    { MessageReceiver q; std::vector<octet> m = message({SUBMSG_DATA, 1, 0, 0});
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(q.deliveries().size() == 1 && q.deliveries()[0].kind == SubmessageHandler::Data);
+      CHECK(q.deliveries()[0].index == 0 && deliveredForMe(me, q.deliveries()[0]));
+      CHECK(q.deliveries()[0].state.sourceGuidPrefix == q.getSourceGuidPrefix()); }
+    // infoDst_then_user / forMe_other: INFO_DST(known) before a HEARTBEAT addresses it elsewhere;
+    // INFO_DST(unknown) then brings the next ACKNACK back to me. INFO_TS before a GAP is seen by it.
+    { std::vector<octet> s = known;
+      s.insert(s.end(), {SUBMSG_HEARTBEAT, 1, 0, 0});
+      s.insert(s.end(), unknown.begin(), unknown.end());
+      s.insert(s.end(), {SUBMSG_INFO_TS, 1, 8, 0, 7, 0, 0, 0, 0, 0, 0, 0, SUBMSG_GAP, 1, 0, 0,
+                         SUBMSG_ACKNACK, 1, 0, 0});
+      MessageReceiver q; std::vector<octet> m = message(s);
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(q.deliveries().size() == 3);
+      CHECK(q.deliveries()[0].kind == SubmessageHandler::Heartbeat && !deliveredForMe(me, q.deliveries()[0]));
+      CHECK(q.deliveries()[0].state.destGuidPrefix.value[0] == 90 && !q.deliveries()[0].state.haveTimestamp);
+      CHECK(q.deliveries()[1].kind == SubmessageHandler::Gap && deliveredForMe(me, q.deliveries()[1]));
+      CHECK(q.deliveries()[1].state.haveTimestamp && q.deliveries()[1].state.timestamp.seconds == 7);
+      CHECK(q.deliveries()[2].kind == SubmessageHandler::AckNack && q.deliveries()[2].index == 5); }
+    // walk_delivery_count / step_inert: PAD, INFO_* and unknown kinds are never delivered.
+    { MessageReceiver q; std::vector<octet> m = message({SUBMSG_PAD, 1, 0, 0, 0x7F, 1, 0, 0, SUBMSG_INFO_TS, 3, 0, 0});
+      CHECK(q.processMsg(me, addr, m.data(), static_cast<short>(m.size())));
+      CHECK(q.dispatched().size() == 3 && q.deliveries().empty()); }
+    // process_bad_magic: a dropped message delivers nothing; the next one starts from no deliveries.
+    { MessageReceiver q; std::vector<octet> m = message({SUBMSG_DATA, 1, 0, 0}); m[0] = 'X';
+      CHECK(!q.processMsg(me, addr, m.data(), static_cast<short>(m.size())) && q.deliveries().empty()); }
+
     // ---- ParticipantListenRegistry: the remaining sentences ----
     { GuidPrefix_t pp; pp.value[0] = 8; Participant q(pp);
-      RTPSReader ra(guid(11, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(10)}, {loc(20)});
-      RTPSReader rb(guid(12, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(10)}, {});
-      RTPSReader rc(guid(13, 0x07), NO_KEY, BEST_EFFORT, STATELESS, {loc(30)}, {});
+      RTPSReader ra(guid(11, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(10)}, {loc(20)}, false, 16);
+      RTPSReader rb(guid(12, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(10)}, {}, false, 16);
+      RTPSReader rc(guid(13, 0x07), NO_KEY, BEST_EFFORT, STATELESS, {loc(30)}, {}, false, 16);
       CHECK(q.addReader(&ra) == 0 && q.addReader(&rb) == 0 && q.addReader(&rc) == 0);
       // assignLoc_fresh_one_new: every locator nobody listens on opens exactly one thread.
       CHECK(q.assignEnpointToListenThreads(&ra, 'R') == 0 && q.listenThreads().size() == 2);
@@ -172,5 +203,23 @@ int main() {
       CHECK(q.listenThreads()[1]->assocWriters.empty() && q.listenThreads()[1]->assocReaders.size() == 1);
       // The last endpoints go: no listen thread is left.
       CHECK(q.removeEndpoint(guid(12, 0x04)) && q.removeEndpoint(guid(13, 0x07)) && q.listenThreads().empty()); }
+    // ---- Served: after creation every locator of the endpoint is served for it ----
+    { GuidPrefix_t pp; pp.value[0] = 9; Participant q(pp);
+      RTPSReader rd(guid(21, 0x04), NO_KEY, BEST_EFFORT, STATELESS, {loc(40)}, {loc(41)}, false, 16);
+      CHECK(q.addReader(&rd) == 0 && !q.isServed(&rd, 'R', loc(40)));
+      CHECK(q.assignEnpointToListenThreads(&rd, 'R') == 0 && q.allLocatorsServed(&rd, 'R'));
+      // Served depends on the type it was attached as, and parse_reject: any other type is not served.
+      CHECK(!q.isServed(&rd, 'W', loc(40)) && !q.isServed(&rd, 'X', loc(40)) && !q.isServed(&rd, 'R', loc(42)));
+      // createStatelessWriter_spec: the parameters are kept, and unicast and multicast locators are
+      // all served, one of them on the reader's existing thread (no new thread for it).
+      WriterParams wp; wp.unicastLocatorList = {loc(40), loc(43)}; wp.multicastLocatorList = {loc(44)};
+      wp.pushMode = false; wp.historySize = 7; wp.heartbeatPeriod = Time_t{2, 0}; wp.resendDataPeriod = Time_t{5, 0};
+      StatelessWriter* w = q.createStatelessWriter(guid(22, 0x03), wp);
+      CHECK(w != nullptr && q.allLocatorsServed(w, 'W') && q.listenThreads().size() == 4);
+      CHECK(!w->pushMode && w->heartbeatPeriod.seconds == 2 && w->resendDataPeriod.seconds == 5);
+      // assignAll_mono: the reader stays served after the writer's assignment.
+      CHECK(q.allLocatorsServed(&rd, 'R'));
+      // removeEp_detached: once removed, the writer is served nowhere; the reader still is.
+      CHECK(q.removeEndpoint(guid(22, 0x03)) && q.listenThreads().size() == 2 && q.allLocatorsServed(&rd, 'R')); }
     DONE();
 }

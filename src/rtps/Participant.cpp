@@ -116,6 +116,23 @@ StatelessWriter* Participant::createStatelessWriter(const GUID_t& guid, const Wr
     ownedEndpoints.push_back(std::move(w));
     return raw;
 }
+bool Participant::isServed(const Endpoint* e, char type, const Locator_t& loc) const {
+    if (e == nullptr || (type != 'W' && type != 'R')) return false;
+    for (const auto& t : threadListenList) {
+        if (std::find(t->locList.begin(), t->locList.end(), loc) == t->locList.end()) continue;
+        const std::vector<Endpoint*>& set = type == 'W' ? t->assocWriters : t->assocReaders;
+        if (std::find(set.begin(), set.end(), e) != set.end()) return true;
+    }
+    return false;
+}
+bool Participant::allLocatorsServed(const Endpoint* e, char type) const {
+    if (e == nullptr) return false;
+    for (const Locator_t& l : e->unicastLocatorList)
+        if (!isServed(e, type, l)) return false;
+    for (const Locator_t& l : e->multicastLocatorList)
+        if (!isServed(e, type, l)) return false;
+    return true;
+}
 bool Participant::removeEndpoint(const GUID_t& guid) {
     auto matches = [&guid](const Endpoint* e) { return e->guid == guid; };
     const bool wasWriter = std::any_of(writerList.begin(), writerList.end(), matches);

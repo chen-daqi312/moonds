@@ -131,6 +131,7 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
     }
     reset();
     dispatchedList.clear();
+    deliveryList.clear();
     // beginMsg_sets_state: destination is the local participant, the sender address is the
     // first unicast reply locator.
     participantGuidPrefix = participantguidprefix;
@@ -161,6 +162,15 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
         // The submessage whose span reaches the end of the message is the one marked last.
         d.last = pos >= n;
         dispatchedList.push_back(d);
+        // A user submessage is delivered with the state the INFO_* submessages before it produced
+        // (walk_delivers_current_state); delivery happens before its own step, which changes nothing.
+        if (d.action.handled && isUserSubmessage(d.action.handler)) {
+            SubmessageDelivery dv;
+            dv.kind = d.action.handler;
+            dv.index = dispatchedList.size() - 1;
+            dv.state = currentState();
+            deliveryList.push_back(dv);
+        }
         applySubmessage(d);
         msg.w_pos = static_cast<uint32_t>(pos);
         // walk_stops_at_last: nothing after a submessage marked last is interpreted.
@@ -230,6 +240,19 @@ void MessageReceiver::applySubmessage(const DispatchedSubmessage& d) {
         default:  // DATA, GAP, ACKNACK, HEARTBEAT, PAD, INFO_REPLY_IP4: consumed by their length only
             break;
     }
+}
+
+ReceiverState MessageReceiver::currentState() const {
+    ReceiverState st;
+    st.sourceVersion = sourceVersion;
+    st.sourceVendorId = sourceVendorId;
+    st.sourceGuidPrefix = sourceGuidPrefix;
+    st.destGuidPrefix = destGuidPrefix;
+    st.unicastReplyLocatorList = unicastReplyLocatorList;
+    st.multicastReplyLocatorList = multicastReplyLocatorList;
+    st.haveTimestamp = haveTimestamp;
+    st.timestamp = getTimestamp();
+    return st;
 }
 
 bool MessageReceiver::extractHeader(CDRMessage_t* m, Header_t* H) {

@@ -70,6 +70,12 @@ public:
     /// thread, closing threads left without endpoints. false (nothing changed) when absent.
     bool removeEndpoint(const GUID_t& guid);
 
+    /// Served: some listen thread listens on `loc` with `e` attached as `type` ('W' writer, 'R'
+    /// reader). false for any other type character.
+    bool isServed(const Endpoint* e, char type, const Locator_t& loc) const;
+    /// True when every unicast and multicast locator of `e` is served for it.
+    bool allLocatorsServed(const Endpoint* e, char type) const;
+
     const std::vector<std::unique_ptr<ListenThread>>& listenThreads() const { return threadListenList; }
     const std::vector<Endpoint*>& writers() const { return writerList; }
     const std::vector<Endpoint*>& readers() const { return readerList; }
