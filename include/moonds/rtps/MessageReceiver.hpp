@@ -178,6 +178,7 @@ private:
     GuidPrefix_t sourceGuidPrefix;   // 12 octets
     GuidPrefix_t destGuidPrefix;     // 12 octets; meaningful only while haveDestGuidPrefix
     bool haveDestGuidPrefix;
+    GuidPrefix_t participantGuidPrefix;  // the receiving participant, what an unknown INFO_DST prefix means
     LocatorList_t unicastReplyLocatorList;
     LocatorList_t multicastReplyLocatorList;
     bool haveTimestamp;

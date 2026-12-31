@@ -133,6 +133,7 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
     dispatchedList.clear();
     // beginMsg_sets_state: destination is the local participant, the sender address is the
     // first unicast reply locator.
+    participantGuidPrefix = participantguidprefix;
     destGuidPrefix = participantguidprefix;
     haveDestGuidPrefix = true;
     if (address != nullptr) std::copy(address, address + 16, unicastReplyLocatorList[0].address.begin());
@@ -159,6 +160,12 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
         // A skipped submessage lands on the next one (skip_lands_on_next); a handled one is
         // consumed over the same span.
         pos = d.action.handled ? next : skipTo(d.body, d.header);
+        // A DATA/GAP/ACKNACK/HEARTBEAT with length 0 is the last one: its body is the rest of the
+        // message and nothing after it is interpreted (walk_stops_at_last).
+        if (d.action.handled && d.header.length == 0 &&
+            (d.action.handler == SubmessageHandler::Data || d.action.handler == SubmessageHandler::Gap ||
+             d.action.handler == SubmessageHandler::AckNack || d.action.handler == SubmessageHandler::Heartbeat))
+            pos = n;
         msg.w_pos = static_cast<uint32_t>(pos);
     }
     lastErr = ReceiverError::None;
@@ -178,6 +185,8 @@ void MessageReceiver::applySubmessage(const DispatchedSubmessage& d) {
         case SubmessageHandler::InfoDst:  // payload: the 12-octet GUID prefix
             if (n < 12) return;
             std::copy(b, b + 12, destGuidPrefix.value.begin());
+            // An unknown (all-zero) prefix means "the receiving participant" (step_infoDst_unknown).
+            if (destGuidPrefix == GUIDPREFIX_UNKNOWN) destGuidPrefix = participantGuidPrefix;
             haveDestGuidPrefix = true;
             break;
         case SubmessageHandler::InfoSrc:  // payload: 4 unused, version 2, vendor 2, prefix 12
