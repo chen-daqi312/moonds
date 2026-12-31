@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T18:46:17.317665048Z"
+    "renewed": "2026-12-31T18:47:52.943169703Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -86,7 +86,7 @@
         "CdrMessageCreatorImpl.lean"
       ],
       "reason": "initial plan",
-      "conv": "33e31125-4ab6-4759-b421-b6b61cd5cbf8"
+      "conv": "d01b2cc5-a324-4bd6-9d39-0c8aa5eef81c"
     },
     {
       "id": "ue7253632fe",
@@ -160,13 +160,17 @@
     }
   },
   "fix_attempts": {},
-  "last_failure": {},
-  "in_progress": {
+  "fail_history": {
+    "u0de454cd6f": [
+      "merge_conflict"
+    ]
+  },
+  "last_failure": {
     "u0de454cd6f": {
-      "kind": "port_count_in_script",
-      "text": "port_count_in_script: .einsteinOS/verify/u0de454cd6f/test.sh (line 6) read the port map — the kernel checks .einsteinOS/port/u0de454cd6f.tsv against the 28 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
-      "base_ref": "einsteinOS/dev-3df472b655-wip-u0de454cd6f-cont",
-      "base_sha": "ec95f7050e31dac3ba02ad1110489c87d7dc51ca"
+      "kind": "merge_conflict",
+      "text": "merge einsteinOS/dev-3df472b655-wip-u0de454cd6f into einsteinOS/dev-3df472b655: both changed the same lines of CMakeLists.txt\n[THE FILES YOUR VERIFIED TREE AND einsteinOS/dev-3df472b655 BOTH CHANGED — this attempt continues from your tree with them as einsteinOS/dev-3df472b655 holds them]\n  CMakeLists.txt — changed on einsteinOS/dev-3df472b655 since your tree left it by:\n65fb3f4 12/31 17:15:30 unit ue7253632fe: AckNackSubmessage.lean, GapSubmessage.lean, HeartbeatSubmessage.lean, MessageReceiver.lean [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 17:14:40]\n    e083ced 12/31 17:00:58 unit u0d32789f83: HistoryCache.lean, ReaderLocator.lean, StatelessWriter.lean, DebugMakefile.lean, ReleaseBuildMakefile.lean [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 17:00:02]\n  your version, as a diff from einsteinOS/dev-3df472b655's:\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex bf6bf68..aeaffdf 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -39,8 +39,7 @@ foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage t\n           test_p828a0867bd_port\n           test_u912dd08698_buffer_sentences\n           test_u912dd08698_acknack_sentences\n-          test_u912dd08698_data_sentences\n-          test_ue7253632fe_acknack_theorems test_ue7253632fe_gap_theorems test_ue7253632fe_heartbeat_theorems test_ue7253632fe_receiver_theorems)\n+          test_u912dd08698_data_sentences)\n   add_executable(${t} tests/${t}.cpp)\n   target_link_libraries(${t} moonds_rtps)\n   add_test(NAME ${t} COMMAND ${t})\n@@ -165,8 +164,12 @@ target_link_libraries(test_p3825877c06_port moonds_rtps)\n target_include_directories(test_p3825877c06_port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)\n add_test(NAME test_p3825877c06_port COMMAND test_p3825877c06_port)\n \n-# unit u0d32789f83: one definition test per port row of HistoryCache, ReaderLocator and StatelessWriter\n-add_executable(test_u0d32789f83_definitions tests/test_u0d32789f83_definitions.cpp tests/uf25acd142f_main.cpp)\n-target_include_directories(test_u0d32789f83_defin\n…\n",
+      "base_ref": "einsteinOS/dev-3df472b655-wip-u0de454cd6f",
+      "base_sha": "5671b24061cc702d07fa765d928f09ce36fc44be"
     }
   },
   "infra_fails": 0,
