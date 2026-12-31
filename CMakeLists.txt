@@ -19,6 +19,9 @@ add_library(moonds_rtps
   src/rtps/Participant.cpp
   src/rtps/Endpoint.cpp
   src/rtps/RTPSWriter.cpp
+  src/rtps/RTPSReader.cpp
+  src/rtps/ThreadSend.cpp
+  src/rtps/ThreadListen.cpp
   src/rtps/ReaderLocator.cpp
   src/rtps/StatelessWriter.cpp
   src/rtps/HistoryCache.cpp)
