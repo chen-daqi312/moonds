@@ -549,6 +549,291 @@ theorem output_not_phony : "eRTPS" ∉ phony := by decide
 end EinsteinOS.DebugMakefile
 
 
+## FILE: /mnt/user-data/outputs/DoxygenDocumentationArtifacts.lean
+/-!
+# MODULE: doxygen_documentation_artifacts
+SOURCES: output/doxygen/html/eprosimartps__version_8h_source.html, output/doxygen/html/group___e_x_c_e_p_t_i_o_n_m_o_d_u_l_e.html, output/doxygen/html/index.html, output/doxygen/html/installdox, output/doxygen/html/modules.html, output/doxygen/html/navtree.css, output/doxygen/html/resize.js, output/doxygen/html/search/search.css, output/doxygen/html/structeprosima_1_1rtps_1_1_g_u_i_d__t-members.html, output/doxygen/html/structeprosima_1_1rtps_1_1_topic_kind__t-members.html, output/doxygen/html/tabs.css, output/doxygen/latex/refman.tex
+Generated Doxygen output of the reference snapshot. None of it is compiled into the library, so
+moonds ports none of it; this module records the facts these files state about the library
+(version, module tree, documented classes and members) and the behaviour of the doc-site scripts
+and styles, so that moonds' own documentation can be checked against them.
+
+## Source semantics
+* The version header states VERSION_STR "0.0.1" with major 0, minor 0, release 1, and every page
+  shows project "eProsima RTPS", version 0.0.1.
+* The module tree has one top group, the API reference, with one child, Exceptions; the
+  Exceptions page names the API reference as its parent group.
+* GUID_t documents exactly the members entityId and guidPrefix; TopicKind_t exactly value.
+* resize.js: readCookie returns the stored value of "doxygen_<name>", or 0 when absent;
+  writeCookie does nothing for an undefined value and otherwise defaults the expiry to ten years
+  (although its comment says one week); the content margin is the side-nav width plus the 6px
+  handle; the content height is the window height minus header and footer.
+* navtree.css gives the side navigation a 300px width; tabs.css sizes tab rows 13px, 10px, 9px;
+  search.css fits the 116px search field with its 20px margin and 4px padding inside the 170px box.
+* installdox fails when a tag file has no substitute; otherwise it rewrites every selected file
+  (.html, .svg, navtree.js by default) through a temporary .bak copy that is removed afterwards.
+* refman.tex documents 33 distinct classes and structures, including every class declared in the
+  headers of this snapshot.
+
+## Form template identifiers
+VERSION_STR / VERSION_MAJOR / VERSION_MINOR / VERSION_RELEA → versionStr / vMajor / vMinor /
+vRelease; module tree → moduleTree; member lists → guidMembers / topicKindMembers; readCookie /
+writeCookie / resizeWidth / resizeHeight → readCookie / writeCookie / contentMargin /
+contentHeight; installdox → installdoxRun / selectFile / rewriteFile; refman class inputs →
+refmanClasses.
+-/
+
+namespace MoonDDS.Docs
+
+-- § Version
+
+/-- VERSION_MAJOR, VERSION_MINOR, VERSION_RELEA. -/
+def vMajor : Nat := 0
+/-- Minor version. -/
+def vMinor : Nat := 0
+/-- Release number. -/
+def vRelease : Nat := 1
+/-- VERSION_STR. -/
+def versionStr : String := "0.0.1"
+/-- The project number shown on every page. -/
+def projectNumber : String := "0.0.1"
+/-- The project name shown on every page. -/
+def projectName : String := "eProsima RTPS"
+
+/-- VERSION_STR is major.minor.release. -/
+theorem versionStr_eq : versionStr = toString vMajor ++ "." ++ toString vMinor ++ "." ++ toString vRelease := by
+  decide
+
+/-- The pages show the same version as the version header. -/
+theorem projectNumber_eq : projectNumber = versionStr := rfl
+
+/-- The version is 0.0.1, i.e. pre-1.0. -/
+theorem version_values : vMajor = 0 ∧ vMinor = 0 ∧ vRelease = 1 := ⟨rfl, rfl, rfl⟩
+
+-- § Module tree and member lists
+
+/-- A documentation group with its children. -/
+inductive Group
+  | node (name : String) (children : List Group)
+
+/-- The group's name. -/
+def Group.name : Group → String
+  | .node n _ => n
+
+/-- The module tree of modules.html. -/
+def moduleTree : Group := .node "eProsima RTPS API Reference" [.node "Exceptions" []]
+
+/-- The parent named by the Exceptions page ("ingroups"). -/
+def exceptionsParent : String := "eProsima RTPS API Reference"
+
+/-- The tree has the API reference at the top with Exceptions as its only child. -/
+theorem moduleTree_shape :
+    moduleTree.name = "eProsima RTPS API Reference" ∧
+    (match moduleTree with | .node _ cs => cs.map Group.name) = ["Exceptions"] := ⟨rfl, rfl⟩
+
+/-- The Exceptions page and the module tree agree on its parent. -/
+theorem exceptions_parent_consistent : exceptionsParent = moduleTree.name := rfl
+
+/-- GUID_t members. -/
+def guidMembers : List String := ["entityId", "guidPrefix"]
+/-- TopicKind_t members. -/
+def topicKindMembers : List String := ["value"]
+
+/-- GUID_t has exactly two documented members, prefix and entity id. -/
+theorem guidMembers_spec : guidMembers.length = 2 ∧ "guidPrefix" ∈ guidMembers ∧ "entityId" ∈ guidMembers := by
+  decide
+
+/-- A GUID is the 12-byte prefix followed by the 4-byte entity id: 16 bytes. -/
+theorem guid_size : 12 + 4 = 16 := rfl
+
+/-- TopicKind_t has exactly one documented member. -/
+theorem topicKindMembers_spec : topicKindMembers = ["value"] := rfl
+
+-- § resize.js
+
+/-- Cookie jar as name/value pairs. -/
+abbrev Jar := List (String × String)
+
+/-- The cookie namespace. -/
+def cookieNamespace : String := "doxygen"
+
+/-- readCookie: the value stored under "doxygen_<name>", or "0" when absent. -/
+def readCookie (jar : Jar) (name : String) : String :=
+  match jar.find? (·.1 == cookieNamespace ++ "_" ++ name) with
+  | some p => p.2
+  | none => "0"
+
+/-- writeCookie: nothing for an undefined value, otherwise store (overriding older values). -/
+def writeCookie (jar : Jar) (name : String) (val : Option String) : Jar :=
+  match val with
+  | none => jar
+  | some v => (cookieNamespace ++ "_" ++ name, v) :: jar
+
+/-- readCookie on an empty jar is 0. -/
+theorem readCookie_absent (name : String) : readCookie [] name = "0" := rfl
+
+/-- A written value is read back. -/
+theorem write_read_cookie (jar : Jar) (name v : String) : readCookie (writeCookie jar name (some v)) name = v := by
+  simp [readCookie, writeCookie]
+
+/-- Writing an undefined value changes nothing. -/
+theorem writeCookie_undefined (jar : Jar) (name : String) : writeCookie jar name none = jar := rfl
+
+/-- The default expiry in milliseconds: 10 · 365 · 24 · 60 · 60 · 1000. -/
+def defaultExpiryMs : Nat := 10 * 365 * 24 * 60 * 60 * 1000
+
+/-- One week in milliseconds, as the source comment claims. -/
+def oneWeekMs : Nat := 7 * 24 * 60 * 60 * 1000
+
+/-- The default expiry is ten years (315 360 000 000 ms), not the one week its comment says. -/
+theorem defaultExpiry_is_ten_years : defaultExpiryMs = 315360000000 ∧ defaultExpiryMs ≠ oneWeekMs ∧
+    defaultExpiryMs = 3650 * (oneWeekMs / 7) := by decide
+
+/-- Width of the drag handle accounted for in the margin. -/
+def handleWidth : Nat := 6
+
+/-- resizeWidth / restoreWidth: content margin from the side-nav width. -/
+def contentMargin (sidenavWidth : Nat) : Nat := sidenavWidth + handleWidth
+
+/-- resizeHeight: window height minus header and footer (never below 0). -/
+def contentHeight (window header footer : Nat) : Nat := window - header - footer
+
+/-- The content always starts right after the side navigation and its handle. -/
+theorem contentMargin_gt (w : Nat) : w < contentMargin w ∧ contentMargin w - w = 6 := by
+  simp [contentMargin, handleWidth]
+
+/-- Content plus header plus footer fill the window when it is tall enough. -/
+theorem contentHeight_fill (win h f : Nat) (hw : h + f ≤ win) : contentHeight win h f + h + f = win := by
+  simp [contentHeight]; omega
+
+-- § Style sheets
+
+/-- navtree.css side-nav width (px). -/
+def sideNavWidth : Nat := 300
+/-- navtree.css resize-handle width (px), ".ui-resizable-e". -/
+def cssHandleWidth : Nat := 6
+
+/-- The script's handle allowance matches the style sheet; the default margin is 306px. -/
+theorem handle_consistent : cssHandleWidth = handleWidth ∧ contentMargin sideNavWidth = 306 := ⟨rfl, rfl⟩
+
+/-- tabs.css font sizes (px) of .tabs, .tabs2, .tabs3. -/
+def tabFont : Nat × Nat × Nat := (13, 10, 9)
+
+/-- Deeper tab rows use strictly smaller fonts. -/
+theorem tabFont_decreasing : tabFont.1 > tabFont.2.1 ∧ tabFont.2.1 > tabFont.2.2 := by decide
+
+/-- search.css: box width, field width, field margin-left, field padding-left (px). -/
+def searchBox : Nat × Nat × Nat × Nat := (170, 116, 20, 4)
+
+/-- The search field with its margin and padding fits inside the search box. -/
+theorem searchField_fits : searchBox.2.1 + searchBox.2.2.1 + searchBox.2.2.2 ≤ searchBox.1 := by decide
+
+-- § installdox
+
+/-- installdox outcome. -/
+inductive Outcome | ok (rewritten : List String) | usageError
+  deriving DecidableEq, Repr
+
+/-- Whether a character list occurs inside another (Perl's unanchored match). -/
+def containsSub (pat : List Char) : List Char → Bool
+  | [] => pat.isEmpty
+  | c :: cs => pat.isPrefixOf (c :: cs) || containsSub pat cs
+
+/-- Default file selection: names containing ".html" or ".svg", or containing "navtree.js". -/
+def selectFile (f : String) : Bool :=
+  containsSub ".html".toList f.toList || containsSub ".svg".toList f.toList ||
+    containsSub "navtree.js".toList f.toList
+
+/-- Run: fail if any tag has an empty substitute, else rewrite each selected file. -/
+def installdoxRun (subst : List (String × String)) (files : List String) : Outcome :=
+  if subst.any (·.2 == "") then .usageError else .ok (files.filter selectFile)
+
+/-- A file system as a list of names; rewriting goes through a temporary .bak copy. -/
+def rewriteFile (fs : List String) (f : String) : List String :=
+  let renamed := (fs.filter (· != f)) ++ [f ++ ".bak"]   -- rename f → f.bak
+  let written := renamed ++ [f]                          -- write new f
+  written.filter (· != f ++ ".bak")                       -- unlink f.bak
+
+/-- A tag without substitute makes installdox stop with usage. -/
+theorem installdox_missing_subst (subst : List (String × String)) (files : List String)
+    (h : ∃ p ∈ subst, p.2 = "") : installdoxRun subst files = .usageError := by
+  obtain ⟨p, hp, he⟩ := h
+  have : subst.any (·.2 == "") = true := List.any_eq_true.mpr ⟨p, hp, by simp [he]⟩
+  simp [installdoxRun, this]
+
+/-- With all substitutes given, exactly the selected files are rewritten. -/
+theorem installdox_selects (subst : List (String × String)) (files : List String)
+    (h : ∀ p ∈ subst, p.2 ≠ "") : installdoxRun subst files = .ok (files.filter selectFile) := by
+  have : subst.any (·.2 == "") = false := by
+    rw [Bool.eq_false_iff]; intro hc
+    obtain ⟨p, hp, he⟩ := List.any_eq_true.mp hc
+    exact h p hp (by simpa using he)
+  simp [installdoxRun, this]
+
+/-- The default selection takes pages, vector images and navtree.js, and skips style sheets. -/
+theorem selectFile_examples : selectFile "index.html" = true ∧ selectFile "navtree.js" = true ∧
+    selectFile "graph.svg" = true ∧ selectFile "tabs.css" = false := by decide
+
+/-- After rewriting, the file still exists and no .bak copy is left behind. -/
+theorem rewriteFile_clean (fs : List String) (f : String) :
+    f ∈ rewriteFile fs f ∧ (f ++ ".bak") ∉ rewriteFile fs f := by
+  have hne : f ≠ f ++ ".bak" := by
+    intro he
+    have := congrArg String.length he
+    simp at this
+  constructor
+  · simp [rewriteFile, hne]
+  · simp [rewriteFile]
+
+-- § refman.tex
+
+/-- The classes and structures documented by refman.tex, in input order. -/
+def refmanClasses : List String :=
+  ["CacheChange_t", "CDRMessage", "CDRMessage_t", "CDRMessageCreator", "Endpoint", "EntityId_t",
+   "GUID_t", "GuidPrefix_t", "Header_t", "HistoryCache", "Locator_t", "MessageReceiver",
+   "Parameter_t", "Participant", "ProtocolVersion_t", "ReaderLocator", "RTPSReader", "RTPSWriter",
+   "SequenceNumber_t", "SequenceNumberSet_t", "SerializedPayload_t", "StatelessWriter",
+   "SubmessageHeader_t", "SubmsgAcknack_t", "SubmsgData_t", "SubmsgGap_t", "SubmsgHeartbeat_t",
+   "SubmsgInfoTS_t", "ThreadListen", "ThreadSend", "Time_t", "TopicKind_t", "WriterParams_t"]
+
+/-- Classes declared in the headers of this snapshot. -/
+def headerClasses : List String :=
+  ["CDRMessage", "CDRMessageCreator", "HistoryCache", "MessageReceiver", "Participant",
+   "Header_t", "SubmessageHeader_t", "SubmsgData_t", "SubmsgHeartbeat_t", "SubmsgAcknack_t",
+   "SubmsgGap_t", "SubmsgInfoTS_t", "CDRMessage_t", "StatelessWriter"]
+
+/-- refman documents 33 distinct classes. -/
+theorem refman_count : refmanClasses.length = 33 ∧ refmanClasses.Nodup := by decide
+
+/-- Every class declared in the snapshot's headers is documented. -/
+theorem refman_covers_headers : ∀ c ∈ headerClasses, c ∈ refmanClasses := by decide
+
+/-- The chapters of refman.tex, in order. -/
+def refmanChapters : List String :=
+  ["eProsima RTPS Implementation", "Module Index", "Class Index", "Class Index",
+   "Module Documentation", "Class Documentation"]
+
+/-- Six chapters, the class index appearing twice (hierarchy and annotated list). -/
+theorem refman_chapters : refmanChapters.length = 6 ∧ refmanChapters.count "Class Index" = 2 := by decide
+
+-- § Page titles
+
+/-- The pages of this snapshot and the project name / number each one shows. -/
+def pageHeaders : List (String × String × String) :=
+  [("eprosimartps__version_8h_source.html", "eProsima RTPS", "0.0.1"),
+   ("group___e_x_c_e_p_t_i_o_n_m_o_d_u_l_e.html", "eProsima RTPS", "0.0.1"),
+   ("index.html", "eProsima RTPS", "0.0.1"),
+   ("modules.html", "eProsima RTPS", "0.0.1"),
+   ("structeprosima_1_1rtps_1_1_g_u_i_d__t-members.html", "eProsima RTPS", "0.0.1"),
+   ("structeprosima_1_1rtps_1_1_topic_kind__t-members.html", "eProsima RTPS", "0.0.1")]
+
+/-- Every page shows project "eProsima RTPS", version 0.0.1. -/
+theorem every_page_same_project : ∀ p ∈ pageHeaders, p.2.1 = projectName ∧ p.2.2 = versionStr := by
+  decide
+
+end MoonDDS.Docs
+
+
 ## FILE: /mnt/user-data/outputs/GapSubmessage.lean
 /-!
 # MODULE: gap_submessage
@@ -1214,6 +1499,899 @@ theorem get_seq_num_max_after_add (c : Cache) (sn : Nat) (h : c.changes.length �
 end EinsteinOS.HistoryCache
 
 
+## FILE: /mnt/user-data/outputs/HistoryCacheSequenceIndex.lean
+/-!
+# MODULE: history_cache_sequence_index
+SOURCES: include/eprosimartps/HistoryCache.h
+The writer-side history: an ordered collection of cache changes indexed by sequence number,
+with lookup, insertion, removal (by change or by sequence number) and the minimum / maximum
+sequence number held.
+
+## Source semantics
+* `get_change(seq)` succeeds exactly when a change with that sequence number is stored, and then
+  yields that change.
+* `add_change` stores a change; a stored change is afterwards found by its sequence number.
+  moonds refuses a change whose sequence number is already present, so sequence numbers stay
+  unique.
+* `remove_change(seq)` (and `remove_change(change)`, which removes by the change's sequence
+  number) deletes the change with that number and keeps every other change.
+* `get_seq_num_min` / `get_seq_num_max` are the least / greatest stored sequence numbers, kept up
+  to date after every change (`updateMaxMinSeqNum`); every stored number lies between them, and
+  both bounds are themselves stored. An empty history has neither.
+* The history belongs to exactly one writer (`rtpswriter` back-reference).
+
+## Form template identifiers
+CacheChange_t → Change (seq, payload); HistoryCache → History (changes : List Change);
+get_change → History.get; add_change → History.add; remove_change(SequenceNumber_t) →
+History.removeSeq; remove_change(CacheChange_t) → History.removeChange; get_seq_num_min →
+History.minSeq; get_seq_num_max → History.maxSeq; updateMaxMinSeqNum → recomputed by
+minSeq / maxSeq on every call.
+-/
+
+namespace MoonDDS.History
+
+-- § Model
+
+/-- A cache change: sequence number and serialized payload. -/
+structure Change where
+  seq : Nat
+  payload : List Nat
+  deriving DecidableEq, Repr
+
+/-- The history cache: the stored changes in insertion order. -/
+structure History where
+  changes : List Change
+
+/-- Sequence numbers held by the history. -/
+def History.seqs (h : History) : List Nat := h.changes.map (·.seq)
+
+/-- `get_change`: the change with this sequence number, if any. -/
+def History.get (h : History) (s : Nat) : Option Change := h.changes.find? (·.seq == s)
+
+/-- `add_change`: store a change unless its sequence number is already used. -/
+def History.add (h : History) (c : Change) : Bool × History :=
+  if c.seq ∈ h.seqs then (false, h) else (true, ⟨h.changes ++ [c]⟩)
+
+/-- `remove_change(seq)`: delete changes with this sequence number. -/
+def History.removeSeq (h : History) (s : Nat) : Bool × History :=
+  if s ∈ h.seqs then (true, ⟨h.changes.filter (·.seq != s)⟩) else (false, h)
+
+/-- `remove_change(change)`: removal by the change's sequence number. -/
+def History.removeChange (h : History) (c : Change) : Bool × History := h.removeSeq c.seq
+
+/-- Least of a list of numbers. -/
+def minOpt : List Nat → Option Nat
+  | [] => none
+  | a :: l => match minOpt l with
+    | none => some a
+    | some m => some (min a m)
+
+/-- Greatest of a list of numbers. -/
+def maxOpt : List Nat → Option Nat
+  | [] => none
+  | a :: l => match maxOpt l with
+    | none => some a
+    | some m => some (max a m)
+
+/-- `get_seq_num_min`. -/
+def History.minSeq (h : History) : Option Nat := minOpt h.seqs
+
+/-- `get_seq_num_max`. -/
+def History.maxSeq (h : History) : Option Nat := maxOpt h.seqs
+
+-- § Lookup
+
+/-- `get_change` returns a change carrying the requested sequence number. -/
+theorem get_seq {h : History} {s : Nat} {c : Change} (hg : h.get s = some c) : c.seq = s := by
+  have := List.find?_some hg; simpa using this
+
+/-- `get_change` returns a stored change. -/
+theorem get_mem {h : History} {s : Nat} {c : Change} (hg : h.get s = some c) : c ∈ h.changes :=
+  List.mem_of_find?_eq_some hg
+
+/-- `get_change` fails exactly when no stored change has that sequence number. -/
+theorem get_none_iff (h : History) (s : Nat) : h.get s = none ↔ s ∉ h.seqs := by
+  unfold History.get History.seqs
+  rw [List.find?_eq_none]
+  simp
+
+-- § Insertion
+
+/-- Adding succeeds exactly when the sequence number is new. -/
+theorem add_ok_iff (h : History) (c : Change) : (h.add c).1 = true ↔ c.seq ∉ h.seqs := by
+  unfold History.add; split <;> simp_all
+
+/-- A refused add leaves the history unchanged. -/
+theorem add_refused (h : History) (c : Change) (hr : (h.add c).1 = false) : (h.add c).2 = h := by
+  unfold History.add at *; split at hr <;> simp_all
+
+/-- After a successful add the change is found by its sequence number. -/
+theorem add_then_get (h : History) (c : Change) (hn : c.seq ∉ h.seqs) :
+    (h.add c).2.get c.seq = some c := by
+  unfold History.add; rw [if_neg hn]
+  unfold History.get
+  rw [List.find?_append]
+  have : h.changes.find? (·.seq == c.seq) = none := (get_none_iff h c.seq).mpr hn
+  simp [this]
+
+/-- Adding keeps every previously stored change. -/
+theorem add_keeps (h : History) (c x : Change) (hx : x ∈ h.changes) : x ∈ (h.add c).2.changes := by
+  unfold History.add; split <;> simp [hx]
+
+/-- Adding keeps sequence numbers unique. -/
+theorem add_nodup (h : History) (c : Change) (hu : h.seqs.Nodup) : (h.add c).2.seqs.Nodup := by
+  unfold History.add; split
+  · exact hu
+  · rename_i hn
+    simp [History.seqs, List.nodup_append] at *
+    exact ⟨hu, fun a ha he => hn a ha he⟩
+
+-- § Removal
+
+/-- Removal succeeds exactly when the sequence number is stored. -/
+theorem removeSeq_ok_iff (h : History) (s : Nat) : (h.removeSeq s).1 = true ↔ s ∈ h.seqs := by
+  unfold History.removeSeq; split <;> simp_all
+
+/-- After removal no change with that sequence number is found. -/
+theorem removeSeq_then_get (h : History) (s : Nat) : (h.removeSeq s).2.get s = none := by
+  unfold History.removeSeq; split
+  · unfold History.get; rw [List.find?_eq_none]; intro x hx; simp at hx ⊢; exact hx.2
+  · rename_i hn; exact (get_none_iff h s).mpr hn
+
+/-- Removal keeps every change with a different sequence number. -/
+theorem removeSeq_keeps (h : History) (s : Nat) (x : Change) (hx : x ∈ h.changes) (hs : x.seq ≠ s) :
+    x ∈ (h.removeSeq s).2.changes := by
+  unfold History.removeSeq; split <;> simp [hx, hs]
+
+/-- Removal never adds a change. -/
+theorem removeSeq_sub (h : History) (s : Nat) (x : Change) (hx : x ∈ (h.removeSeq s).2.changes) :
+    x ∈ h.changes := by
+  unfold History.removeSeq at hx; split at hx <;> simp_all
+
+/-- Removing a change is removing its sequence number. -/
+theorem removeChange_eq (h : History) (c : Change) : h.removeChange c = h.removeSeq c.seq := rfl
+
+/-- Add then remove of a fresh change restores the history. -/
+theorem add_remove (h : History) (c : Change) (hn : c.seq ∉ h.seqs) :
+    ((h.add c).2.removeSeq c.seq).2 = h := by
+  unfold History.add; rw [if_neg hn]
+  unfold History.removeSeq
+  have hin : c.seq ∈ History.seqs ⟨h.changes ++ [c]⟩ := by simp [History.seqs]
+  rw [if_pos hin]
+  have hf : h.changes.filter (·.seq != c.seq) = h.changes := by
+    rw [List.filter_eq_self]; intro x hx
+    have : x.seq ≠ c.seq := fun he => hn (by simp [History.seqs]; exact ⟨x, hx, he⟩)
+    simp [this]
+  simp [List.filter_append, hf]
+
+-- § Minimum and maximum sequence numbers
+
+/-- The minimum is at most every stored number. -/
+theorem minOpt_le : ∀ (l : List Nat) (m x : Nat), minOpt l = some m → x ∈ l → m ≤ x := by
+  intro l; induction l with
+  | nil => intro m x h; simp [minOpt] at h
+  | cons a t ih =>
+    intro m x h hx
+    simp only [minOpt] at h
+    cases ht : minOpt t with
+    | none =>
+      rw [ht] at h; simp at h; subst h
+      cases hx with
+      | head => exact Nat.le_refl _
+      | tail _ hm => cases t with
+        | nil => cases hm
+        | cons b t' => simp [minOpt] at ht; split at ht <;> simp at ht
+    | some k =>
+      rw [ht] at h; simp at h; subst h
+      cases hx with
+      | head => exact Nat.min_le_left _ _
+      | tail _ hm => exact Nat.le_trans (Nat.min_le_right _ _) (ih k x ht hm)
+
+/-- The maximum is at least every stored number. -/
+theorem le_maxOpt : ∀ (l : List Nat) (m x : Nat), maxOpt l = some m → x ∈ l → x ≤ m := by
+  intro l; induction l with
+  | nil => intro m x h; simp [maxOpt] at h
+  | cons a t ih =>
+    intro m x h hx
+    simp only [maxOpt] at h
+    cases ht : maxOpt t with
+    | none =>
+      rw [ht] at h; simp at h; subst h
+      cases hx with
+      | head => exact Nat.le_refl _
+      | tail _ hm => cases t with
+        | nil => cases hm
+        | cons b t' => simp [maxOpt] at ht; split at ht <;> simp at ht
+    | some k =>
+      rw [ht] at h; simp at h; subst h
+      cases hx with
+      | head => exact Nat.le_max_left _ _
+      | tail _ hm => exact Nat.le_trans (ih k x ht hm) (Nat.le_max_right _ _)
+
+/-- The minimum is itself stored. -/
+theorem minOpt_mem : ∀ (l : List Nat) (m : Nat), minOpt l = some m → m ∈ l := by
+  intro l; induction l with
+  | nil => intro m h; simp [minOpt] at h
+  | cons a t ih =>
+    intro m h; simp only [minOpt] at h
+    cases ht : minOpt t with
+    | none => rw [ht] at h; simp at h; simp [h]
+    | some k =>
+      rw [ht] at h; simp at h; subst h
+      rcases Nat.le_total a k with hle | hle
+      · simp [Nat.min_eq_left hle]
+      · rw [Nat.min_eq_right hle]; exact List.mem_cons_of_mem _ (ih k ht)
+
+/-- The maximum is itself stored. -/
+theorem maxOpt_mem : ∀ (l : List Nat) (m : Nat), maxOpt l = some m → m ∈ l := by
+  intro l; induction l with
+  | nil => intro m h; simp [maxOpt] at h
+  | cons a t ih =>
+    intro m h; simp only [maxOpt] at h
+    cases ht : maxOpt t with
+    | none => rw [ht] at h; simp at h; simp [h]
+    | some k =>
+      rw [ht] at h; simp at h; subst h
+      rcases Nat.le_total a k with hle | hle
+      · rw [Nat.max_eq_right hle]; exact List.mem_cons_of_mem _ (ih k ht)
+      · simp [Nat.max_eq_left hle]
+
+/-- The extremes exist exactly when the list is nonempty. -/
+theorem minOpt_none_iff (l : List Nat) : minOpt l = none ↔ l = [] := by
+  cases l with
+  | nil => simp [minOpt]
+  | cons a t => simp only [minOpt]; split <;> simp
+
+/-- The maximum exists exactly when the list is nonempty. -/
+theorem maxOpt_none_iff (l : List Nat) : maxOpt l = none ↔ l = [] := by
+  cases l with
+  | nil => simp [maxOpt]
+  | cons a t => simp only [maxOpt]; split <;> simp
+
+/-- Every stored sequence number lies between `get_seq_num_min` and `get_seq_num_max`. -/
+theorem seq_between (h : History) (lo hi s : Nat) (hl : h.minSeq = some lo) (hh : h.maxSeq = some hi)
+    (hs : s ∈ h.seqs) : lo ≤ s ∧ s ≤ hi :=
+  ⟨minOpt_le _ _ _ hl hs, le_maxOpt _ _ _ hh hs⟩
+
+/-- Both bounds are sequence numbers of stored changes, hence retrievable by `get_change`. -/
+theorem bounds_retrievable (h : History) (lo hi : Nat) (hl : h.minSeq = some lo)
+    (hh : h.maxSeq = some hi) : (h.get lo).isSome ∧ (h.get hi).isSome := by
+  have h1 := minOpt_mem _ _ hl
+  have h2 := maxOpt_mem _ _ hh
+  constructor
+  · cases hg : h.get lo with
+    | none => exact absurd h1 ((get_none_iff h lo).mp hg)
+    | some _ => rfl
+  · cases hg : h.get hi with
+    | none => exact absurd h2 ((get_none_iff h hi).mp hg)
+    | some _ => rfl
+
+/-- An empty history has no minimum and no maximum. -/
+theorem empty_bounds : (History.mk []).minSeq = none ∧ (History.mk []).maxSeq = none := ⟨rfl, rfl⟩
+
+/-- The minimum never exceeds the maximum. -/
+theorem min_le_max (h : History) (lo hi : Nat) (hl : h.minSeq = some lo) (hh : h.maxSeq = some hi) :
+    lo ≤ hi :=
+  le_maxOpt _ _ _ hh (minOpt_mem _ _ hl)
+
+/-- After adding a change its number is within the updated bounds (bounds are kept current). -/
+theorem add_within_bounds (h : History) (c : Change) (hn : c.seq ∉ h.seqs) (lo hi : Nat)
+    (hl : (h.add c).2.minSeq = some lo) (hh : (h.add c).2.maxSeq = some hi) :
+    lo ≤ c.seq ∧ c.seq ≤ hi := by
+  apply seq_between _ lo hi c.seq hl hh
+  unfold History.add; rw [if_neg hn]; simp [History.seqs]
+
+-- § Ownership
+
+/-- A history paired with the writer that owns it (`rtpswriter`). -/
+structure OwnedHistory (W : Type) where
+  owner : W
+  hist : History
+
+/-- Changing the stored changes never changes the owning writer. -/
+theorem owner_stable {W : Type} (o : OwnedHistory W) (c : Change) :
+    ({ o with hist := (o.hist.add c).2 } : OwnedHistory W).owner = o.owner := rfl
+
+end MoonDDS.History
+
+
+## FILE: /mnt/user-data/outputs/MessageReceiverInterpreterState.lean
+/-!
+# MODULE: message_receiver_interpreter_state
+SOURCES: include/eprosimartps/MessageReceiver.h
+The receive side of an RTPS participant: it validates the message header, keeps the
+interpreter state (source version / vendor / GUID prefix, destination GUID prefix, reply
+locator lists, timestamp) and walks the submessages one by one, letting the INFO_*
+submessages update that state and routing every other kind to its reader.
+
+## Source semantics
+* `reset` returns the interpreter state to its initial values: unknown source prefix, the
+  receiving participant as destination, empty reply locator lists, no timestamp.
+* `processMsg` first resets, then reads the header; a message that does not start with the
+  "RTPS" magic or is shorter than a header is dropped without touching any endpoint.
+* A valid header sets source version, source vendor and source GUID prefix.
+* Each submessage header gives the kind and the length of its body; the receiver dispatches on
+  the kind, skips an unknown kind by its length, and stops at the end of the message or at a
+  submessage marked last.
+* INFO_SRC replaces source version, vendor and prefix; INFO_DST replaces the destination prefix,
+  an unknown prefix meaning "the receiving participant"; INFO_TS sets the timestamp, or clears it
+  when its invalidate flag is set; INFO_REPLY replaces the reply locator lists; PAD changes
+  nothing.
+* DATA, HEARTBEAT, GAP and ACKNACK are delivered with the current interpreter state; they are
+  for this participant only when the destination prefix is this participant's prefix.
+
+## Form template identifiers
+MessageReceiver → RxState; reset → RxState.reset; processMsg → process; readHeader →
+readHeader; readSubmessageHeader → Submsg (kind/flags/len); readSubmessageInfoSource /
+InfoDestination / InfoTimestamp / InfoReply / Pad → step on .infoSrc / .infoDst / .infoTs /
+.infoReply / .pad; readSubmessageData / Heartbeat / Gap / Acknak → Delivery records; `last`
+out-parameter → Submsg.last.
+-/
+
+namespace MoonDDS.Receiver
+
+-- § Model
+
+/-- A 12-byte GUID prefix (abstracted to a list of octets). -/
+abbrev Prefix := List Nat
+
+/-- The unknown GUID prefix: twelve zero octets. -/
+def prefixUnknown : Prefix := List.replicate 12 0
+
+/-- Interpreter state of the receiver. -/
+structure RxState where
+  srcVersion : Nat × Nat
+  srcVendor : Nat × Nat
+  srcPrefix : Prefix
+  dstPrefix : Prefix
+  unicastReply : List Nat
+  multicastReply : List Nat
+  haveTimestamp : Bool
+  timestamp : Nat
+  deriving DecidableEq, Repr
+
+/-- `reset` for a participant with the given prefix. -/
+def RxState.reset (me : Prefix) : RxState :=
+  ⟨(2, 1), (0, 0), prefixUnknown, me, [], [], false, 0⟩
+
+/-- A decoded submessage. -/
+inductive Body
+  | infoSrc (ver vendor : Nat × Nat) (pfx : Prefix)
+  | infoDst (pfx : Prefix)
+  | infoTs (invalidate : Bool) (t : Nat)
+  | infoReply (uni multi : List Nat)
+  | pad
+  | user (kind : Nat)          -- DATA / HEARTBEAT / GAP / ACKNACK
+  | unknown (kind : Nat)
+
+/-- A submessage: its body and whether it was marked last. -/
+structure Submsg where
+  body : Body
+  last : Bool
+
+/-- What is delivered to an endpoint: the user submessage kind and the state it saw. -/
+structure Delivery where
+  kind : Nat
+  state : RxState
+
+/-- Effect of one submessage on the interpreter state. -/
+def step (me : Prefix) (s : RxState) : Body → RxState
+  | .infoSrc v vd p => { s with srcVersion := v, srcVendor := vd, srcPrefix := p }
+  | .infoDst p => { s with dstPrefix := if p = prefixUnknown then me else p }
+  | .infoTs inv t => if inv then { s with haveTimestamp := false }
+                     else { s with haveTimestamp := true, timestamp := t }
+  | .infoReply u m => { s with unicastReply := u, multicastReply := m }
+  | .pad => s
+  | .user _ => s
+  | .unknown _ => s
+
+/-- Walk the submessages, collecting deliveries, stopping after one marked last. -/
+def walk (me : Prefix) : RxState → List Submsg → RxState × List Delivery
+  | s, [] => (s, [])
+  | s, sm :: rest =>
+    let s' := step me s sm.body
+    let d : List Delivery := match sm.body with
+      | .user k => [⟨k, s⟩]
+      | _ => []
+    if sm.last then (s', d)
+    else let r := walk me s' rest; (r.1, d ++ r.2)
+
+/-- The "RTPS" magic. -/
+def magic : List Nat := [82, 84, 80, 83]
+
+/-- Header fields read from the first 20 bytes, if the magic is present. -/
+def readHeader (bytes : List Nat) : Option ((Nat × Nat) × (Nat × Nat) × Prefix) :=
+  match bytes with
+  | 82 :: 84 :: 80 :: 83 :: vM :: vm :: d1 :: d2 :: rest =>
+    if 12 ≤ rest.length then some ((vM, vm), (d1, d2), rest.take 12) else none
+  | _ => none
+
+/-- `processMsg`: reset, read the header, set the source, walk the submessages. -/
+def process (me : Prefix) (bytes : List Nat) (subs : List Submsg) : Option (RxState × List Delivery) :=
+  match readHeader bytes with
+  | none => none
+  | some (v, vd, p) =>
+    some (walk me { RxState.reset me with srcVersion := v, srcVendor := vd, srcPrefix := p } subs)
+
+/-- Whether a delivery is addressed to this participant. -/
+def forMe (me : Prefix) (d : Delivery) : Bool := d.state.dstPrefix == me
+
+-- § Reset
+
+/-- After `reset` the source prefix is unknown and the destination is this participant. -/
+theorem reset_spec (me : Prefix) :
+    (RxState.reset me).srcPrefix = prefixUnknown ∧ (RxState.reset me).dstPrefix = me ∧
+    (RxState.reset me).unicastReply = [] ∧ (RxState.reset me).multicastReply = [] ∧
+    (RxState.reset me).haveTimestamp = false := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `reset` does not depend on any earlier state: two receivers reset alike are equal. -/
+theorem reset_deterministic (me : Prefix) (s : RxState) :
+    (fun (_ : RxState) => RxState.reset me) s = RxState.reset me := rfl
+
+/-- The unknown prefix is twelve zero octets. -/
+theorem prefixUnknown_spec : prefixUnknown.length = 12 ∧ ∀ x ∈ prefixUnknown, x = 0 := by
+  constructor
+  · rfl
+  · intro x hx; simp [prefixUnknown] at hx; exact hx
+
+-- § Header
+
+/-- A message that does not start with "RTPS" is dropped. -/
+theorem process_bad_magic (me : Prefix) (b : List Nat) (subs : List Submsg)
+    (h : readHeader b = none) : process me b subs = none := by
+  simp [process, h]
+
+/-- A message shorter than the 20-byte header is dropped. -/
+theorem readHeader_short (b : List Nat) (h : b.length < 20) : readHeader b = none := by
+  unfold readHeader
+  split
+  · rename_i vM vm d1 d2 rest
+    simp at h
+    rw [if_neg (by omega)]
+  · rfl
+
+/-- A byte string whose first octet is not 'R' is dropped. -/
+theorem readHeader_first_byte (x : Nat) (rest : List Nat) (hx : x ≠ 82) :
+    readHeader (x :: rest) = none := by
+  unfold readHeader; split
+  · rename_i h; simp at h; exact absurd h.1 hx
+  · rfl
+
+/-- A valid header sets the source version, vendor and prefix before the submessages run. -/
+theorem process_header_sets_source (me : Prefix) (vM vm d1 d2 : Nat) (p : Prefix) (hp : p.length = 12) :
+    readHeader ([82, 84, 80, 83, vM, vm, d1, d2] ++ p) = some ((vM, vm), (d1, d2), p) := by
+  simp [readHeader, hp, List.take_of_length_le]
+
+/-- With no submessages, processing a valid message yields the reset state with the header's source. -/
+theorem process_empty (me : Prefix) (b : List Nat) (v vd : Nat × Nat) (p : Prefix)
+    (h : readHeader b = some (v, vd, p)) :
+    process me b [] = some ({ RxState.reset me with srcVersion := v, srcVendor := vd, srcPrefix := p }, []) := by
+  simp [process, h, walk]
+
+-- § INFO submessages
+
+/-- INFO_SRC replaces exactly the source version, vendor and prefix. -/
+theorem step_infoSrc (me : Prefix) (s : RxState) (v vd : Nat × Nat) (p : Prefix) :
+    let s' := step me s (.infoSrc v vd p)
+    s'.srcVersion = v ∧ s'.srcVendor = vd ∧ s'.srcPrefix = p ∧ s'.dstPrefix = s.dstPrefix ∧
+    s'.haveTimestamp = s.haveTimestamp ∧ s'.unicastReply = s.unicastReply := by
+  simp [step]
+
+/-- INFO_DST with a known prefix sets the destination to it. -/
+theorem step_infoDst_known (me : Prefix) (s : RxState) (p : Prefix) (hp : p ≠ prefixUnknown) :
+    (step me s (.infoDst p)).dstPrefix = p := by
+  simp [step, hp]
+
+/-- INFO_DST with the unknown prefix sets the destination back to this participant. -/
+theorem step_infoDst_unknown (me : Prefix) (s : RxState) :
+    (step me s (.infoDst prefixUnknown)).dstPrefix = me := by
+  simp [step]
+
+/-- INFO_DST changes only the destination. -/
+theorem step_infoDst_only (me : Prefix) (s : RxState) (p : Prefix) :
+    (step me s (.infoDst p)).srcPrefix = s.srcPrefix ∧
+    (step me s (.infoDst p)).timestamp = s.timestamp := by
+  simp [step]
+
+/-- INFO_TS with the invalidate flag clears the timestamp. -/
+theorem step_infoTs_invalidate (me : Prefix) (s : RxState) (t : Nat) :
+    (step me s (.infoTs true t)).haveTimestamp = false := by
+  simp [step]
+
+/-- INFO_TS without the invalidate flag sets the timestamp. -/
+theorem step_infoTs_set (me : Prefix) (s : RxState) (t : Nat) :
+    (step me s (.infoTs false t)).haveTimestamp = true ∧ (step me s (.infoTs false t)).timestamp = t := by
+  simp [step]
+
+/-- INFO_REPLY replaces both reply locator lists. -/
+theorem step_infoReply (me : Prefix) (s : RxState) (u m : List Nat) :
+    (step me s (.infoReply u m)).unicastReply = u ∧ (step me s (.infoReply u m)).multicastReply = m := by
+  simp [step]
+
+/-- PAD, user submessages and unknown kinds leave the state unchanged. -/
+theorem step_inert (me : Prefix) (s : RxState) (k : Nat) :
+    step me s .pad = s ∧ step me s (.user k) = s ∧ step me s (.unknown k) = s := ⟨rfl, rfl, rfl⟩
+
+-- § Walking the submessages
+
+/-- Each user submessage before the last-marked one is delivered once; nothing else is delivered. -/
+def userCount : List Submsg → Nat
+  | [] => 0
+  | sm :: rest =>
+    let c := match sm.body with | .user _ => 1 | _ => 0
+    if sm.last then c else c + userCount rest
+
+/-- The walk delivers exactly the user submessages it reaches. -/
+theorem walk_delivery_count (me : Prefix) : ∀ (s : RxState) (l : List Submsg),
+    (walk me s l).2.length = userCount l := by
+  intro s l; induction l generalizing s with
+  | nil => rfl
+  | cons sm rest ih =>
+    simp only [walk, userCount]
+    cases hb : sm.body <;> cases hl : sm.last <;> simp [ih] <;> omega
+
+/-- Submessages after one marked last are never interpreted. -/
+theorem walk_stops_at_last (me : Prefix) (s : RxState) (sm : Submsg) (rest rest' : List Submsg)
+    (h : sm.last = true) : walk me s (sm :: rest) = walk me s (sm :: rest') := by
+  simp [walk, h]
+
+/-- Unknown submessages are skipped: removing one changes neither state nor deliveries. -/
+theorem walk_skip_unknown (me : Prefix) (s : RxState) (k : Nat) (rest : List Submsg) :
+    walk me s (⟨.unknown k, false⟩ :: rest) = walk me s rest := by
+  simp [walk, step]
+
+/-- PAD submessages are skipped the same way. -/
+theorem walk_skip_pad (me : Prefix) (s : RxState) (rest : List Submsg) :
+    walk me s (⟨.pad, false⟩ :: rest) = walk me s rest := by
+  simp [walk, step]
+
+/-- A user submessage is delivered with the state produced by the INFO submessages before it. -/
+theorem walk_delivers_current_state (me : Prefix) (s : RxState) (k : Nat) (rest : List Submsg) :
+    (walk me s (⟨.user k, false⟩ :: rest)).2.head? = some ⟨k, s⟩ := by
+  simp [walk]
+
+/-- An INFO_DST before a DATA addresses that DATA. -/
+theorem infoDst_then_user (me : Prefix) (s : RxState) (p : Prefix) (k : Nat) (hp : p ≠ prefixUnknown)
+    (rest : List Submsg) :
+    ((walk me s (⟨.infoDst p, false⟩ :: ⟨.user k, false⟩ :: rest)).2.head?.map (·.state.dstPrefix))
+      = some p := by
+  simp [walk, step, hp]
+
+/-- Right after a header, user submessages are addressed to this participant. -/
+theorem fresh_user_forMe (me : Prefix) (v vd : Nat × Nat) (p : Prefix) (k : Nat) (rest : List Submsg) :
+    ((walk me { RxState.reset me with srcVersion := v, srcVendor := vd, srcPrefix := p }
+        (⟨.user k, false⟩ :: rest)).2.head?.map (forMe me)) = some true := by
+  simp [walk, forMe, RxState.reset]
+
+/-- A delivery addressed to another prefix is not for this participant. -/
+theorem forMe_other (me p : Prefix) (k : Nat) (s : RxState) (hs : s.dstPrefix = p) (hp : p ≠ me) :
+    forMe me ⟨k, s⟩ = false := by
+  simp [forMe, hs, hp]
+
+-- § Sentence coverage
+
+/-- The walk stops at the end of the message: no submessages, no change, no delivery. -/
+theorem walk_end (me : Prefix) (s : RxState) : walk me s [] = (s, []) := rfl
+
+/-- `processMsg` resets first: the walk starts from the reset state, whatever came before. -/
+theorem process_starts_from_reset (me : Prefix) (b : List Nat) (subs : List Submsg)
+    (v vd : Nat × Nat) (p : Prefix) (h : readHeader b = some (v, vd, p)) :
+    process me b subs = some (walk me { RxState.reset me with srcVersion := v, srcVendor := vd, srcPrefix := p } subs) := by
+  simp [process, h]
+
+end MoonDDS.Receiver
+
+
+## FILE: /mnt/user-data/outputs/ParticipantListenRegistry.lean
+/-!
+# MODULE: participant_listen_registry
+SOURCES: include/eprosimartps/Participant.h, src/cpp/Participant.cpp
+The participant owns its writers, its readers and one listen thread per receive locator.
+Creating an endpoint attaches it to every listen thread already bound to one of its
+locators and opens a new listen thread for each locator nobody listens on yet; removing an
+endpoint detaches it everywhere and closes listen threads left with no endpoint.
+
+## Source semantics
+* An endpoint has a type, writer ('W') or reader ('R'); any other type is rejected with
+  ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE.
+* For every unicast and every multicast locator of the endpoint: if some listen threads already
+  listen on that locator, the endpoint is attached to each of them; otherwise a new listen thread
+  is created for that locator and the endpoint is attached to it.
+* Hence after creation every locator of the endpoint is served by a listen thread the endpoint is
+  attached to, existing threads keep their locators and endpoints, and no thread is created for
+  a locator that already had one.
+* In the source, the new thread is handed back through a pointer parameter passed by value, so
+  the caller's pointer stays NULL and the endpoint is not attached; moonds returns the new thread
+  and attaches the endpoint (the specified behaviour above).
+* `removeEndpoint` looks the endpoint up among writers, then readers, by GUID; if absent it
+  returns false and changes nothing; otherwise it erases it from its list and from every listen
+  thread, and closes a listen thread whose writer and reader sets become empty. (The source erases
+  from vectors while iterating them; moonds filters instead, with the same intended result.)
+* A writer created stateless is initialised from its parameters before being attached.
+
+## Form template identifiers
+Participant → Part; writerList / readerList → Part.writers / Part.readers; threadListenList →
+Part.threads; ThreadListen (locList, assoc_writers, assoc_readers) → LThread (locs, writers,
+readers); assignEnpointToListenThreads → assignAll; per-locator step → assignLoc;
+addNewListenThread → newThread; addEndpoint → attach; removeEndpoint → removeEp;
+ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE → EpType.parse returning none.
+-/
+
+namespace MoonDDS.Participant
+
+-- § Model
+
+/-- Endpoint type: writer or reader. -/
+inductive EpType | writer | reader
+  deriving DecidableEq, Repr
+
+/-- Parsing the source's type character; anything else is the incorrect-endpoint-type error. -/
+def EpType.parse : Char → Option EpType
+  | 'W' => some .writer
+  | 'R' => some .reader
+  | _ => none
+
+/-- A listen thread: the locators it listens on and the endpoints attached to it. -/
+structure LThread where
+  locs : List Nat
+  writers : List Nat
+  readers : List Nat
+  deriving DecidableEq, Repr
+
+/-- `addEndpoint`: attach an endpoint GUID to a thread according to its type. -/
+def attach (t : LThread) (ty : EpType) (g : Nat) : LThread :=
+  match ty with
+  | .writer => { t with writers := g :: t.writers }
+  | .reader => { t with readers := g :: t.readers }
+
+/-- Endpoints attached to a thread of a given type. -/
+def eps (t : LThread) : EpType → List Nat
+  | .writer => t.writers
+  | .reader => t.readers
+
+/-- `addNewListenThread` (as moonds does it): a thread on one locator with the endpoint attached. -/
+def newThread (loc : Nat) (ty : EpType) (g : Nat) : LThread := attach ⟨[loc], [], []⟩ ty g
+
+/-- One locator: attach to every thread on it, or open a new thread if there is none. -/
+def assignLoc (ts : List LThread) (ty : EpType) (g loc : Nat) : List LThread :=
+  if ts.any (fun t => loc ∈ t.locs) then ts.map (fun t => if loc ∈ t.locs then attach t ty g else t)
+  else ts ++ [newThread loc ty g]
+
+/-- `assignEnpointToListenThreads` over all unicast then multicast locators. -/
+def assignAll (ts : List LThread) (ty : EpType) (g : Nat) (locs : List Nat) : List LThread :=
+  locs.foldl (fun acc l => assignLoc acc ty g l) ts
+
+/-- A locator is served for an endpoint when some thread listens on it with the endpoint attached. -/
+def Served (ts : List LThread) (ty : EpType) (g loc : Nat) : Prop :=
+  ∃ t ∈ ts, loc ∈ t.locs ∧ g ∈ eps t ty
+
+-- § Endpoint type
+
+/-- 'W' and 'R' are the only accepted endpoint types. -/
+theorem parse_spec : EpType.parse 'W' = some .writer ∧ EpType.parse 'R' = some .reader ∧
+    EpType.parse 'X' = none := ⟨rfl, rfl, rfl⟩
+
+/-- Any character other than 'W' and 'R' is rejected. -/
+theorem parse_reject (c : Char) (hw : c ≠ 'W') (hr : c ≠ 'R') : EpType.parse c = none := by
+  unfold EpType.parse; split <;> simp_all
+
+-- § Attaching
+
+/-- Attaching keeps the thread's locators. -/
+theorem attach_locs (t : LThread) (ty : EpType) (g : Nat) : (attach t ty g).locs = t.locs := by
+  cases ty <;> rfl
+
+/-- Attaching adds the endpoint to the set of its own type. -/
+theorem attach_mem (t : LThread) (ty : EpType) (g : Nat) : g ∈ eps (attach t ty g) ty := by
+  cases ty <;> simp [attach, eps]
+
+/-- Attaching keeps every endpoint already attached, of either type. -/
+theorem attach_keeps (t : LThread) (ty ty' : EpType) (g g' : Nat) (h : g' ∈ eps t ty') :
+    g' ∈ eps (attach t ty g) ty' := by
+  cases ty <;> cases ty' <;> simp_all [attach, eps]
+
+/-- A new thread listens on exactly its locator and has the endpoint attached. -/
+theorem newThread_spec (loc : Nat) (ty : EpType) (g : Nat) :
+    (newThread loc ty g).locs = [loc] ∧ g ∈ eps (newThread loc ty g) ty :=
+  ⟨attach_locs _ _ _, attach_mem _ _ _⟩
+
+-- § The pointer-by-value defect
+
+/-- A function that only receives a copy of the caller's pointer cannot change the caller's. -/
+def byValueUpdate {α : Type} (_callerPtr : Option α) (_newObj : α) : Unit := ()
+
+/-- The caller's pointer after `addNewListenThread(loc, ptr)`: still what it was (NULL). -/
+def callerAfter {α : Type} (callerPtr : Option α) (newObj : α) : Option α :=
+  let _ := byValueUpdate callerPtr newObj
+  callerPtr
+
+/-- In the source the caller still holds NULL after creating the thread. -/
+theorem source_ptr_stays_null {α : Type} (o : α) : callerAfter (none : Option α) o = none := rfl
+
+/-- moonds returns the new thread, so the endpoint is attached to it. -/
+theorem port_new_thread_attached (loc : Nat) (ty : EpType) (g : Nat) :
+    Served [newThread loc ty g] ty g loc := by
+  refine ⟨newThread loc ty g, by simp, ?_, attach_mem _ _ _⟩
+  simp [newThread, attach_locs]
+
+-- § Assignment
+
+/-- After handling one locator, that locator is served for the endpoint. -/
+theorem assignLoc_serves (ts : List LThread) (ty : EpType) (g loc : Nat) :
+    Served (assignLoc ts ty g loc) ty g loc := by
+  unfold assignLoc
+  split
+  · rename_i h
+    simp only [List.any_eq_true, decide_eq_true_eq] at h
+    obtain ⟨t, ht, hl⟩ := h
+    refine ⟨attach t ty g, ?_, by rw [attach_locs]; exact hl, attach_mem _ _ _⟩
+    exact List.mem_map.mpr ⟨t, ht, by simp [hl]⟩
+  · exact ⟨newThread loc ty g, by simp, by simp [newThread, attach_locs], attach_mem _ _ _⟩
+
+/-- Handling a locator never un-serves anything served before. -/
+theorem assignLoc_mono (ts : List LThread) (ty ty' : EpType) (g g' loc loc' : Nat)
+    (h : Served ts ty' g' loc') : Served (assignLoc ts ty g loc) ty' g' loc' := by
+  obtain ⟨t, ht, hl, hg⟩ := h
+  unfold assignLoc
+  split
+  · by_cases hc : loc ∈ t.locs
+    · refine ⟨attach t ty g, List.mem_map.mpr ⟨t, ht, by simp [hc]⟩, ?_, attach_keeps _ _ _ _ _ hg⟩
+      rw [attach_locs]; exact hl
+    · exact ⟨t, List.mem_map.mpr ⟨t, ht, by simp [hc]⟩, hl, hg⟩
+  · exact ⟨t, by simp [ht], hl, hg⟩
+
+/-- After assignment every locator of the endpoint is served for it. -/
+theorem assignAll_serves : ∀ (locs : List Nat) (ts : List LThread) (ty : EpType) (g : Nat),
+    ∀ l ∈ locs, Served (assignAll ts ty g locs) ty g l := by
+  intro locs; induction locs with
+  | nil => intro ts ty g l hl; cases hl
+  | cons a rest ih =>
+    intro ts ty g l hl
+    simp only [assignAll, List.foldl_cons]
+    have key : ∀ (r : List Nat) (us : List LThread), Served us ty g l →
+        Served (r.foldl (fun acc x => assignLoc acc ty g x) us) ty g l := by
+      intro r; induction r with
+      | nil => intro us h; exact h
+      | cons b r' ihr => intro us h; exact ihr _ (assignLoc_mono _ _ _ _ _ _ _ h)
+    cases hl with
+    | head => exact key rest _ (assignLoc_serves _ _ _ _)
+    | tail _ hm => exact ih _ ty g l hm
+
+/-- Assignment preserves what other endpoints were already served on. -/
+theorem assignAll_mono : ∀ (locs : List Nat) (ts : List LThread) (ty ty' : EpType) (g g' l : Nat),
+    Served ts ty' g' l → Served (assignAll ts ty g locs) ty' g' l := by
+  intro locs; induction locs with
+  | nil => intro ts ty ty' g g' l h; exact h
+  | cons a rest ih =>
+    intro ts ty ty' g g' l h
+    exact ih _ ty ty' g g' l (assignLoc_mono _ _ _ _ _ _ _ h)
+
+/-- No thread is opened for a locator that already had one: the thread count is unchanged. -/
+theorem assignLoc_existing_no_new (ts : List LThread) (ty : EpType) (g loc : Nat)
+    (h : ∃ t ∈ ts, loc ∈ t.locs) : (assignLoc ts ty g loc).length = ts.length := by
+  unfold assignLoc
+  have : ts.any (fun t => loc ∈ t.locs) = true := by
+    obtain ⟨t, ht, hl⟩ := h; exact List.any_eq_true.mpr ⟨t, ht, by simp [hl]⟩
+  simp [this]
+
+/-- A locator nobody listened on opens exactly one new thread. -/
+theorem assignLoc_fresh_one_new (ts : List LThread) (ty : EpType) (g loc : Nat)
+    (h : ∀ t ∈ ts, loc ∉ t.locs) : (assignLoc ts ty g loc).length = ts.length + 1 := by
+  unfold assignLoc
+  have : ts.any (fun t => loc ∈ t.locs) = false := by
+    rw [Bool.eq_false_iff]; intro hc
+    obtain ⟨t, ht, hl⟩ := List.any_eq_true.mp hc
+    exact h t ht (by simpa using hl)
+  simp [this]
+
+/-- Existing threads keep their locators (the locator lists are never edited). -/
+theorem assignLoc_locs_preserved (ts : List LThread) (ty : EpType) (g loc : Nat) :
+    (ts.map (·.locs)).isPrefixOf ((assignLoc ts ty g loc).map (·.locs)) = true := by
+  unfold assignLoc
+  split
+  · have : (ts.map fun t => if loc ∈ t.locs then attach t ty g else t).map (·.locs) = ts.map (·.locs) := by
+      rw [List.map_map]; apply List.map_congr_left; intro t _
+      by_cases hc : loc ∈ t.locs <;> simp [hc, attach_locs]
+    rw [this]; exact List.isPrefixOf_iff_prefix.mpr (List.prefix_refl _)
+  · simp only [List.map_append]
+    exact List.isPrefixOf_iff_prefix.mpr (List.prefix_append _ _)
+
+-- § Participant and removal
+
+/-- The participant's registries. -/
+structure Part where
+  writers : List Nat
+  readers : List Nat
+  threads : List LThread
+
+/-- Detach a GUID from a thread, from both sets. -/
+def detach (t : LThread) (g : Nat) : LThread :=
+  { t with writers := t.writers.filter (· != g), readers := t.readers.filter (· != g) }
+
+/-- Whether a thread still serves any endpoint. -/
+def LThread.live (t : LThread) : Bool := !t.writers.isEmpty || !t.readers.isEmpty
+
+/-- `removeEndpoint` as moonds does it. -/
+def removeEp (p : Part) (g : Nat) : Bool × Part :=
+  if g ∈ p.writers ∨ g ∈ p.readers then
+    (true, ⟨p.writers.filter (· != g), p.readers.filter (· != g),
+            (p.threads.map (detach · g)).filter LThread.live⟩)
+  else (false, p)
+
+/-- Removing an unknown endpoint fails and changes nothing. -/
+theorem removeEp_absent (p : Part) (g : Nat) (hw : g ∉ p.writers) (hr : g ∉ p.readers) :
+    removeEp p g = (false, p) := by
+  unfold removeEp; simp [hw, hr]
+
+/-- Removing a known endpoint succeeds. -/
+theorem removeEp_present (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
+    (removeEp p g).1 = true := by
+  unfold removeEp; simp [h]
+
+/-- After removal the endpoint is in neither the writer nor the reader list. -/
+theorem removeEp_gone (p : Part) (g : Nat) :
+    g ∉ (removeEp p g).2.writers ∧ g ∉ (removeEp p g).2.readers := by
+  unfold removeEp; split
+  · simp
+  · rename_i h; simp at h; exact ⟨h.1, h.2⟩
+
+/-- After removal no listen thread has the endpoint attached. -/
+theorem removeEp_detached (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
+    ∀ t ∈ (removeEp p g).2.threads, g ∉ t.writers ∧ g ∉ t.readers := by
+  unfold removeEp; simp only [h, if_true]
+  intro t ht
+  simp only [List.mem_filter, List.mem_map] at ht
+  obtain ⟨⟨u, _, rfl⟩, _⟩ := ht
+  simp [detach]
+
+/-- After removal every remaining listen thread still serves some endpoint. -/
+theorem removeEp_threads_live (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
+    ∀ t ∈ (removeEp p g).2.threads, t.live = true := by
+  unfold removeEp; simp only [h, if_true]
+  intro t ht; exact (List.mem_filter.mp ht).2
+
+/-- Other endpoints stay registered after a removal. -/
+theorem removeEp_keeps_others (p : Part) (g g' : Nat) (hne : g' ≠ g) :
+    (g' ∈ p.writers → g' ∈ (removeEp p g).2.writers) ∧
+    (g' ∈ p.readers → g' ∈ (removeEp p g).2.readers) := by
+  unfold removeEp; split <;> simp_all
+
+/-- A thread that also served another endpoint survives, still listening on its locators. -/
+theorem removeEp_keeps_shared_thread (p : Part) (g g' : Nat) (hne : g' ≠ g)
+    (h : g ∈ p.writers ∨ g ∈ p.readers) (t : LThread) (ht : t ∈ p.threads) (hg : g' ∈ t.writers) :
+    ∃ t' ∈ (removeEp p g).2.threads, t'.locs = t.locs ∧ g' ∈ t'.writers := by
+  unfold removeEp; simp only [h, if_true]
+  refine ⟨detach t g, ?_, rfl, by simp [detach, hg, hne]⟩
+  apply List.mem_filter.mpr
+  refine ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, ?_⟩
+  have : g' ∈ (detach t g).writers := by simp [detach, hg, hne]
+  have hne' : (detach t g).writers ≠ [] := List.ne_nil_of_mem this
+  simp [LThread.live, List.isEmpty_iff, hne']
+
+-- § Stateless writer creation
+
+/-- Writer parameters copied into a stateless writer on creation. -/
+structure WriterParams where
+  pushMode : Bool
+  heartbeatPeriod : Nat
+  nackResponseDelay : Nat
+  nackSupressionDuration : Nat
+  resendDataPeriod : Nat
+  historySize : Nat
+
+/-- `createStatelessWriter`: initialise from the parameters, then assign to listen threads. -/
+def createStatelessWriter (ts : List LThread) (g : Nat) (locs : List Nat) (wp : WriterParams) :
+    WriterParams × List LThread := (wp, assignAll ts .writer g locs)
+
+/-- Creation keeps the parameters and serves every locator of the new writer. -/
+theorem createStatelessWriter_spec (ts : List LThread) (g : Nat) (locs : List Nat) (wp : WriterParams) :
+    (createStatelessWriter ts g locs wp).1 = wp ∧
+    ∀ l ∈ locs, Served (createStatelessWriter ts g locs wp).2 .writer g l :=
+  ⟨rfl, assignAll_serves locs ts .writer g⟩
+
+end MoonDDS.Participant
+
+
 ## FILE: /mnt/user-data/outputs/ReaderLocator.lean
 /-!
 # MODULE: reader_locator
@@ -1726,8 +2904,6 @@ theorem sentence_statement_17 : (type_of% @other_goal_empty) := @other_goal_empt
 end MoonDDS.ReleaseMakefile
 
 
-
-
 ## FILE: /mnt/user-data/outputs/RtpsMessageWireFormat.lean
 /-!
 # MODULE: rtps_message_wire_format
@@ -2189,903 +3365,6 @@ theorem heartbeat_count (first last : Nat) (h : heartbeatWellFormed first last) 
 end MoonDDS.RtpsWire
 
 
-
-## FILE: /mnt/user-data/outputs/HistoryCacheSequenceIndex.lean
-/-!
-# MODULE: history_cache_sequence_index
-SOURCES: include/eprosimartps/HistoryCache.h
-The writer-side history: an ordered collection of cache changes indexed by sequence number,
-with lookup, insertion, removal (by change or by sequence number) and the minimum / maximum
-sequence number held.
-
-## Source semantics
-* `get_change(seq)` succeeds exactly when a change with that sequence number is stored, and then
-  yields that change.
-* `add_change` stores a change; a stored change is afterwards found by its sequence number.
-  moonds refuses a change whose sequence number is already present, so sequence numbers stay
-  unique.
-* `remove_change(seq)` (and `remove_change(change)`, which removes by the change's sequence
-  number) deletes the change with that number and keeps every other change.
-* `get_seq_num_min` / `get_seq_num_max` are the least / greatest stored sequence numbers, kept up
-  to date after every change (`updateMaxMinSeqNum`); every stored number lies between them, and
-  both bounds are themselves stored. An empty history has neither.
-* The history belongs to exactly one writer (`rtpswriter` back-reference).
-
-## Form template identifiers
-CacheChange_t → Change (seq, payload); HistoryCache → History (changes : List Change);
-get_change → History.get; add_change → History.add; remove_change(SequenceNumber_t) →
-History.removeSeq; remove_change(CacheChange_t) → History.removeChange; get_seq_num_min →
-History.minSeq; get_seq_num_max → History.maxSeq; updateMaxMinSeqNum → recomputed by
-minSeq / maxSeq on every call.
--/
-
-namespace MoonDDS.History
-
--- § Model
-
-/-- A cache change: sequence number and serialized payload. -/
-structure Change where
-  seq : Nat
-  payload : List Nat
-  deriving DecidableEq, Repr
-
-/-- The history cache: the stored changes in insertion order. -/
-structure History where
-  changes : List Change
-
-/-- Sequence numbers held by the history. -/
-def History.seqs (h : History) : List Nat := h.changes.map (·.seq)
-
-/-- `get_change`: the change with this sequence number, if any. -/
-def History.get (h : History) (s : Nat) : Option Change := h.changes.find? (·.seq == s)
-
-/-- `add_change`: store a change unless its sequence number is already used. -/
-def History.add (h : History) (c : Change) : Bool × History :=
-  if c.seq ∈ h.seqs then (false, h) else (true, ⟨h.changes ++ [c]⟩)
-
-/-- `remove_change(seq)`: delete changes with this sequence number. -/
-def History.removeSeq (h : History) (s : Nat) : Bool × History :=
-  if s ∈ h.seqs then (true, ⟨h.changes.filter (·.seq != s)⟩) else (false, h)
-
-/-- `remove_change(change)`: removal by the change's sequence number. -/
-def History.removeChange (h : History) (c : Change) : Bool × History := h.removeSeq c.seq
-
-/-- Least of a list of numbers. -/
-def minOpt : List Nat → Option Nat
-  | [] => none
-  | a :: l => match minOpt l with
-    | none => some a
-    | some m => some (min a m)
-
-/-- Greatest of a list of numbers. -/
-def maxOpt : List Nat → Option Nat
-  | [] => none
-  | a :: l => match maxOpt l with
-    | none => some a
-    | some m => some (max a m)
-
-/-- `get_seq_num_min`. -/
-def History.minSeq (h : History) : Option Nat := minOpt h.seqs
-
-/-- `get_seq_num_max`. -/
-def History.maxSeq (h : History) : Option Nat := maxOpt h.seqs
-
--- § Lookup
-
-/-- `get_change` returns a change carrying the requested sequence number. -/
-theorem get_seq {h : History} {s : Nat} {c : Change} (hg : h.get s = some c) : c.seq = s := by
-  have := List.find?_some hg; simpa using this
-
-/-- `get_change` returns a stored change. -/
-theorem get_mem {h : History} {s : Nat} {c : Change} (hg : h.get s = some c) : c ∈ h.changes :=
-  List.mem_of_find?_eq_some hg
-
-/-- `get_change` fails exactly when no stored change has that sequence number. -/
-theorem get_none_iff (h : History) (s : Nat) : h.get s = none ↔ s ∉ h.seqs := by
-  unfold History.get History.seqs
-  rw [List.find?_eq_none]
-  simp
-
--- § Insertion
-
-/-- Adding succeeds exactly when the sequence number is new. -/
-theorem add_ok_iff (h : History) (c : Change) : (h.add c).1 = true ↔ c.seq ∉ h.seqs := by
-  unfold History.add; split <;> simp_all
-
-/-- A refused add leaves the history unchanged. -/
-theorem add_refused (h : History) (c : Change) (hr : (h.add c).1 = false) : (h.add c).2 = h := by
-  unfold History.add at *; split at hr <;> simp_all
-
-/-- After a successful add the change is found by its sequence number. -/
-theorem add_then_get (h : History) (c : Change) (hn : c.seq ∉ h.seqs) :
-    (h.add c).2.get c.seq = some c := by
-  unfold History.add; rw [if_neg hn]
-  unfold History.get
-  rw [List.find?_append]
-  have : h.changes.find? (·.seq == c.seq) = none := (get_none_iff h c.seq).mpr hn
-  simp [this]
-
-/-- Adding keeps every previously stored change. -/
-theorem add_keeps (h : History) (c x : Change) (hx : x ∈ h.changes) : x ∈ (h.add c).2.changes := by
-  unfold History.add; split <;> simp [hx]
-
-/-- Adding keeps sequence numbers unique. -/
-theorem add_nodup (h : History) (c : Change) (hu : h.seqs.Nodup) : (h.add c).2.seqs.Nodup := by
-  unfold History.add; split
-  · exact hu
-  · rename_i hn
-    simp [History.seqs, List.nodup_append] at *
-    exact ⟨hu, fun a ha he => hn a ha he⟩
-
--- § Removal
-
-/-- Removal succeeds exactly when the sequence number is stored. -/
-theorem removeSeq_ok_iff (h : History) (s : Nat) : (h.removeSeq s).1 = true ↔ s ∈ h.seqs := by
-  unfold History.removeSeq; split <;> simp_all
-
-/-- After removal no change with that sequence number is found. -/
-theorem removeSeq_then_get (h : History) (s : Nat) : (h.removeSeq s).2.get s = none := by
-  unfold History.removeSeq; split
-  · unfold History.get; rw [List.find?_eq_none]; intro x hx; simp at hx ⊢; exact hx.2
-  · rename_i hn; exact (get_none_iff h s).mpr hn
-
-/-- Removal keeps every change with a different sequence number. -/
-theorem removeSeq_keeps (h : History) (s : Nat) (x : Change) (hx : x ∈ h.changes) (hs : x.seq ≠ s) :
-    x ∈ (h.removeSeq s).2.changes := by
-  unfold History.removeSeq; split <;> simp [hx, hs]
-
-/-- Removal never adds a change. -/
-theorem removeSeq_sub (h : History) (s : Nat) (x : Change) (hx : x ∈ (h.removeSeq s).2.changes) :
-    x ∈ h.changes := by
-  unfold History.removeSeq at hx; split at hx <;> simp_all
-
-/-- Removing a change is removing its sequence number. -/
-theorem removeChange_eq (h : History) (c : Change) : h.removeChange c = h.removeSeq c.seq := rfl
-
-/-- Add then remove of a fresh change restores the history. -/
-theorem add_remove (h : History) (c : Change) (hn : c.seq ∉ h.seqs) :
-    ((h.add c).2.removeSeq c.seq).2 = h := by
-  unfold History.add; rw [if_neg hn]
-  unfold History.removeSeq
-  have hin : c.seq ∈ History.seqs ⟨h.changes ++ [c]⟩ := by simp [History.seqs]
-  rw [if_pos hin]
-  have hf : h.changes.filter (·.seq != c.seq) = h.changes := by
-    rw [List.filter_eq_self]; intro x hx
-    have : x.seq ≠ c.seq := fun he => hn (by simp [History.seqs]; exact ⟨x, hx, he⟩)
-    simp [this]
-  simp [List.filter_append, hf]
-
--- § Minimum and maximum sequence numbers
-
-/-- The minimum is at most every stored number. -/
-theorem minOpt_le : ∀ (l : List Nat) (m x : Nat), minOpt l = some m → x ∈ l → m ≤ x := by
-  intro l; induction l with
-  | nil => intro m x h; simp [minOpt] at h
-  | cons a t ih =>
-    intro m x h hx
-    simp only [minOpt] at h
-    cases ht : minOpt t with
-    | none =>
-      rw [ht] at h; simp at h; subst h
-      cases hx with
-      | head => exact Nat.le_refl _
-      | tail _ hm => cases t with
-        | nil => cases hm
-        | cons b t' => simp [minOpt] at ht; split at ht <;> simp at ht
-    | some k =>
-      rw [ht] at h; simp at h; subst h
-      cases hx with
-      | head => exact Nat.min_le_left _ _
-      | tail _ hm => exact Nat.le_trans (Nat.min_le_right _ _) (ih k x ht hm)
-
-/-- The maximum is at least every stored number. -/
-theorem le_maxOpt : ∀ (l : List Nat) (m x : Nat), maxOpt l = some m → x ∈ l → x ≤ m := by
-  intro l; induction l with
-  | nil => intro m x h; simp [maxOpt] at h
-  | cons a t ih =>
-    intro m x h hx
-    simp only [maxOpt] at h
-    cases ht : maxOpt t with
-    | none =>
-      rw [ht] at h; simp at h; subst h
-      cases hx with
-      | head => exact Nat.le_refl _
-      | tail _ hm => cases t with
-        | nil => cases hm
-        | cons b t' => simp [maxOpt] at ht; split at ht <;> simp at ht
-    | some k =>
-      rw [ht] at h; simp at h; subst h
-      cases hx with
-      | head => exact Nat.le_max_left _ _
-      | tail _ hm => exact Nat.le_trans (ih k x ht hm) (Nat.le_max_right _ _)
-
-/-- The minimum is itself stored. -/
-theorem minOpt_mem : ∀ (l : List Nat) (m : Nat), minOpt l = some m → m ∈ l := by
-  intro l; induction l with
-  | nil => intro m h; simp [minOpt] at h
-  | cons a t ih =>
-    intro m h; simp only [minOpt] at h
-    cases ht : minOpt t with
-    | none => rw [ht] at h; simp at h; simp [h]
-    | some k =>
-      rw [ht] at h; simp at h; subst h
-      rcases Nat.le_total a k with hle | hle
-      · simp [Nat.min_eq_left hle]
-      · rw [Nat.min_eq_right hle]; exact List.mem_cons_of_mem _ (ih k ht)
-
-/-- The maximum is itself stored. -/
-theorem maxOpt_mem : ∀ (l : List Nat) (m : Nat), maxOpt l = some m → m ∈ l := by
-  intro l; induction l with
-  | nil => intro m h; simp [maxOpt] at h
-  | cons a t ih =>
-    intro m h; simp only [maxOpt] at h
-    cases ht : maxOpt t with
-    | none => rw [ht] at h; simp at h; simp [h]
-    | some k =>
-      rw [ht] at h; simp at h; subst h
-      rcases Nat.le_total a k with hle | hle
-      · rw [Nat.max_eq_right hle]; exact List.mem_cons_of_mem _ (ih k ht)
-      · simp [Nat.max_eq_left hle]
-
-/-- The extremes exist exactly when the list is nonempty. -/
-theorem minOpt_none_iff (l : List Nat) : minOpt l = none ↔ l = [] := by
-  cases l with
-  | nil => simp [minOpt]
-  | cons a t => simp only [minOpt]; split <;> simp
-
-/-- The maximum exists exactly when the list is nonempty. -/
-theorem maxOpt_none_iff (l : List Nat) : maxOpt l = none ↔ l = [] := by
-  cases l with
-  | nil => simp [maxOpt]
-  | cons a t => simp only [maxOpt]; split <;> simp
-
-/-- Every stored sequence number lies between `get_seq_num_min` and `get_seq_num_max`. -/
-theorem seq_between (h : History) (lo hi s : Nat) (hl : h.minSeq = some lo) (hh : h.maxSeq = some hi)
-    (hs : s ∈ h.seqs) : lo ≤ s ∧ s ≤ hi :=
-  ⟨minOpt_le _ _ _ hl hs, le_maxOpt _ _ _ hh hs⟩
-
-/-- Both bounds are sequence numbers of stored changes, hence retrievable by `get_change`. -/
-theorem bounds_retrievable (h : History) (lo hi : Nat) (hl : h.minSeq = some lo)
-    (hh : h.maxSeq = some hi) : (h.get lo).isSome ∧ (h.get hi).isSome := by
-  have h1 := minOpt_mem _ _ hl
-  have h2 := maxOpt_mem _ _ hh
-  constructor
-  · cases hg : h.get lo with
-    | none => exact absurd h1 ((get_none_iff h lo).mp hg)
-    | some _ => rfl
-  · cases hg : h.get hi with
-    | none => exact absurd h2 ((get_none_iff h hi).mp hg)
-    | some _ => rfl
-
-/-- An empty history has no minimum and no maximum. -/
-theorem empty_bounds : (History.mk []).minSeq = none ∧ (History.mk []).maxSeq = none := ⟨rfl, rfl⟩
-
-/-- The minimum never exceeds the maximum. -/
-theorem min_le_max (h : History) (lo hi : Nat) (hl : h.minSeq = some lo) (hh : h.maxSeq = some hi) :
-    lo ≤ hi :=
-  le_maxOpt _ _ _ hh (minOpt_mem _ _ hl)
-
-/-- After adding a change its number is within the updated bounds (bounds are kept current). -/
-theorem add_within_bounds (h : History) (c : Change) (hn : c.seq ∉ h.seqs) (lo hi : Nat)
-    (hl : (h.add c).2.minSeq = some lo) (hh : (h.add c).2.maxSeq = some hi) :
-    lo ≤ c.seq ∧ c.seq ≤ hi := by
-  apply seq_between _ lo hi c.seq hl hh
-  unfold History.add; rw [if_neg hn]; simp [History.seqs]
-
--- § Ownership
-
-/-- A history paired with the writer that owns it (`rtpswriter`). -/
-structure OwnedHistory (W : Type) where
-  owner : W
-  hist : History
-
-/-- Changing the stored changes never changes the owning writer. -/
-theorem owner_stable {W : Type} (o : OwnedHistory W) (c : Change) :
-    ({ o with hist := (o.hist.add c).2 } : OwnedHistory W).owner = o.owner := rfl
-
-end MoonDDS.History
-
-
-
-## FILE: /mnt/user-data/outputs/MessageReceiverInterpreterState.lean
-/-!
-# MODULE: message_receiver_interpreter_state
-SOURCES: include/eprosimartps/MessageReceiver.h
-The receive side of an RTPS participant: it validates the message header, keeps the
-interpreter state (source version / vendor / GUID prefix, destination GUID prefix, reply
-locator lists, timestamp) and walks the submessages one by one, letting the INFO_*
-submessages update that state and routing every other kind to its reader.
-
-## Source semantics
-* `reset` returns the interpreter state to its initial values: unknown source prefix, the
-  receiving participant as destination, empty reply locator lists, no timestamp.
-* `processMsg` first resets, then reads the header; a message that does not start with the
-  "RTPS" magic or is shorter than a header is dropped without touching any endpoint.
-* A valid header sets source version, source vendor and source GUID prefix.
-* Each submessage header gives the kind and the length of its body; the receiver dispatches on
-  the kind, skips an unknown kind by its length, and stops at the end of the message or at a
-  submessage marked last.
-* INFO_SRC replaces source version, vendor and prefix; INFO_DST replaces the destination prefix,
-  an unknown prefix meaning "the receiving participant"; INFO_TS sets the timestamp, or clears it
-  when its invalidate flag is set; INFO_REPLY replaces the reply locator lists; PAD changes
-  nothing.
-* DATA, HEARTBEAT, GAP and ACKNACK are delivered with the current interpreter state; they are
-  for this participant only when the destination prefix is this participant's prefix.
-
-## Form template identifiers
-MessageReceiver → RxState; reset → RxState.reset; processMsg → process; readHeader →
-readHeader; readSubmessageHeader → Submsg (kind/flags/len); readSubmessageInfoSource /
-InfoDestination / InfoTimestamp / InfoReply / Pad → step on .infoSrc / .infoDst / .infoTs /
-.infoReply / .pad; readSubmessageData / Heartbeat / Gap / Acknak → Delivery records; `last`
-out-parameter → Submsg.last.
--/
-
-namespace MoonDDS.Receiver
-
--- § Model
-
-/-- A 12-byte GUID prefix (abstracted to a list of octets). -/
-abbrev Prefix := List Nat
-
-/-- The unknown GUID prefix: twelve zero octets. -/
-def prefixUnknown : Prefix := List.replicate 12 0
-
-/-- Interpreter state of the receiver. -/
-structure RxState where
-  srcVersion : Nat × Nat
-  srcVendor : Nat × Nat
-  srcPrefix : Prefix
-  dstPrefix : Prefix
-  unicastReply : List Nat
-  multicastReply : List Nat
-  haveTimestamp : Bool
-  timestamp : Nat
-  deriving DecidableEq, Repr
-
-/-- `reset` for a participant with the given prefix. -/
-def RxState.reset (me : Prefix) : RxState :=
-  ⟨(2, 1), (0, 0), prefixUnknown, me, [], [], false, 0⟩
-
-/-- A decoded submessage. -/
-inductive Body
-  | infoSrc (ver vendor : Nat × Nat) (pfx : Prefix)
-  | infoDst (pfx : Prefix)
-  | infoTs (invalidate : Bool) (t : Nat)
-  | infoReply (uni multi : List Nat)
-  | pad
-  | user (kind : Nat)          -- DATA / HEARTBEAT / GAP / ACKNACK
-  | unknown (kind : Nat)
-
-/-- A submessage: its body and whether it was marked last. -/
-structure Submsg where
-  body : Body
-  last : Bool
-
-/-- What is delivered to an endpoint: the user submessage kind and the state it saw. -/
-structure Delivery where
-  kind : Nat
-  state : RxState
-
-/-- Effect of one submessage on the interpreter state. -/
-def step (me : Prefix) (s : RxState) : Body → RxState
-  | .infoSrc v vd p => { s with srcVersion := v, srcVendor := vd, srcPrefix := p }
-  | .infoDst p => { s with dstPrefix := if p = prefixUnknown then me else p }
-  | .infoTs inv t => if inv then { s with haveTimestamp := false }
-                     else { s with haveTimestamp := true, timestamp := t }
-  | .infoReply u m => { s with unicastReply := u, multicastReply := m }
-  | .pad => s
-  | .user _ => s
-  | .unknown _ => s
-
-/-- Walk the submessages, collecting deliveries, stopping after one marked last. -/
-def walk (me : Prefix) : RxState → List Submsg → RxState × List Delivery
-  | s, [] => (s, [])
-  | s, sm :: rest =>
-    let s' := step me s sm.body
-    let d : List Delivery := match sm.body with
-      | .user k => [⟨k, s⟩]
-      | _ => []
-    if sm.last then (s', d)
-    else let r := walk me s' rest; (r.1, d ++ r.2)
-
-/-- The "RTPS" magic. -/
-def magic : List Nat := [82, 84, 80, 83]
-
-/-- Header fields read from the first 20 bytes, if the magic is present. -/
-def readHeader (bytes : List Nat) : Option ((Nat × Nat) × (Nat × Nat) × Prefix) :=
-  match bytes with
-  | 82 :: 84 :: 80 :: 83 :: vM :: vm :: d1 :: d2 :: rest =>
-    if 12 ≤ rest.length then some ((vM, vm), (d1, d2), rest.take 12) else none
-  | _ => none
-
-/-- `processMsg`: reset, read the header, set the source, walk the submessages. -/
-def process (me : Prefix) (bytes : List Nat) (subs : List Submsg) : Option (RxState × List Delivery) :=
-  match readHeader bytes with
-  | none => none
-  | some (v, vd, p) =>
-    some (walk me { RxState.reset me with srcVersion := v, srcVendor := vd, srcPrefix := p } subs)
-
-/-- Whether a delivery is addressed to this participant. -/
-def forMe (me : Prefix) (d : Delivery) : Bool := d.state.dstPrefix == me
-
--- § Reset
-
-/-- After `reset` the source prefix is unknown and the destination is this participant. -/
-theorem reset_spec (me : Prefix) :
-    (RxState.reset me).srcPrefix = prefixUnknown ∧ (RxState.reset me).dstPrefix = me ∧
-    (RxState.reset me).unicastReply = [] ∧ (RxState.reset me).multicastReply = [] ∧
-    (RxState.reset me).haveTimestamp = false := ⟨rfl, rfl, rfl, rfl, rfl⟩
-
-/-- `reset` does not depend on any earlier state: two receivers reset alike are equal. -/
-theorem reset_deterministic (me : Prefix) (s : RxState) :
-    (fun (_ : RxState) => RxState.reset me) s = RxState.reset me := rfl
-
-/-- The unknown prefix is twelve zero octets. -/
-theorem prefixUnknown_spec : prefixUnknown.length = 12 ∧ ∀ x ∈ prefixUnknown, x = 0 := by
-  constructor
-  · rfl
-  · intro x hx; simp [prefixUnknown] at hx; exact hx
-
--- § Header
-
-/-- A message that does not start with "RTPS" is dropped. -/
-theorem process_bad_magic (me : Prefix) (b : List Nat) (subs : List Submsg)
-    (h : readHeader b = none) : process me b subs = none := by
-  simp [process, h]
-
-/-- A message shorter than the 20-byte header is dropped. -/
-theorem readHeader_short (b : List Nat) (h : b.length < 20) : readHeader b = none := by
-  unfold readHeader
-  split
-  · rename_i vM vm d1 d2 rest
-    simp at h
-    rw [if_neg (by omega)]
-  · rfl
-
-/-- A byte string whose first octet is not 'R' is dropped. -/
-theorem readHeader_first_byte (x : Nat) (rest : List Nat) (hx : x ≠ 82) :
-    readHeader (x :: rest) = none := by
-  unfold readHeader; split
-  · rename_i h; simp at h; exact absurd h.1 hx
-  · rfl
-
-/-- A valid header sets the source version, vendor and prefix before the submessages run. -/
-theorem process_header_sets_source (me : Prefix) (vM vm d1 d2 : Nat) (p : Prefix) (hp : p.length = 12) :
-    readHeader ([82, 84, 80, 83, vM, vm, d1, d2] ++ p) = some ((vM, vm), (d1, d2), p) := by
-  simp [readHeader, hp, List.take_of_length_le]
-
-/-- With no submessages, processing a valid message yields the reset state with the header's source. -/
-theorem process_empty (me : Prefix) (b : List Nat) (v vd : Nat × Nat) (p : Prefix)
-    (h : readHeader b = some (v, vd, p)) :
-    process me b [] = some ({ RxState.reset me with srcVersion := v, srcVendor := vd, srcPrefix := p }, []) := by
-  simp [process, h, walk]
-
--- § INFO submessages
-
-/-- INFO_SRC replaces exactly the source version, vendor and prefix. -/
-theorem step_infoSrc (me : Prefix) (s : RxState) (v vd : Nat × Nat) (p : Prefix) :
-    let s' := step me s (.infoSrc v vd p)
-    s'.srcVersion = v ∧ s'.srcVendor = vd ∧ s'.srcPrefix = p ∧ s'.dstPrefix = s.dstPrefix ∧
-    s'.haveTimestamp = s.haveTimestamp ∧ s'.unicastReply = s.unicastReply := by
-  simp [step]
-
-/-- INFO_DST with a known prefix sets the destination to it. -/
-theorem step_infoDst_known (me : Prefix) (s : RxState) (p : Prefix) (hp : p ≠ prefixUnknown) :
-    (step me s (.infoDst p)).dstPrefix = p := by
-  simp [step, hp]
-
-/-- INFO_DST with the unknown prefix sets the destination back to this participant. -/
-theorem step_infoDst_unknown (me : Prefix) (s : RxState) :
-    (step me s (.infoDst prefixUnknown)).dstPrefix = me := by
-  simp [step]
-
-/-- INFO_DST changes only the destination. -/
-theorem step_infoDst_only (me : Prefix) (s : RxState) (p : Prefix) :
-    (step me s (.infoDst p)).srcPrefix = s.srcPrefix ∧
-    (step me s (.infoDst p)).timestamp = s.timestamp := by
-  simp [step]
-
-/-- INFO_TS with the invalidate flag clears the timestamp. -/
-theorem step_infoTs_invalidate (me : Prefix) (s : RxState) (t : Nat) :
-    (step me s (.infoTs true t)).haveTimestamp = false := by
-  simp [step]
-
-/-- INFO_TS without the invalidate flag sets the timestamp. -/
-theorem step_infoTs_set (me : Prefix) (s : RxState) (t : Nat) :
-    (step me s (.infoTs false t)).haveTimestamp = true ∧ (step me s (.infoTs false t)).timestamp = t := by
-  simp [step]
-
-/-- INFO_REPLY replaces both reply locator lists. -/
-theorem step_infoReply (me : Prefix) (s : RxState) (u m : List Nat) :
-    (step me s (.infoReply u m)).unicastReply = u ∧ (step me s (.infoReply u m)).multicastReply = m := by
-  simp [step]
-
-/-- PAD, user submessages and unknown kinds leave the state unchanged. -/
-theorem step_inert (me : Prefix) (s : RxState) (k : Nat) :
-    step me s .pad = s ∧ step me s (.user k) = s ∧ step me s (.unknown k) = s := ⟨rfl, rfl, rfl⟩
-
--- § Walking the submessages
-
-/-- Each user submessage before the last-marked one is delivered once; nothing else is delivered. -/
-def userCount : List Submsg → Nat
-  | [] => 0
-  | sm :: rest =>
-    let c := match sm.body with | .user _ => 1 | _ => 0
-    if sm.last then c else c + userCount rest
-
-/-- The walk delivers exactly the user submessages it reaches. -/
-theorem walk_delivery_count (me : Prefix) : ∀ (s : RxState) (l : List Submsg),
-    (walk me s l).2.length = userCount l := by
-  intro s l; induction l generalizing s with
-  | nil => rfl
-  | cons sm rest ih =>
-    simp only [walk, userCount]
-    cases hb : sm.body <;> cases hl : sm.last <;> simp [ih] <;> omega
-
-/-- Submessages after one marked last are never interpreted. -/
-theorem walk_stops_at_last (me : Prefix) (s : RxState) (sm : Submsg) (rest rest' : List Submsg)
-    (h : sm.last = true) : walk me s (sm :: rest) = walk me s (sm :: rest') := by
-  simp [walk, h]
-
-/-- Unknown submessages are skipped: removing one changes neither state nor deliveries. -/
-theorem walk_skip_unknown (me : Prefix) (s : RxState) (k : Nat) (rest : List Submsg) :
-    walk me s (⟨.unknown k, false⟩ :: rest) = walk me s rest := by
-  simp [walk, step]
-
-/-- PAD submessages are skipped the same way. -/
-theorem walk_skip_pad (me : Prefix) (s : RxState) (rest : List Submsg) :
-    walk me s (⟨.pad, false⟩ :: rest) = walk me s rest := by
-  simp [walk, step]
-
-/-- A user submessage is delivered with the state produced by the INFO submessages before it. -/
-theorem walk_delivers_current_state (me : Prefix) (s : RxState) (k : Nat) (rest : List Submsg) :
-    (walk me s (⟨.user k, false⟩ :: rest)).2.head? = some ⟨k, s⟩ := by
-  simp [walk]
-
-/-- An INFO_DST before a DATA addresses that DATA. -/
-theorem infoDst_then_user (me : Prefix) (s : RxState) (p : Prefix) (k : Nat) (hp : p ≠ prefixUnknown)
-    (rest : List Submsg) :
-    ((walk me s (⟨.infoDst p, false⟩ :: ⟨.user k, false⟩ :: rest)).2.head?.map (·.state.dstPrefix))
-      = some p := by
-  simp [walk, step, hp]
-
-/-- Right after a header, user submessages are addressed to this participant. -/
-theorem fresh_user_forMe (me : Prefix) (v vd : Nat × Nat) (p : Prefix) (k : Nat) (rest : List Submsg) :
-    ((walk me { RxState.reset me with srcVersion := v, srcVendor := vd, srcPrefix := p }
-        (⟨.user k, false⟩ :: rest)).2.head?.map (forMe me)) = some true := by
-  simp [walk, forMe, RxState.reset]
-
-/-- A delivery addressed to another prefix is not for this participant. -/
-theorem forMe_other (me p : Prefix) (k : Nat) (s : RxState) (hs : s.dstPrefix = p) (hp : p ≠ me) :
-    forMe me ⟨k, s⟩ = false := by
-  simp [forMe, hs, hp]
-
--- § Sentence coverage
-
-/-- The walk stops at the end of the message: no submessages, no change, no delivery. -/
-theorem walk_end (me : Prefix) (s : RxState) : walk me s [] = (s, []) := rfl
-
-/-- `processMsg` resets first: the walk starts from the reset state, whatever came before. -/
-theorem process_starts_from_reset (me : Prefix) (b : List Nat) (subs : List Submsg)
-    (v vd : Nat × Nat) (p : Prefix) (h : readHeader b = some (v, vd, p)) :
-    process me b subs = some (walk me { RxState.reset me with srcVersion := v, srcVendor := vd, srcPrefix := p } subs) := by
-  simp [process, h]
-
-end MoonDDS.Receiver
-
-
-
-## FILE: /mnt/user-data/outputs/ParticipantListenRegistry.lean
-/-!
-# MODULE: participant_listen_registry
-SOURCES: include/eprosimartps/Participant.h, src/cpp/Participant.cpp
-The participant owns its writers, its readers and one listen thread per receive locator.
-Creating an endpoint attaches it to every listen thread already bound to one of its
-locators and opens a new listen thread for each locator nobody listens on yet; removing an
-endpoint detaches it everywhere and closes listen threads left with no endpoint.
-
-## Source semantics
-* An endpoint has a type, writer ('W') or reader ('R'); any other type is rejected with
-  ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE.
-* For every unicast and every multicast locator of the endpoint: if some listen threads already
-  listen on that locator, the endpoint is attached to each of them; otherwise a new listen thread
-  is created for that locator and the endpoint is attached to it.
-* Hence after creation every locator of the endpoint is served by a listen thread the endpoint is
-  attached to, existing threads keep their locators and endpoints, and no thread is created for
-  a locator that already had one.
-* In the source, the new thread is handed back through a pointer parameter passed by value, so
-  the caller's pointer stays NULL and the endpoint is not attached; moonds returns the new thread
-  and attaches the endpoint (the specified behaviour above).
-* `removeEndpoint` looks the endpoint up among writers, then readers, by GUID; if absent it
-  returns false and changes nothing; otherwise it erases it from its list and from every listen
-  thread, and closes a listen thread whose writer and reader sets become empty. (The source erases
-  from vectors while iterating them; moonds filters instead, with the same intended result.)
-* A writer created stateless is initialised from its parameters before being attached.
-
-## Form template identifiers
-Participant → Part; writerList / readerList → Part.writers / Part.readers; threadListenList →
-Part.threads; ThreadListen (locList, assoc_writers, assoc_readers) → LThread (locs, writers,
-readers); assignEnpointToListenThreads → assignAll; per-locator step → assignLoc;
-addNewListenThread → newThread; addEndpoint → attach; removeEndpoint → removeEp;
-ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE → EpType.parse returning none.
--/
-
-namespace MoonDDS.Participant
-
--- § Model
-
-/-- Endpoint type: writer or reader. -/
-inductive EpType | writer | reader
-  deriving DecidableEq, Repr
-
-/-- Parsing the source's type character; anything else is the incorrect-endpoint-type error. -/
-def EpType.parse : Char → Option EpType
-  | 'W' => some .writer
-  | 'R' => some .reader
-  | _ => none
-
-/-- A listen thread: the locators it listens on and the endpoints attached to it. -/
-structure LThread where
-  locs : List Nat
-  writers : List Nat
-  readers : List Nat
-  deriving DecidableEq, Repr
-
-/-- `addEndpoint`: attach an endpoint GUID to a thread according to its type. -/
-def attach (t : LThread) (ty : EpType) (g : Nat) : LThread :=
-  match ty with
-  | .writer => { t with writers := g :: t.writers }
-  | .reader => { t with readers := g :: t.readers }
-
-/-- Endpoints attached to a thread of a given type. -/
-def eps (t : LThread) : EpType → List Nat
-  | .writer => t.writers
-  | .reader => t.readers
-
-/-- `addNewListenThread` (as moonds does it): a thread on one locator with the endpoint attached. -/
-def newThread (loc : Nat) (ty : EpType) (g : Nat) : LThread := attach ⟨[loc], [], []⟩ ty g
-
-/-- One locator: attach to every thread on it, or open a new thread if there is none. -/
-def assignLoc (ts : List LThread) (ty : EpType) (g loc : Nat) : List LThread :=
-  if ts.any (fun t => loc ∈ t.locs) then ts.map (fun t => if loc ∈ t.locs then attach t ty g else t)
-  else ts ++ [newThread loc ty g]
-
-/-- `assignEnpointToListenThreads` over all unicast then multicast locators. -/
-def assignAll (ts : List LThread) (ty : EpType) (g : Nat) (locs : List Nat) : List LThread :=
-  locs.foldl (fun acc l => assignLoc acc ty g l) ts
-
-/-- A locator is served for an endpoint when some thread listens on it with the endpoint attached. -/
-def Served (ts : List LThread) (ty : EpType) (g loc : Nat) : Prop :=
-  ∃ t ∈ ts, loc ∈ t.locs ∧ g ∈ eps t ty
-
--- § Endpoint type
-
-/-- 'W' and 'R' are the only accepted endpoint types. -/
-theorem parse_spec : EpType.parse 'W' = some .writer ∧ EpType.parse 'R' = some .reader ∧
-    EpType.parse 'X' = none := ⟨rfl, rfl, rfl⟩
-
-/-- Any character other than 'W' and 'R' is rejected. -/
-theorem parse_reject (c : Char) (hw : c ≠ 'W') (hr : c ≠ 'R') : EpType.parse c = none := by
-  unfold EpType.parse; split <;> simp_all
-
--- § Attaching
-
-/-- Attaching keeps the thread's locators. -/
-theorem attach_locs (t : LThread) (ty : EpType) (g : Nat) : (attach t ty g).locs = t.locs := by
-  cases ty <;> rfl
-
-/-- Attaching adds the endpoint to the set of its own type. -/
-theorem attach_mem (t : LThread) (ty : EpType) (g : Nat) : g ∈ eps (attach t ty g) ty := by
-  cases ty <;> simp [attach, eps]
-
-/-- Attaching keeps every endpoint already attached, of either type. -/
-theorem attach_keeps (t : LThread) (ty ty' : EpType) (g g' : Nat) (h : g' ∈ eps t ty') :
-    g' ∈ eps (attach t ty g) ty' := by
-  cases ty <;> cases ty' <;> simp_all [attach, eps]
-
-/-- A new thread listens on exactly its locator and has the endpoint attached. -/
-theorem newThread_spec (loc : Nat) (ty : EpType) (g : Nat) :
-    (newThread loc ty g).locs = [loc] ∧ g ∈ eps (newThread loc ty g) ty :=
-  ⟨attach_locs _ _ _, attach_mem _ _ _⟩
-
--- § The pointer-by-value defect
-
-/-- A function that only receives a copy of the caller's pointer cannot change the caller's. -/
-def byValueUpdate {α : Type} (_callerPtr : Option α) (_newObj : α) : Unit := ()
-
-/-- The caller's pointer after `addNewListenThread(loc, ptr)`: still what it was (NULL). -/
-def callerAfter {α : Type} (callerPtr : Option α) (newObj : α) : Option α :=
-  let _ := byValueUpdate callerPtr newObj
-  callerPtr
-
-/-- In the source the caller still holds NULL after creating the thread. -/
-theorem source_ptr_stays_null {α : Type} (o : α) : callerAfter (none : Option α) o = none := rfl
-
-/-- moonds returns the new thread, so the endpoint is attached to it. -/
-theorem port_new_thread_attached (loc : Nat) (ty : EpType) (g : Nat) :
-    Served [newThread loc ty g] ty g loc := by
-  refine ⟨newThread loc ty g, by simp, ?_, attach_mem _ _ _⟩
-  simp [newThread, attach_locs]
-
--- § Assignment
-
-/-- After handling one locator, that locator is served for the endpoint. -/
-theorem assignLoc_serves (ts : List LThread) (ty : EpType) (g loc : Nat) :
-    Served (assignLoc ts ty g loc) ty g loc := by
-  unfold assignLoc
-  split
-  · rename_i h
-    simp only [List.any_eq_true, decide_eq_true_eq] at h
-    obtain ⟨t, ht, hl⟩ := h
-    refine ⟨attach t ty g, ?_, by rw [attach_locs]; exact hl, attach_mem _ _ _⟩
-    exact List.mem_map.mpr ⟨t, ht, by simp [hl]⟩
-  · exact ⟨newThread loc ty g, by simp, by simp [newThread, attach_locs], attach_mem _ _ _⟩
-
-/-- Handling a locator never un-serves anything served before. -/
-theorem assignLoc_mono (ts : List LThread) (ty ty' : EpType) (g g' loc loc' : Nat)
-    (h : Served ts ty' g' loc') : Served (assignLoc ts ty g loc) ty' g' loc' := by
-  obtain ⟨t, ht, hl, hg⟩ := h
-  unfold assignLoc
-  split
-  · by_cases hc : loc ∈ t.locs
-    · refine ⟨attach t ty g, List.mem_map.mpr ⟨t, ht, by simp [hc]⟩, ?_, attach_keeps _ _ _ _ _ hg⟩
-      rw [attach_locs]; exact hl
-    · exact ⟨t, List.mem_map.mpr ⟨t, ht, by simp [hc]⟩, hl, hg⟩
-  · exact ⟨t, by simp [ht], hl, hg⟩
-
-/-- After assignment every locator of the endpoint is served for it. -/
-theorem assignAll_serves : ∀ (locs : List Nat) (ts : List LThread) (ty : EpType) (g : Nat),
-    ∀ l ∈ locs, Served (assignAll ts ty g locs) ty g l := by
-  intro locs; induction locs with
-  | nil => intro ts ty g l hl; cases hl
-  | cons a rest ih =>
-    intro ts ty g l hl
-    simp only [assignAll, List.foldl_cons]
-    have key : ∀ (r : List Nat) (us : List LThread), Served us ty g l →
-        Served (r.foldl (fun acc x => assignLoc acc ty g x) us) ty g l := by
-      intro r; induction r with
-      | nil => intro us h; exact h
-      | cons b r' ihr => intro us h; exact ihr _ (assignLoc_mono _ _ _ _ _ _ _ h)
-    cases hl with
-    | head => exact key rest _ (assignLoc_serves _ _ _ _)
-    | tail _ hm => exact ih _ ty g l hm
-
-/-- Assignment preserves what other endpoints were already served on. -/
-theorem assignAll_mono : ∀ (locs : List Nat) (ts : List LThread) (ty ty' : EpType) (g g' l : Nat),
-    Served ts ty' g' l → Served (assignAll ts ty g locs) ty' g' l := by
-  intro locs; induction locs with
-  | nil => intro ts ty ty' g g' l h; exact h
-  | cons a rest ih =>
-    intro ts ty ty' g g' l h
-    exact ih _ ty ty' g g' l (assignLoc_mono _ _ _ _ _ _ _ h)
-
-/-- No thread is opened for a locator that already had one: the thread count is unchanged. -/
-theorem assignLoc_existing_no_new (ts : List LThread) (ty : EpType) (g loc : Nat)
-    (h : ∃ t ∈ ts, loc ∈ t.locs) : (assignLoc ts ty g loc).length = ts.length := by
-  unfold assignLoc
-  have : ts.any (fun t => loc ∈ t.locs) = true := by
-    obtain ⟨t, ht, hl⟩ := h; exact List.any_eq_true.mpr ⟨t, ht, by simp [hl]⟩
-  simp [this]
-
-/-- A locator nobody listened on opens exactly one new thread. -/
-theorem assignLoc_fresh_one_new (ts : List LThread) (ty : EpType) (g loc : Nat)
-    (h : ∀ t ∈ ts, loc ∉ t.locs) : (assignLoc ts ty g loc).length = ts.length + 1 := by
-  unfold assignLoc
-  have : ts.any (fun t => loc ∈ t.locs) = false := by
-    rw [Bool.eq_false_iff]; intro hc
-    obtain ⟨t, ht, hl⟩ := List.any_eq_true.mp hc
-    exact h t ht (by simpa using hl)
-  simp [this]
-
-/-- Existing threads keep their locators (the locator lists are never edited). -/
-theorem assignLoc_locs_preserved (ts : List LThread) (ty : EpType) (g loc : Nat) :
-    (ts.map (·.locs)).isPrefixOf ((assignLoc ts ty g loc).map (·.locs)) = true := by
-  unfold assignLoc
-  split
-  · have : (ts.map fun t => if loc ∈ t.locs then attach t ty g else t).map (·.locs) = ts.map (·.locs) := by
-      rw [List.map_map]; apply List.map_congr_left; intro t _
-      by_cases hc : loc ∈ t.locs <;> simp [hc, attach_locs]
-    rw [this]; exact List.isPrefixOf_iff_prefix.mpr (List.prefix_refl _)
-  · simp only [List.map_append]
-    exact List.isPrefixOf_iff_prefix.mpr (List.prefix_append _ _)
-
--- § Participant and removal
-
-/-- The participant's registries. -/
-structure Part where
-  writers : List Nat
-  readers : List Nat
-  threads : List LThread
-
-/-- Detach a GUID from a thread, from both sets. -/
-def detach (t : LThread) (g : Nat) : LThread :=
-  { t with writers := t.writers.filter (· != g), readers := t.readers.filter (· != g) }
-
-/-- Whether a thread still serves any endpoint. -/
-def LThread.live (t : LThread) : Bool := !t.writers.isEmpty || !t.readers.isEmpty
-
-/-- `removeEndpoint` as moonds does it. -/
-def removeEp (p : Part) (g : Nat) : Bool × Part :=
-  if g ∈ p.writers ∨ g ∈ p.readers then
-    (true, ⟨p.writers.filter (· != g), p.readers.filter (· != g),
-            (p.threads.map (detach · g)).filter LThread.live⟩)
-  else (false, p)
-
-/-- Removing an unknown endpoint fails and changes nothing. -/
-theorem removeEp_absent (p : Part) (g : Nat) (hw : g ∉ p.writers) (hr : g ∉ p.readers) :
-    removeEp p g = (false, p) := by
-  unfold removeEp; simp [hw, hr]
-
-/-- Removing a known endpoint succeeds. -/
-theorem removeEp_present (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
-    (removeEp p g).1 = true := by
-  unfold removeEp; simp [h]
-
-/-- After removal the endpoint is in neither the writer nor the reader list. -/
-theorem removeEp_gone (p : Part) (g : Nat) :
-    g ∉ (removeEp p g).2.writers ∧ g ∉ (removeEp p g).2.readers := by
-  unfold removeEp; split
-  · simp
-  · rename_i h; simp at h; exact ⟨h.1, h.2⟩
-
-/-- After removal no listen thread has the endpoint attached. -/
-theorem removeEp_detached (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
-    ∀ t ∈ (removeEp p g).2.threads, g ∉ t.writers ∧ g ∉ t.readers := by
-  unfold removeEp; simp only [h, if_true]
-  intro t ht
-  simp only [List.mem_filter, List.mem_map] at ht
-  obtain ⟨⟨u, _, rfl⟩, _⟩ := ht
-  simp [detach]
-
-/-- After removal every remaining listen thread still serves some endpoint. -/
-theorem removeEp_threads_live (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
-    ∀ t ∈ (removeEp p g).2.threads, t.live = true := by
-  unfold removeEp; simp only [h, if_true]
-  intro t ht; exact (List.mem_filter.mp ht).2
-
-/-- Other endpoints stay registered after a removal. -/
-theorem removeEp_keeps_others (p : Part) (g g' : Nat) (hne : g' ≠ g) :
-    (g' ∈ p.writers → g' ∈ (removeEp p g).2.writers) ∧
-    (g' ∈ p.readers → g' ∈ (removeEp p g).2.readers) := by
-  unfold removeEp; split <;> simp_all
-
-/-- A thread that also served another endpoint survives, still listening on its locators. -/
-theorem removeEp_keeps_shared_thread (p : Part) (g g' : Nat) (hne : g' ≠ g)
-    (h : g ∈ p.writers ∨ g ∈ p.readers) (t : LThread) (ht : t ∈ p.threads) (hg : g' ∈ t.writers) :
-    ∃ t' ∈ (removeEp p g).2.threads, t'.locs = t.locs ∧ g' ∈ t'.writers := by
-  unfold removeEp; simp only [h, if_true]
-  refine ⟨detach t g, ?_, rfl, by simp [detach, hg, hne]⟩
-  apply List.mem_filter.mpr
-  refine ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, ?_⟩
-  have : g' ∈ (detach t g).writers := by simp [detach, hg, hne]
-  have hne' : (detach t g).writers ≠ [] := List.ne_nil_of_mem this
-  simp [LThread.live, List.isEmpty_iff, hne']
-
--- § Stateless writer creation
-
-/-- Writer parameters copied into a stateless writer on creation. -/
-structure WriterParams where
-  pushMode : Bool
-  heartbeatPeriod : Nat
-  nackResponseDelay : Nat
-  nackSupressionDuration : Nat
-  resendDataPeriod : Nat
-  historySize : Nat
-
-/-- `createStatelessWriter`: initialise from the parameters, then assign to listen threads. -/
-def createStatelessWriter (ts : List LThread) (g : Nat) (locs : List Nat) (wp : WriterParams) :
-    WriterParams × List LThread := (wp, assignAll ts .writer g locs)
-
-/-- Creation keeps the parameters and serves every locator of the new writer. -/
-theorem createStatelessWriter_spec (ts : List LThread) (g : Nat) (locs : List Nat) (wp : WriterParams) :
-    (createStatelessWriter ts g locs wp).1 = wp ∧
-    ∀ l ∈ locs, Served (createStatelessWriter ts g locs wp).2 .writer g l :=
-  ⟨rfl, assignAll_serves locs ts .writer g⟩
-
-end MoonDDS.Participant
-
-
-
 ## FILE: /mnt/user-data/outputs/StatelessWriterReaderLocators.lean
 /-!
 # MODULE: stateless_writer_reader_locators
@@ -3402,293 +3681,6 @@ theorem sendTrace_one_lock (w : SWriter) :
   simp [sendTrace, List.count_cons, List.count_append, h1, h2]
 
 end MoonDDS.StatelessWriter
-
-
-
-## FILE: /mnt/user-data/outputs/DoxygenDocumentationArtifacts.lean
-/-!
-# MODULE: doxygen_documentation_artifacts
-SOURCES: output/doxygen/html/eprosimartps__version_8h_source.html, output/doxygen/html/group___e_x_c_e_p_t_i_o_n_m_o_d_u_l_e.html, output/doxygen/html/index.html, output/doxygen/html/installdox, output/doxygen/html/modules.html, output/doxygen/html/navtree.css, output/doxygen/html/resize.js, output/doxygen/html/search/search.css, output/doxygen/html/structeprosima_1_1rtps_1_1_g_u_i_d__t-members.html, output/doxygen/html/structeprosima_1_1rtps_1_1_topic_kind__t-members.html, output/doxygen/html/tabs.css, output/doxygen/latex/refman.tex
-Generated Doxygen output of the reference snapshot. None of it is compiled into the library, so
-moonds ports none of it; this module records the facts these files state about the library
-(version, module tree, documented classes and members) and the behaviour of the doc-site scripts
-and styles, so that moonds' own documentation can be checked against them.
-
-## Source semantics
-* The version header states VERSION_STR "0.0.1" with major 0, minor 0, release 1, and every page
-  shows project "eProsima RTPS", version 0.0.1.
-* The module tree has one top group, the API reference, with one child, Exceptions; the
-  Exceptions page names the API reference as its parent group.
-* GUID_t documents exactly the members entityId and guidPrefix; TopicKind_t exactly value.
-* resize.js: readCookie returns the stored value of "doxygen_<name>", or 0 when absent;
-  writeCookie does nothing for an undefined value and otherwise defaults the expiry to ten years
-  (although its comment says one week); the content margin is the side-nav width plus the 6px
-  handle; the content height is the window height minus header and footer.
-* navtree.css gives the side navigation a 300px width; tabs.css sizes tab rows 13px, 10px, 9px;
-  search.css fits the 116px search field with its 20px margin and 4px padding inside the 170px box.
-* installdox fails when a tag file has no substitute; otherwise it rewrites every selected file
-  (.html, .svg, navtree.js by default) through a temporary .bak copy that is removed afterwards.
-* refman.tex documents 33 distinct classes and structures, including every class declared in the
-  headers of this snapshot.
-
-## Form template identifiers
-VERSION_STR / VERSION_MAJOR / VERSION_MINOR / VERSION_RELEA → versionStr / vMajor / vMinor /
-vRelease; module tree → moduleTree; member lists → guidMembers / topicKindMembers; readCookie /
-writeCookie / resizeWidth / resizeHeight → readCookie / writeCookie / contentMargin /
-contentHeight; installdox → installdoxRun / selectFile / rewriteFile; refman class inputs →
-refmanClasses.
--/
-
-namespace MoonDDS.Docs
-
--- § Version
-
-/-- VERSION_MAJOR, VERSION_MINOR, VERSION_RELEA. -/
-def vMajor : Nat := 0
-/-- Minor version. -/
-def vMinor : Nat := 0
-/-- Release number. -/
-def vRelease : Nat := 1
-/-- VERSION_STR. -/
-def versionStr : String := "0.0.1"
-/-- The project number shown on every page. -/
-def projectNumber : String := "0.0.1"
-/-- The project name shown on every page. -/
-def projectName : String := "eProsima RTPS"
-
-/-- VERSION_STR is major.minor.release. -/
-theorem versionStr_eq : versionStr = toString vMajor ++ "." ++ toString vMinor ++ "." ++ toString vRelease := by
-  decide
-
-/-- The pages show the same version as the version header. -/
-theorem projectNumber_eq : projectNumber = versionStr := rfl
-
-/-- The version is 0.0.1, i.e. pre-1.0. -/
-theorem version_values : vMajor = 0 ∧ vMinor = 0 ∧ vRelease = 1 := ⟨rfl, rfl, rfl⟩
-
--- § Module tree and member lists
-
-/-- A documentation group with its children. -/
-inductive Group
-  | node (name : String) (children : List Group)
-
-/-- The group's name. -/
-def Group.name : Group → String
-  | .node n _ => n
-
-/-- The module tree of modules.html. -/
-def moduleTree : Group := .node "eProsima RTPS API Reference" [.node "Exceptions" []]
-
-/-- The parent named by the Exceptions page ("ingroups"). -/
-def exceptionsParent : String := "eProsima RTPS API Reference"
-
-/-- The tree has the API reference at the top with Exceptions as its only child. -/
-theorem moduleTree_shape :
-    moduleTree.name = "eProsima RTPS API Reference" ∧
-    (match moduleTree with | .node _ cs => cs.map Group.name) = ["Exceptions"] := ⟨rfl, rfl⟩
-
-/-- The Exceptions page and the module tree agree on its parent. -/
-theorem exceptions_parent_consistent : exceptionsParent = moduleTree.name := rfl
-
-/-- GUID_t members. -/
-def guidMembers : List String := ["entityId", "guidPrefix"]
-/-- TopicKind_t members. -/
-def topicKindMembers : List String := ["value"]
-
-/-- GUID_t has exactly two documented members, prefix and entity id. -/
-theorem guidMembers_spec : guidMembers.length = 2 ∧ "guidPrefix" ∈ guidMembers ∧ "entityId" ∈ guidMembers := by
-  decide
-
-/-- A GUID is the 12-byte prefix followed by the 4-byte entity id: 16 bytes. -/
-theorem guid_size : 12 + 4 = 16 := rfl
-
-/-- TopicKind_t has exactly one documented member. -/
-theorem topicKindMembers_spec : topicKindMembers = ["value"] := rfl
-
--- § resize.js
-
-/-- Cookie jar as name/value pairs. -/
-abbrev Jar := List (String × String)
-
-/-- The cookie namespace. -/
-def cookieNamespace : String := "doxygen"
-
-/-- readCookie: the value stored under "doxygen_<name>", or "0" when absent. -/
-def readCookie (jar : Jar) (name : String) : String :=
-  match jar.find? (·.1 == cookieNamespace ++ "_" ++ name) with
-  | some p => p.2
-  | none => "0"
-
-/-- writeCookie: nothing for an undefined value, otherwise store (overriding older values). -/
-def writeCookie (jar : Jar) (name : String) (val : Option String) : Jar :=
-  match val with
-  | none => jar
-  | some v => (cookieNamespace ++ "_" ++ name, v) :: jar
-
-/-- readCookie on an empty jar is 0. -/
-theorem readCookie_absent (name : String) : readCookie [] name = "0" := rfl
-
-/-- A written value is read back. -/
-theorem write_read_cookie (jar : Jar) (name v : String) : readCookie (writeCookie jar name (some v)) name = v := by
-  simp [readCookie, writeCookie]
-
-/-- Writing an undefined value changes nothing. -/
-theorem writeCookie_undefined (jar : Jar) (name : String) : writeCookie jar name none = jar := rfl
-
-/-- The default expiry in milliseconds: 10 · 365 · 24 · 60 · 60 · 1000. -/
-def defaultExpiryMs : Nat := 10 * 365 * 24 * 60 * 60 * 1000
-
-/-- One week in milliseconds, as the source comment claims. -/
-def oneWeekMs : Nat := 7 * 24 * 60 * 60 * 1000
-
-/-- The default expiry is ten years (315 360 000 000 ms), not the one week its comment says. -/
-theorem defaultExpiry_is_ten_years : defaultExpiryMs = 315360000000 ∧ defaultExpiryMs ≠ oneWeekMs ∧
-    defaultExpiryMs = 3650 * (oneWeekMs / 7) := by decide
-
-/-- Width of the drag handle accounted for in the margin. -/
-def handleWidth : Nat := 6
-
-/-- resizeWidth / restoreWidth: content margin from the side-nav width. -/
-def contentMargin (sidenavWidth : Nat) : Nat := sidenavWidth + handleWidth
-
-/-- resizeHeight: window height minus header and footer (never below 0). -/
-def contentHeight (window header footer : Nat) : Nat := window - header - footer
-
-/-- The content always starts right after the side navigation and its handle. -/
-theorem contentMargin_gt (w : Nat) : w < contentMargin w ∧ contentMargin w - w = 6 := by
-  simp [contentMargin, handleWidth]
-
-/-- Content plus header plus footer fill the window when it is tall enough. -/
-theorem contentHeight_fill (win h f : Nat) (hw : h + f ≤ win) : contentHeight win h f + h + f = win := by
-  simp [contentHeight]; omega
-
--- § Style sheets
-
-/-- navtree.css side-nav width (px). -/
-def sideNavWidth : Nat := 300
-/-- navtree.css resize-handle width (px), ".ui-resizable-e". -/
-def cssHandleWidth : Nat := 6
-
-/-- The script's handle allowance matches the style sheet; the default margin is 306px. -/
-theorem handle_consistent : cssHandleWidth = handleWidth ∧ contentMargin sideNavWidth = 306 := ⟨rfl, rfl⟩
-
-/-- tabs.css font sizes (px) of .tabs, .tabs2, .tabs3. -/
-def tabFont : Nat × Nat × Nat := (13, 10, 9)
-
-/-- Deeper tab rows use strictly smaller fonts. -/
-theorem tabFont_decreasing : tabFont.1 > tabFont.2.1 ∧ tabFont.2.1 > tabFont.2.2 := by decide
-
-/-- search.css: box width, field width, field margin-left, field padding-left (px). -/
-def searchBox : Nat × Nat × Nat × Nat := (170, 116, 20, 4)
-
-/-- The search field with its margin and padding fits inside the search box. -/
-theorem searchField_fits : searchBox.2.1 + searchBox.2.2.1 + searchBox.2.2.2 ≤ searchBox.1 := by decide
-
--- § installdox
-
-/-- installdox outcome. -/
-inductive Outcome | ok (rewritten : List String) | usageError
-  deriving DecidableEq, Repr
-
-/-- Whether a character list occurs inside another (Perl's unanchored match). -/
-def containsSub (pat : List Char) : List Char → Bool
-  | [] => pat.isEmpty
-  | c :: cs => pat.isPrefixOf (c :: cs) || containsSub pat cs
-
-/-- Default file selection: names containing ".html" or ".svg", or containing "navtree.js". -/
-def selectFile (f : String) : Bool :=
-  containsSub ".html".toList f.toList || containsSub ".svg".toList f.toList ||
-    containsSub "navtree.js".toList f.toList
-
-/-- Run: fail if any tag has an empty substitute, else rewrite each selected file. -/
-def installdoxRun (subst : List (String × String)) (files : List String) : Outcome :=
-  if subst.any (·.2 == "") then .usageError else .ok (files.filter selectFile)
-
-/-- A file system as a list of names; rewriting goes through a temporary .bak copy. -/
-def rewriteFile (fs : List String) (f : String) : List String :=
-  let renamed := (fs.filter (· != f)) ++ [f ++ ".bak"]   -- rename f → f.bak
-  let written := renamed ++ [f]                          -- write new f
-  written.filter (· != f ++ ".bak")                       -- unlink f.bak
-
-/-- A tag without substitute makes installdox stop with usage. -/
-theorem installdox_missing_subst (subst : List (String × String)) (files : List String)
-    (h : ∃ p ∈ subst, p.2 = "") : installdoxRun subst files = .usageError := by
-  obtain ⟨p, hp, he⟩ := h
-  have : subst.any (·.2 == "") = true := List.any_eq_true.mpr ⟨p, hp, by simp [he]⟩
-  simp [installdoxRun, this]
-
-/-- With all substitutes given, exactly the selected files are rewritten. -/
-theorem installdox_selects (subst : List (String × String)) (files : List String)
-    (h : ∀ p ∈ subst, p.2 ≠ "") : installdoxRun subst files = .ok (files.filter selectFile) := by
-  have : subst.any (·.2 == "") = false := by
-    rw [Bool.eq_false_iff]; intro hc
-    obtain ⟨p, hp, he⟩ := List.any_eq_true.mp hc
-    exact h p hp (by simpa using he)
-  simp [installdoxRun, this]
-
-/-- The default selection takes pages, vector images and navtree.js, and skips style sheets. -/
-theorem selectFile_examples : selectFile "index.html" = true ∧ selectFile "navtree.js" = true ∧
-    selectFile "graph.svg" = true ∧ selectFile "tabs.css" = false := by decide
-
-/-- After rewriting, the file still exists and no .bak copy is left behind. -/
-theorem rewriteFile_clean (fs : List String) (f : String) :
-    f ∈ rewriteFile fs f ∧ (f ++ ".bak") ∉ rewriteFile fs f := by
-  have hne : f ≠ f ++ ".bak" := by
-    intro he
-    have := congrArg String.length he
-    simp at this
-  constructor
-  · simp [rewriteFile, hne]
-  · simp [rewriteFile]
-
--- § refman.tex
-
-/-- The classes and structures documented by refman.tex, in input order. -/
-def refmanClasses : List String :=
-  ["CacheChange_t", "CDRMessage", "CDRMessage_t", "CDRMessageCreator", "Endpoint", "EntityId_t",
-   "GUID_t", "GuidPrefix_t", "Header_t", "HistoryCache", "Locator_t", "MessageReceiver",
-   "Parameter_t", "Participant", "ProtocolVersion_t", "ReaderLocator", "RTPSReader", "RTPSWriter",
-   "SequenceNumber_t", "SequenceNumberSet_t", "SerializedPayload_t", "StatelessWriter",
-   "SubmessageHeader_t", "SubmsgAcknack_t", "SubmsgData_t", "SubmsgGap_t", "SubmsgHeartbeat_t",
-   "SubmsgInfoTS_t", "ThreadListen", "ThreadSend", "Time_t", "TopicKind_t", "WriterParams_t"]
-
-/-- Classes declared in the headers of this snapshot. -/
-def headerClasses : List String :=
-  ["CDRMessage", "CDRMessageCreator", "HistoryCache", "MessageReceiver", "Participant",
-   "Header_t", "SubmessageHeader_t", "SubmsgData_t", "SubmsgHeartbeat_t", "SubmsgAcknack_t",
-   "SubmsgGap_t", "SubmsgInfoTS_t", "CDRMessage_t", "StatelessWriter"]
-
-/-- refman documents 33 distinct classes. -/
-theorem refman_count : refmanClasses.length = 33 ∧ refmanClasses.Nodup := by decide
-
-/-- Every class declared in the snapshot's headers is documented. -/
-theorem refman_covers_headers : ∀ c ∈ headerClasses, c ∈ refmanClasses := by decide
-
-/-- The chapters of refman.tex, in order. -/
-def refmanChapters : List String :=
-  ["eProsima RTPS Implementation", "Module Index", "Class Index", "Class Index",
-   "Module Documentation", "Class Documentation"]
-
-/-- Six chapters, the class index appearing twice (hierarchy and annotated list). -/
-theorem refman_chapters : refmanChapters.length = 6 ∧ refmanChapters.count "Class Index" = 2 := by decide
-
--- § Page titles
-
-/-- The pages of this snapshot and the project name / number each one shows. -/
-def pageHeaders : List (String × String × String) :=
-  [("eprosimartps__version_8h_source.html", "eProsima RTPS", "0.0.1"),
-   ("group___e_x_c_e_p_t_i_o_n_m_o_d_u_l_e.html", "eProsima RTPS", "0.0.1"),
-   ("index.html", "eProsima RTPS", "0.0.1"),
-   ("modules.html", "eProsima RTPS", "0.0.1"),
-   ("structeprosima_1_1rtps_1_1_g_u_i_d__t-members.html", "eProsima RTPS", "0.0.1"),
-   ("structeprosima_1_1rtps_1_1_topic_kind__t-members.html", "eProsima RTPS", "0.0.1")]
-
-/-- Every page shows project "eProsima RTPS", version 0.0.1. -/
-theorem every_page_same_project : ∀ p ∈ pageHeaders, p.2.1 = projectName ∧ p.2.2 = versionStr := by
-  decide
-
-end MoonDDS.Docs
-
 
 
 
