@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T20:10:11.45567104Z"
+    "renewed": "2026-12-31T20:19:14.815477902Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -102,7 +102,8 @@
         "ReaderLocator.lean",
         "StatelessWriterReaderLocators.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "a4d73586-dfcd-4b11-ae1e-d3996e79db84"
     },
     {
       "id": "u40d97b1eb6",
@@ -183,13 +184,6 @@
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "pee4a72ad1b": {
-      "compile": "pass",
-      "dev_conv": "01441d3c-7bed-4c17-8fe6-b344c4c96428",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p31b375833d",
@@ -228,6 +222,7 @@
     }
   ],
   "verify_seen": {
+    "p8e4eba59ce": true,
     "pee4a72ad1b": true,
     "u38bc2dadba": true,
     "u9281ff1ed4": true,
