@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2026-12-31T19:02:03.641474513Z"
+    "renewed": "2026-12-31T19:04:02.258384268Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -118,6 +118,21 @@
       "pass": true,
       "unit_id": "ue7253632fe"
     },
+    "CdrMessage.lean": {
+      "hash": "5fae72339621",
+      "pass": true,
+      "unit_id": "u0de454cd6f"
+    },
+    "CdrMessageCreatorImpl.lean": {
+      "hash": "f7a24e8b0d50",
+      "pass": true,
+      "unit_id": "u0de454cd6f"
+    },
+    "CdrMessageCreatorInterface.lean": {
+      "hash": "0cd1ea0416a9",
+      "pass": true,
+      "unit_id": "u0de454cd6f"
+    },
     "DebugMakefile.lean": {
       "hash": "7893c64d5611",
       "pass": true,
@@ -153,6 +168,11 @@
       "pass": true,
       "unit_id": "u0d32789f83"
     },
+    "RtpsMessageTypes.lean": {
+      "hash": "fd94d3ebe6df",
+      "pass": true,
+      "unit_id": "u0de454cd6f"
+    },
     "StatelessWriter.lean": {
       "hash": "2925365663d7",
       "pass": true,
@@ -165,50 +185,8 @@
       "merge_conflict"
     ]
   },
-  "last_failure": {
-    "u0de454cd6f": {
-      "kind": "merge_conflict",
-      "text": "merge einsteinOS/dev-3df472b655-wip-u0de454cd6f into einsteinOS/dev-3df472b655: both changed the same lines of CMakeLists.txt\n[THE FILES YOUR VERIFIED TREE AND einsteinOS/dev-3df472b655 BOTH CHANGED — this attempt continues from your tree with them as einsteinOS/dev-3df472b655 holds them]\n  CMakeLists.txt — changed on einsteinOS/dev-3df472b655 since your tree left it by:\n65fb3f4 12/31 17:15:30 unit ue7253632fe: AckNackSubmessage.lean, GapSubmessage.lean, HeartbeatSubmessage.lean, MessageReceiver.lean [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 17:14:40]\n    e083ced 12/31 17:00:58 unit u0d32789f83: HistoryCache.lean, ReaderLocator.lean, StatelessWriter.lean, DebugMakefile.lean, ReleaseBuildMakefile.lean [compile=pass smoke=pass gate=ok kernels=not measured, verified by the kernel on the tree taken at 2026-12-31 17:00:02]\n  your version, as a diff from einsteinOS/dev-3df472b655's:\ndiff --git a/CMakeLists.txt b/CMakeLists.txt\nindex bf6bf68..aeaffdf 100644\n--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n@@ -39,8 +39,7 @@ foreach(t test_cdr_message_buffer test_acknack_submessage test_data_submessage t\n           test_p828a0867bd_port\n           test_u912dd08698_buffer_sentences\n           test_u912dd08698_acknack_sentences\n-          test_u912dd08698_data_sentences\n-          test_ue7253632fe_acknack_theorems test_ue7253632fe_gap_theorems test_ue7253632fe_heartbeat_theorems test_ue7253632fe_receiver_theorems)\n+          test_u912dd08698_data_sentences)\n   add_executable(${t} tests/${t}.cpp)\n   target_link_libraries(${t} moonds_rtps)\n   add_test(NAME ${t} COMMAND ${t})\n@@ -165,8 +164,12 @@ target_link_libraries(test_p3825877c06_port moonds_rtps)\n target_include_directories(test_p3825877c06_port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)\n add_test(NAME test_p3825877c06_port COMMAND test_p3825877c06_port)\n \n-# unit u0d32789f83: one definition test per port row of HistoryCache, ReaderLocator and StatelessWriter\n-add_executable(test_u0d32789f83_definitions tests/test_u0d32789f83_definitions.cpp tests/uf25acd142f_main.cpp)\n-target_include_directories(test_u0d32789f83_defin\n…\n",
-      "base_ref": "einsteinOS/dev-3df472b655-wip-u0de454cd6f",
-      "base_sha": "5671b24061cc702d07fa765d928f09ce36fc44be"
-    }
-  },
-  "passed_pushed": {
-    "u0de454cd6f": {
-      "pushed": "einsteinOS/dev-3df472b655",
-      "sha": "df5b8866e0c598f77edaa7295aab4fe4fd521f1d",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2026-12-31T19:00:22.26235469Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "69bd549a-3476-4616-bebc-a269f6795fb3",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/verify/u0de454cd6f/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/rtps/CDRMessage.hpp",
-        "include/moonds/rtps/CDRMessageCreator.hpp",
-        "include/moonds/rtps/MessageReceiver.hpp",
-        "include/moonds/rtps/rtps_messages.hpp",
-        "src/rtps/CDRMessage.cpp",
-        "src/rtps/CDRMessageCreator.cpp",
-        "tests/u0de454cd6f/s1_rtps_message_types.cpp",
-        "tests/u0de454cd6f/s2_cdr_message.cpp",
-        "tests/u0de454cd6f/s3_creator_interface.cpp",
-        "tests/u0de454cd6f/s4_creator_impl.cpp"
-      ]
-    }
-  },
+  "last_failure": {},
   "infra_fails": 0,
-  "review_pending": {
-    "u0de454cd6f": {
-      "compile": "pass",
-      "dev_conv": "69bd549a-3476-4616-bebc-a269f6795fb3",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p3825877c06",
