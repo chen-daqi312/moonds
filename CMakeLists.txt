@@ -120,6 +120,13 @@ foreach(t test_u0b0549cb82_history_cache_sentences test_u0b0549cb82_message_rece
   target_link_libraries(${t} moonds_rtps)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit ub0f13bf4f2: CdrMessage, CdrMessageCreator and DataSubmessageSerialization theorem tests
+foreach(t test_ub0f13bf4f2_cdr_message test_ub0f13bf4f2_cdr_message_creator test_ub0f13bf4f2_data_serialization test_ub0f13bf4f2_data_sentences)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
 add_test(NAME test_u0b0549cb82_debug_makefile_sentences
   COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u0b0549cb82_debug_makefile_sentences.sh Debug)
 add_test(NAME test_u0b0549cb82_release_makefile_sentences

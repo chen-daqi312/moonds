@@ -129,6 +129,11 @@ bool CDRMessage::addInt32(CDRMessage_t* msg, int32_t n) {
     return addUInt32(msg, static_cast<uint32_t>(n));
 }
 
+// addInt64: 8 bytes in msg_endian.
+bool CDRMessage::addInt64(CDRMessage_t* msg, int64_t n) {
+    octet b[8]; encode<uint64_t>(msg->msg_endian, static_cast<uint64_t>(n), b); return addData(msg, b, 8);
+}
+
 // addEntityId: strict guard pos+4>=max_size (one stricter than addData); verbatim, any endian.
 bool CDRMessage::addEntityId(CDRMessage_t* msg, const EntityId_t* id) {
     if (static_cast<uint32_t>(msg->w_pos) + 4 >= msg->max_size) return false;
@@ -147,6 +152,15 @@ bool CDRMessage::addSequenceNumberSet(CDRMessage_t* msg, const SequenceNumberSet
     bool ok = addSequenceNumber(msg, &sns->base) && addUInt32(msg, sns->numBits);
     for (uint32_t w : sns->bitmap) ok = ok && addUInt32(msg, w);
     return ok;
+}
+
+// addParameter: the TLV triple, all or nothing.
+bool CDRMessage::addParameter(CDRMessage_t* msg, const Parameter_t* param) {
+    if (static_cast<uint64_t>(msg->w_pos) + 4 + param->value.size() > msg->max_size) return false;
+    octet h[2];
+    encode<uint16_t>(msg->msg_endian, param->pid, h); addData(msg, h, 2);
+    encode<uint16_t>(msg->msg_endian, static_cast<uint16_t>(param->value.size()), h); addData(msg, h, 2);
+    return addData(msg, param->value.data(), static_cast<uint32_t>(param->value.size()));
 }
 
 // Readers: fail iff fewer bytes than needed remain after w_pos; decode in msg_endian and advance.
@@ -179,6 +193,28 @@ bool CDRMessage::readDataReversed(CDRMessage_t* msg, octet* out, uint32_t n) {
 bool CDRMessage::readSequenceNumber(CDRMessage_t* msg, SequenceNumber_t* sn) {
     if (!remains(msg, 8)) return false;
     return readInt32(msg, &sn->high) && readUInt32(msg, &sn->low);
+}
+bool CDRMessage::readInt16(CDRMessage_t* msg, int16_t* n) {
+    uint16_t u = 0; if (!readUInt16(msg, &u)) return false;
+    *n = static_cast<int16_t>(u); return true;
+}
+bool CDRMessage::readEntityId(CDRMessage_t* msg, EntityId_t* id) {
+    return readData(msg, id->value.data(), 4);
+}
+bool CDRMessage::readParameterList(CDRMessage_t* msg, std::vector<Parameter_t>* list, int16_t* size) {
+    const uint16_t start = msg->w_pos;
+    list->clear();
+    for (;;) {
+        const uint16_t at = msg->w_pos;
+        uint16_t pid = 0, len = 0;
+        if (!readUInt16(msg, &pid) || !readUInt16(msg, &len)) { msg->w_pos = at; return false; }
+        if (pid == PID_SENTINEL) break;
+        Parameter_t p; p.pid = pid; p.value.resize(len);
+        if (!readData(msg, p.value.data(), len)) { msg->w_pos = at; return false; }
+        list->push_back(p);
+    }
+    *size = static_cast<int16_t>(msg->w_pos - start);
+    return true;
 }
 
 }  // namespace rtps
