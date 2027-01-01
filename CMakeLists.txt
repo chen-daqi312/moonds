@@ -199,6 +199,42 @@ add_executable(ParticipantTest utils/pcTests/ParticipantTest/ParticipantTest.cpp
 target_link_libraries(ParticipantTest moonds_rtps Threads::Threads)
 add_test(NAME test_u9281ff1ed4_participanttest_main COMMAND ParticipantTest)
 
+# Unit ua53376377d (ParticipantTestBuild.lean): the smoke program in both variants, as the
+# ParticipantTest Makefile builds it. [S1] bin/<target>/ParticipantTestd (debug) and
+# bin/<target>/ParticipantTest (release); [S2] each linked against its own RTPS library
+# (moonds_rtpsd / moonds_rtps) plus the thread runtime; [S3] one shared language standard.
+set(MOONDS_TARGET "${CMAKE_SYSTEM_PROCESSOR}-linux-gcc" CACHE STRING "platform directory under bin/")
+get_target_property(MOONDS_RTPS_SOURCES moonds_rtps SOURCES)
+add_library(moonds_rtpsd STATIC ${MOONDS_RTPS_SOURCES})
+target_include_directories(moonds_rtpsd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(moonds_rtpsd PRIVATE -g -O0)
+target_compile_definitions(moonds_rtpsd PRIVATE __DEBUG)
+add_executable(ParticipantTestd utils/pcTests/ParticipantTest/ParticipantTest.cpp)
+target_compile_options(ParticipantTestd PRIVATE -g -O0)
+target_compile_definitions(ParticipantTestd PRIVATE __DEBUG)
+target_link_libraries(ParticipantTestd moonds_rtpsd Threads::Threads)
+set_target_properties(ParticipantTest ParticipantTestd PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/${MOONDS_TARGET})
+add_test(NAME test_ua53376377d_participanttestd_main COMMAND ParticipantTestd)
+
+# Unit ua53376377d: one test per theory sentence (tests/ua53376377d/NN_<sentence>.sh|.cpp).
+file(GLOB UA53376377D_SH CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ua53376377d/[0-9]*.sh)
+foreach(src ${UA53376377D_SH})
+  get_filename_component(stem ${src} NAME_WE)
+  add_test(NAME test_ua53376377d_${stem} COMMAND bash ${src})
+  set_tests_properties(test_ua53376377d_${stem} PROPERTIES
+    ENVIRONMENT "MOONDS_BIN=${CMAKE_BINARY_DIR}/bin/${MOONDS_TARGET};CXX=${CMAKE_CXX_COMPILER}")
+endforeach()
+file(GLOB UA53376377D_CPP CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ua53376377d/[0-9]*.cpp)
+foreach(src ${UA53376377D_CPP})
+  get_filename_component(stem ${src} NAME_WE)
+  set(t test_ua53376377d_${stem})
+  add_executable(${t} ${src})
+  target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  target_link_libraries(${t} moonds_pctest)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
 # Unit u9281ff1ed4: one test executable per ported definition (tests/test_u9281ff1ed4_*.cpp).
 file(GLOB U9281FF1ED4_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u9281ff1ed4_*.cpp)
 foreach(src ${U9281FF1ED4_TESTS})

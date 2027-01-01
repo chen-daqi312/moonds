@@ -58,7 +58,7 @@ constexpr uint16_t PID_SENTINEL = 0x0001;
 struct ProtocolVersion_t { octet major = 2; octet minor = 1; };
 struct VendorId_t { std::array<octet, 2> v{{0, 0}}; };
 
-constexpr ProtocolVersion_t PROTOCOLVERSION{2, 1};
+constexpr ProtocolVersion_t PROTOCOLVERSION{};  // major 2, minor 1 from the member defaults (valid C++11)
 constexpr VendorId_t VENDORID_UNKNOWN{};
 
 struct GuidPrefix_t { std::array<octet, 12> value{}; };
@@ -157,12 +157,15 @@ constexpr SubmessageKind kAllSubmessageKinds[13] = {
     SUBMSG_HEARTBEAT_FRAG, SUBMSG_DATA, SUBMSG_DATA_FRAG};
 
 /// Codes are pairwise distinct (the code determines the kind); every code fits one octet.
-constexpr bool submessageCodesDistinct() {
-    for (int i = 0; i < 13; ++i)
-        for (int j = i + 1; j < 13; ++j)
-            if (kAllSubmessageKinds[i] == kAllSubmessageKinds[j]) return false;
-    return true;
+/// Written as single-return recursion so the header also compiles as C++11 (-std=c++0x).
+constexpr bool submessageCodeUniqueFrom(int i, int j) {
+    return j >= 13 ? true
+                   : (kAllSubmessageKinds[i] != kAllSubmessageKinds[j] && submessageCodeUniqueFrom(i, j + 1));
 }
+constexpr bool submessageCodesDistinctFrom(int i) {
+    return i >= 13 ? true : (submessageCodeUniqueFrom(i, i + 1) && submessageCodesDistinctFrom(i + 1));
+}
+constexpr bool submessageCodesDistinct() { return submessageCodesDistinctFrom(0); }
 static_assert(submessageCodesDistinct(), "SubmessageKind codes are pairwise distinct");
 
 /// RtpsMessageTypes: submessageIds — the name/id table, PAD 0x01 ... DATA_FRAG 0x16.
