@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T04:03:28.415760998Z"
+    "renewed": "2027-01-01T04:12:29.35729068Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -140,27 +140,20 @@
       "reason": "initial plan"
     }
   ],
-  "state": {},
-  "fix_attempts": {},
-  "last_failure": {},
-  "passed_pushed": {
-    "uaeab11ae8e": {
-      "pushed": "einsteinOS/dev-74767c70e0",
-      "sha": "2d405da6dea75870905b3480c067f7ffa61ce4ac",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2027-01-01T03:58:03.482298052Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "4718b681-6b11-4fd1-99b8-fc8c499b8f4c",
-        "smoke": "pass"
-      },
-      "changed": [
-        "tests/uaeab11ae8e/18_sentences_S2_S5_locators.cpp",
-        "tests/uaeab11ae8e/19_sentences_S6_S10_flush.cpp"
-      ]
+  "state": {
+    "ReaderLocator.lean": {
+      "hash": "c11239373fb3",
+      "pass": true,
+      "unit_id": "uaeab11ae8e"
+    },
+    "StatelessWriterReaderLocators.lean": {
+      "hash": "b5f866c5049d",
+      "pass": true,
+      "unit_id": "uaeab11ae8e"
     }
   },
+  "fix_attempts": {},
+  "last_failure": {},
   "infra_fails": 0,
   "port_units": [
     {
