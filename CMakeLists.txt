@@ -339,3 +339,10 @@ foreach(src ${UBF7365A761_TESTS})
   target_compile_definitions(${t} PRIVATE MOONDS_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# unit u602c2a444a: one test per port definition (HistoryCache, ReaderLocator, StatelessWriter,
+# Participant, DomainParticipant, ThreadListen)
+add_executable(test_u602c2a444a_definitions tests/test_u602c2a444a_definitions.cpp tests/uf25acd142f_main.cpp)
+target_include_directories(test_u602c2a444a_definitions PRIVATE tests)
+target_link_libraries(test_u602c2a444a_definitions moonds_rtps)
+add_test(NAME test_u602c2a444a_definitions COMMAND test_u602c2a444a_definitions)
