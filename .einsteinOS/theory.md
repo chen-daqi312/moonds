@@ -1425,544 +1425,6 @@ theorem createMessage_length (cap : Nat) (pfx : List Octet) (hp : pfx.length = 1
 end MoonDDS.HeartbeatSubmessage
 
 
-## FILE: /mnt/user-data/outputs/HistoryCache.lean
-/-!
-# MODULE: history_cache
-SOURCES: src/cpp/HistoryCache.cpp
-The RTPS writer history cache: lookup of a change by sequence number, bounded insertion, removal
-with min/max sequence-number recomputation, and notification of a stateless writer on insertion.
-
-## Source semantics
-* `get_change(sn, out)` scans the changes in order and copies the first one with that sequence
-  number; it returns false when none matches.
-* `add_change` returns false without modifying the cache when `size == capacity`; otherwise it
-  appends the change, sets `maxSeqNum` to the new change's sequence number, and, if the writer is
-  STATELESS, calls `unsent_change_add(sn)`.
-* `remove_change(change)` delegates to `remove_change(sn)`, which erases the first change with that
-  sequence number, recomputes min/max and returns true; it returns false if there is none.
-* `updateMaxMinSeqNum` starts from `changes[0]` (undefined on an empty cache) and takes min / max.
-* `get_seq_num_min/max` return the stored fields.
-
-## Form template identifiers
-HistoryCache -> writer_history; CacheChange_t -> cache_change; sequenceNumber -> change_sn;
-rtpswriter->stateType -> writer_kind; updateMaxMinSeqNum -> recompute_bounds.
--/
-
-namespace EinsteinOS.HistoryCache
-
--- § lookup
-/-- First-match lookup of a sequence number. -/
-def getChange : List Nat → Nat → Bool
-  | [], _ => false
-  | x :: xs, s => if x = s then true else getChange xs s
-
-/-- `get_change` succeeds exactly when a change with that sequence number is stored. -/
-theorem getChange_iff : ∀ (l : List Nat) (s : Nat), getChange l s = true ↔ s ∈ l := by
-  intro l s
-  induction l with
-  | nil => simp [getChange]
-  | cons x xs ih =>
-    by_cases h : x = s
-    · simp [getChange, h]
-    · have h' : ¬ s = x := fun e => h e.symm
-      simp [getChange, h, h', ih]
-
-/-- An empty cache never yields a change. -/
-theorem getChange_empty (s : Nat) : getChange [] s = false := rfl
-
--- § add
-structure Cache where
-  changes : List Nat
-  cap : Nat
-  minSN : Nat
-  maxSN : Nat
-
-/-- `add_change`: refuse when full, else push back and set `maxSeqNum`. -/
-def addChange (c : Cache) (sn : Nat) : Cache × Bool :=
-  if c.changes.length = c.cap then (c, false)
-  else ({ c with changes := c.changes ++ [sn], maxSN := sn }, true)
-
-/-- A full cache is left unchanged and the call returns false. -/
-theorem add_full (c : Cache) (sn : Nat) (h : c.changes.length = c.cap) :
-    addChange c sn = (c, false) := by
-  simp [addChange, h]
-
-/-- A non-full cache accepts the change. -/
-theorem add_accepts (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
-    (addChange c sn).2 = true := by
-  simp [addChange, h]
-
-/-- An accepted change is appended at the end. -/
-theorem add_appends (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
-    (addChange c sn).1.changes = c.changes ++ [sn] := by
-  simp [addChange, h]
-
-/-- An accepted change grows the cache by one. -/
-theorem add_grows (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
-    (addChange c sn).1.changes.length = c.changes.length + 1 := by
-  simp [addChange, h]
-
-/-- An accepted change becomes `maxSeqNum`. -/
-theorem add_sets_max (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
-    (addChange c sn).1.maxSN = sn := by
-  simp [addChange, h]
-
-/-- `maxSeqNum` is the *last added* value, not a true maximum: adding 3 after 5 gives 3. -/
-theorem add_max_is_last_added :
-    (addChange ⟨[5], 4, 5, 5⟩ 3).1.maxSN = 3 := by decide
-
-/-- Insertion never changes the capacity. -/
-theorem add_keeps_cap (c : Cache) (sn : Nat) : (addChange c sn).1.cap = c.cap := by
-  unfold addChange
-  split <;> rfl
-
-/-- `minSeqNum` is not touched by insertion. -/
-theorem add_keeps_min (c : Cache) (sn : Nat) : (addChange c sn).1.minSN = c.minSN := by
-  unfold addChange
-  split <;> rfl
-
--- § stateless notification
-inductive WriterKind where
-  | stateless | stateful
-  deriving DecidableEq
-
-/-- Whether `add_change` calls `unsent_change_add` afterwards. -/
-def notifies : WriterKind → Bool
-  | .stateless => true
-  | .stateful => false
-
-/-- A stateless writer is notified of the new change. -/
-theorem stateless_notified : notifies .stateless = true := rfl
-
-/-- A stateful writer is not notified (empty else branch). -/
-theorem stateful_not_notified : notifies .stateful = false := rfl
-
--- § removal
-/-- Erase the first element equal to `s`; `none` if absent. -/
-def removeFirst : Nat → List Nat → Option (List Nat)
-  | _, [] => none
-  | s, x :: xs =>
-    if x = s then some xs
-    else match removeFirst s xs with
-      | none => none
-      | some r => some (x :: r)
-
-/-- Removing from an empty cache fails. -/
-theorem removeFirst_empty (s : Nat) : removeFirst s [] = none := rfl
-
-/-- If the head matches, exactly the head is dropped. -/
-theorem removeFirst_head (s : Nat) (xs : List Nat) : removeFirst s (s :: xs) = some xs := by
-  simp [removeFirst]
-
-/-- A successful removal shrinks the list by exactly one. -/
-theorem removeFirst_length :
-    ∀ (l l' : List Nat) (s : Nat), removeFirst s l = some l' → l.length = l'.length + 1
-  | [], l', s, h => by simp [removeFirst] at h
-  | x :: xs, l', s, h => by
-    simp only [removeFirst] at h
-    by_cases hx : x = s
-    · simp [hx] at h
-      subst h
-      simp
-    · cases hr : removeFirst s xs with
-      | none => simp [hx, hr] at h
-      | some r =>
-        simp [hx, hr] at h
-        subst h
-        have := removeFirst_length xs r s hr
-        simp only [List.length_cons]
-        omega
-
-/-- If the sequence number is not stored, removal reports failure. -/
-theorem removeFirst_absent :
-    ∀ (l : List Nat) (s : Nat), s ∉ l → removeFirst s l = none
-  | [], _, _ => rfl
-  | x :: xs, s, h => by
-    have hx : ¬ x = s := by
-      intro e
-      apply h
-      simp [e]
-    have hxs : s ∉ xs := fun h' => h (by simp [h'])
-    simp [removeFirst, hx, removeFirst_absent xs s hxs]
-
-/-- `remove_change(change)` is `remove_change(change.sequenceNumber)`. -/
-def removeChangeObj (l : List Nat) (c : Nat) : Option (List Nat) := removeFirst c l
-
-theorem removeChangeObj_delegates (l : List Nat) (c : Nat) :
-    removeChangeObj l c = removeFirst c l := rfl
-
--- § min / max recomputation
-/-- Fold with `min` starting from the first element. -/
-def minSN : Nat → List Nat → Nat
-  | m, [] => m
-  | m, x :: xs => minSN (min m x) xs
-
-/-- Fold with `max` starting from the first element. -/
-def maxSN : Nat → List Nat → Nat
-  | m, [] => m
-  | m, x :: xs => maxSN (max m x) xs
-
-theorem minSN_le_start : ∀ (xs : List Nat) (m : Nat), minSN m xs ≤ m
-  | [], m => Nat.le_refl m
-  | x :: xs, m => by
-    simp only [minSN]
-    exact Nat.le_trans (minSN_le_start xs (min m x)) (Nat.min_le_left m x)
-
-theorem minSN_le_mem : ∀ (xs : List Nat) (m y : Nat), y ∈ xs → minSN m xs ≤ y
-  | [], _, y, h => by simp at h
-  | x :: xs, m, y, h => by
-    simp only [minSN]
-    rcases List.mem_cons.mp h with h1 | h1
-    · rw [h1]
-      exact Nat.le_trans (minSN_le_start xs (min m x)) (Nat.min_le_right m x)
-    · exact minSN_le_mem xs (min m x) y h1
-
-theorem le_maxSN_start : ∀ (xs : List Nat) (m : Nat), m ≤ maxSN m xs
-  | [], m => Nat.le_refl m
-  | x :: xs, m => by
-    simp only [maxSN]
-    exact Nat.le_trans (Nat.le_max_left m x) (le_maxSN_start xs (max m x))
-
-theorem mem_le_maxSN : ∀ (xs : List Nat) (m y : Nat), y ∈ xs → y ≤ maxSN m xs
-  | [], _, y, h => by simp at h
-  | x :: xs, m, y, h => by
-    simp only [maxSN]
-    rcases List.mem_cons.mp h with h1 | h1
-    · rw [h1]
-      exact Nat.le_trans (Nat.le_max_right m x) (le_maxSN_start xs (max m x))
-    · exact mem_le_maxSN xs (max m x) y h1
-
-/-- `updateMaxMinSeqNum`: reads `changes[0]`, which does not exist on an empty list (undefined). -/
-def updateMaxMin : List Nat → Option (Nat × Nat)
-  | [] => none
-  | x :: xs => some (minSN x xs, maxSN x xs)
-
-/-- On an empty cache the recomputation reads out of bounds (modelled as `none`). -/
-theorem updateMaxMin_empty : updateMaxMin [] = none := rfl
-
-/-- On a non-empty cache every stored sequence number lies between the computed min and max. -/
-theorem updateMaxMin_bounds (x : Nat) (xs : List Nat) :
-    ∀ y ∈ x :: xs, minSN x xs ≤ y ∧ y ≤ maxSN x xs := by
-  intro y hy
-  rcases List.mem_cons.mp hy with h | h
-  · rw [h]
-    exact ⟨minSN_le_start xs x, le_maxSN_start xs x⟩
-  · exact ⟨minSN_le_mem xs x y h, mem_le_maxSN xs x y h⟩
-
-/-- On a non-empty cache min ≤ max. -/
-theorem updateMaxMin_min_le_max (x : Nat) (xs : List Nat) : minSN x xs ≤ maxSN x xs :=
-  Nat.le_trans (minSN_le_start xs x) (le_maxSN_start xs x)
-
-/-- The computed min/max are attained by the first-element start when the cache is a singleton. -/
-theorem updateMaxMin_singleton (x : Nat) : updateMaxMin [x] = some (x, x) := rfl
-
--- § accessors
-/-- `get_seq_num_min` returns the stored field. -/
-theorem get_seq_num_min (c : Cache) : c.minSN = c.minSN := rfl
-
-/-- `get_seq_num_max` returns the stored field after an accepted add. -/
-theorem get_seq_num_max_after_add (c : Cache) (sn : Nat) (h : c.changes.length ≠ c.cap) :
-    (addChange c sn).1.maxSN = sn := add_sets_max c sn h
-
-end EinsteinOS.HistoryCache
-
-
-## FILE: /mnt/user-data/outputs/HistoryCacheSequenceIndex.lean
-/-!
-# MODULE: history_cache_sequence_index
-SOURCES: include/eprosimartps/HistoryCache.h
-The writer-side history: an ordered collection of cache changes indexed by sequence number,
-with lookup, insertion, removal (by change or by sequence number) and the minimum / maximum
-sequence number held.
-
-## Source semantics
-* `get_change(seq)` succeeds exactly when a change with that sequence number is stored, and then
-  yields that change.
-* `add_change` stores a change; a stored change is afterwards found by its sequence number.
-  moonds refuses a change whose sequence number is already present, so sequence numbers stay
-  unique.
-* `remove_change(seq)` (and `remove_change(change)`, which removes by the change's sequence
-  number) deletes the change with that number and keeps every other change.
-* `get_seq_num_min` / `get_seq_num_max` are the least / greatest stored sequence numbers, kept up
-  to date after every change (`updateMaxMinSeqNum`); every stored number lies between them, and
-  both bounds are themselves stored. An empty history has neither.
-* The history belongs to exactly one writer (`rtpswriter` back-reference).
-
-## Form template identifiers
-CacheChange_t → Change (seq, payload); HistoryCache → History (changes : List Change);
-get_change → History.get; add_change → History.add; remove_change(SequenceNumber_t) →
-History.removeSeq; remove_change(CacheChange_t) → History.removeChange; get_seq_num_min →
-History.minSeq; get_seq_num_max → History.maxSeq; updateMaxMinSeqNum → recomputed by
-minSeq / maxSeq on every call.
--/
-
-namespace MoonDDS.History
-
--- § Model
-
-/-- A cache change: sequence number and serialized payload. -/
-structure Change where
-  seq : Nat
-  payload : List Nat
-  deriving DecidableEq, Repr
-
-/-- The history cache: the stored changes in insertion order. -/
-structure History where
-  changes : List Change
-
-/-- Sequence numbers held by the history. -/
-def History.seqs (h : History) : List Nat := h.changes.map (·.seq)
-
-/-- `get_change`: the change with this sequence number, if any. -/
-def History.get (h : History) (s : Nat) : Option Change := h.changes.find? (·.seq == s)
-
-/-- `add_change`: store a change unless its sequence number is already used. -/
-def History.add (h : History) (c : Change) : Bool × History :=
-  if c.seq ∈ h.seqs then (false, h) else (true, ⟨h.changes ++ [c]⟩)
-
-/-- `remove_change(seq)`: delete changes with this sequence number. -/
-def History.removeSeq (h : History) (s : Nat) : Bool × History :=
-  if s ∈ h.seqs then (true, ⟨h.changes.filter (·.seq != s)⟩) else (false, h)
-
-/-- `remove_change(change)`: removal by the change's sequence number. -/
-def History.removeChange (h : History) (c : Change) : Bool × History := h.removeSeq c.seq
-
-/-- Least of a list of numbers. -/
-def minOpt : List Nat → Option Nat
-  | [] => none
-  | a :: l => match minOpt l with
-    | none => some a
-    | some m => some (min a m)
-
-/-- Greatest of a list of numbers. -/
-def maxOpt : List Nat → Option Nat
-  | [] => none
-  | a :: l => match maxOpt l with
-    | none => some a
-    | some m => some (max a m)
-
-/-- `get_seq_num_min`. -/
-def History.minSeq (h : History) : Option Nat := minOpt h.seqs
-
-/-- `get_seq_num_max`. -/
-def History.maxSeq (h : History) : Option Nat := maxOpt h.seqs
-
--- § Lookup
-
-/-- `get_change` returns a change carrying the requested sequence number. -/
-theorem get_seq {h : History} {s : Nat} {c : Change} (hg : h.get s = some c) : c.seq = s := by
-  have := List.find?_some hg; simpa using this
-
-/-- `get_change` returns a stored change. -/
-theorem get_mem {h : History} {s : Nat} {c : Change} (hg : h.get s = some c) : c ∈ h.changes :=
-  List.mem_of_find?_eq_some hg
-
-/-- `get_change` fails exactly when no stored change has that sequence number. -/
-theorem get_none_iff (h : History) (s : Nat) : h.get s = none ↔ s ∉ h.seqs := by
-  unfold History.get History.seqs
-  rw [List.find?_eq_none]
-  simp
-
--- § Insertion
-
-/-- Adding succeeds exactly when the sequence number is new. -/
-theorem add_ok_iff (h : History) (c : Change) : (h.add c).1 = true ↔ c.seq ∉ h.seqs := by
-  unfold History.add; split <;> simp_all
-
-/-- A refused add leaves the history unchanged. -/
-theorem add_refused (h : History) (c : Change) (hr : (h.add c).1 = false) : (h.add c).2 = h := by
-  unfold History.add at *; split at hr <;> simp_all
-
-/-- After a successful add the change is found by its sequence number. -/
-theorem add_then_get (h : History) (c : Change) (hn : c.seq ∉ h.seqs) :
-    (h.add c).2.get c.seq = some c := by
-  unfold History.add; rw [if_neg hn]
-  unfold History.get
-  rw [List.find?_append]
-  have : h.changes.find? (·.seq == c.seq) = none := (get_none_iff h c.seq).mpr hn
-  simp [this]
-
-/-- Adding keeps every previously stored change. -/
-theorem add_keeps (h : History) (c x : Change) (hx : x ∈ h.changes) : x ∈ (h.add c).2.changes := by
-  unfold History.add; split <;> simp [hx]
-
-/-- Adding keeps sequence numbers unique. -/
-theorem add_nodup (h : History) (c : Change) (hu : h.seqs.Nodup) : (h.add c).2.seqs.Nodup := by
-  unfold History.add; split
-  · exact hu
-  · rename_i hn
-    simp [History.seqs, List.nodup_append] at *
-    exact ⟨hu, fun a ha he => hn a ha he⟩
-
--- § Removal
-
-/-- Removal succeeds exactly when the sequence number is stored. -/
-theorem removeSeq_ok_iff (h : History) (s : Nat) : (h.removeSeq s).1 = true ↔ s ∈ h.seqs := by
-  unfold History.removeSeq; split <;> simp_all
-
-/-- After removal no change with that sequence number is found. -/
-theorem removeSeq_then_get (h : History) (s : Nat) : (h.removeSeq s).2.get s = none := by
-  unfold History.removeSeq; split
-  · unfold History.get; rw [List.find?_eq_none]; intro x hx; simp at hx ⊢; exact hx.2
-  · rename_i hn; exact (get_none_iff h s).mpr hn
-
-/-- Removal keeps every change with a different sequence number. -/
-theorem removeSeq_keeps (h : History) (s : Nat) (x : Change) (hx : x ∈ h.changes) (hs : x.seq ≠ s) :
-    x ∈ (h.removeSeq s).2.changes := by
-  unfold History.removeSeq; split <;> simp [hx, hs]
-
-/-- Removal never adds a change. -/
-theorem removeSeq_sub (h : History) (s : Nat) (x : Change) (hx : x ∈ (h.removeSeq s).2.changes) :
-    x ∈ h.changes := by
-  unfold History.removeSeq at hx; split at hx <;> simp_all
-
-/-- Removing a change is removing its sequence number. -/
-theorem removeChange_eq (h : History) (c : Change) : h.removeChange c = h.removeSeq c.seq := rfl
-
-/-- Add then remove of a fresh change restores the history. -/
-theorem add_remove (h : History) (c : Change) (hn : c.seq ∉ h.seqs) :
-    ((h.add c).2.removeSeq c.seq).2 = h := by
-  unfold History.add; rw [if_neg hn]
-  unfold History.removeSeq
-  have hin : c.seq ∈ History.seqs ⟨h.changes ++ [c]⟩ := by simp [History.seqs]
-  rw [if_pos hin]
-  have hf : h.changes.filter (·.seq != c.seq) = h.changes := by
-    rw [List.filter_eq_self]; intro x hx
-    have : x.seq ≠ c.seq := fun he => hn (by simp [History.seqs]; exact ⟨x, hx, he⟩)
-    simp [this]
-  simp [List.filter_append, hf]
-
--- § Minimum and maximum sequence numbers
-
-/-- The minimum is at most every stored number. -/
-theorem minOpt_le : ∀ (l : List Nat) (m x : Nat), minOpt l = some m → x ∈ l → m ≤ x := by
-  intro l; induction l with
-  | nil => intro m x h; simp [minOpt] at h
-  | cons a t ih =>
-    intro m x h hx
-    simp only [minOpt] at h
-    cases ht : minOpt t with
-    | none =>
-      rw [ht] at h; simp at h; subst h
-      cases hx with
-      | head => exact Nat.le_refl _
-      | tail _ hm => cases t with
-        | nil => cases hm
-        | cons b t' => simp [minOpt] at ht; split at ht <;> simp at ht
-    | some k =>
-      rw [ht] at h; simp at h; subst h
-      cases hx with
-      | head => exact Nat.min_le_left _ _
-      | tail _ hm => exact Nat.le_trans (Nat.min_le_right _ _) (ih k x ht hm)
-
-/-- The maximum is at least every stored number. -/
-theorem le_maxOpt : ∀ (l : List Nat) (m x : Nat), maxOpt l = some m → x ∈ l → x ≤ m := by
-  intro l; induction l with
-  | nil => intro m x h; simp [maxOpt] at h
-  | cons a t ih =>
-    intro m x h hx
-    simp only [maxOpt] at h
-    cases ht : maxOpt t with
-    | none =>
-      rw [ht] at h; simp at h; subst h
-      cases hx with
-      | head => exact Nat.le_refl _
-      | tail _ hm => cases t with
-        | nil => cases hm
-        | cons b t' => simp [maxOpt] at ht; split at ht <;> simp at ht
-    | some k =>
-      rw [ht] at h; simp at h; subst h
-      cases hx with
-      | head => exact Nat.le_max_left _ _
-      | tail _ hm => exact Nat.le_trans (ih k x ht hm) (Nat.le_max_right _ _)
-
-/-- The minimum is itself stored. -/
-theorem minOpt_mem : ∀ (l : List Nat) (m : Nat), minOpt l = some m → m ∈ l := by
-  intro l; induction l with
-  | nil => intro m h; simp [minOpt] at h
-  | cons a t ih =>
-    intro m h; simp only [minOpt] at h
-    cases ht : minOpt t with
-    | none => rw [ht] at h; simp at h; simp [h]
-    | some k =>
-      rw [ht] at h; simp at h; subst h
-      rcases Nat.le_total a k with hle | hle
-      · simp [Nat.min_eq_left hle]
-      · rw [Nat.min_eq_right hle]; exact List.mem_cons_of_mem _ (ih k ht)
-
-/-- The maximum is itself stored. -/
-theorem maxOpt_mem : ∀ (l : List Nat) (m : Nat), maxOpt l = some m → m ∈ l := by
-  intro l; induction l with
-  | nil => intro m h; simp [maxOpt] at h
-  | cons a t ih =>
-    intro m h; simp only [maxOpt] at h
-    cases ht : maxOpt t with
-    | none => rw [ht] at h; simp at h; simp [h]
-    | some k =>
-      rw [ht] at h; simp at h; subst h
-      rcases Nat.le_total a k with hle | hle
-      · rw [Nat.max_eq_right hle]; exact List.mem_cons_of_mem _ (ih k ht)
-      · simp [Nat.max_eq_left hle]
-
-/-- The extremes exist exactly when the list is nonempty. -/
-theorem minOpt_none_iff (l : List Nat) : minOpt l = none ↔ l = [] := by
-  cases l with
-  | nil => simp [minOpt]
-  | cons a t => simp only [minOpt]; split <;> simp
-
-/-- The maximum exists exactly when the list is nonempty. -/
-theorem maxOpt_none_iff (l : List Nat) : maxOpt l = none ↔ l = [] := by
-  cases l with
-  | nil => simp [maxOpt]
-  | cons a t => simp only [maxOpt]; split <;> simp
-
-/-- Every stored sequence number lies between `get_seq_num_min` and `get_seq_num_max`. -/
-theorem seq_between (h : History) (lo hi s : Nat) (hl : h.minSeq = some lo) (hh : h.maxSeq = some hi)
-    (hs : s ∈ h.seqs) : lo ≤ s ∧ s ≤ hi :=
-  ⟨minOpt_le _ _ _ hl hs, le_maxOpt _ _ _ hh hs⟩
-
-/-- Both bounds are sequence numbers of stored changes, hence retrievable by `get_change`. -/
-theorem bounds_retrievable (h : History) (lo hi : Nat) (hl : h.minSeq = some lo)
-    (hh : h.maxSeq = some hi) : (h.get lo).isSome ∧ (h.get hi).isSome := by
-  have h1 := minOpt_mem _ _ hl
-  have h2 := maxOpt_mem _ _ hh
-  constructor
-  · cases hg : h.get lo with
-    | none => exact absurd h1 ((get_none_iff h lo).mp hg)
-    | some _ => rfl
-  · cases hg : h.get hi with
-    | none => exact absurd h2 ((get_none_iff h hi).mp hg)
-    | some _ => rfl
-
-/-- An empty history has no minimum and no maximum. -/
-theorem empty_bounds : (History.mk []).minSeq = none ∧ (History.mk []).maxSeq = none := ⟨rfl, rfl⟩
-
-/-- The minimum never exceeds the maximum. -/
-theorem min_le_max (h : History) (lo hi : Nat) (hl : h.minSeq = some lo) (hh : h.maxSeq = some hi) :
-    lo ≤ hi :=
-  le_maxOpt _ _ _ hh (minOpt_mem _ _ hl)
-
-/-- After adding a change its number is within the updated bounds (bounds are kept current). -/
-theorem add_within_bounds (h : History) (c : Change) (hn : c.seq ∉ h.seqs) (lo hi : Nat)
-    (hl : (h.add c).2.minSeq = some lo) (hh : (h.add c).2.maxSeq = some hi) :
-    lo ≤ c.seq ∧ c.seq ≤ hi := by
-  apply seq_between _ lo hi c.seq hl hh
-  unfold History.add; rw [if_neg hn]; simp [History.seqs]
-
--- § Ownership
-
-/-- A history paired with the writer that owns it (`rtpswriter`). -/
-structure OwnedHistory (W : Type) where
-  owner : W
-  hist : History
-
-/-- Changing the stored changes never changes the owning writer. -/
-theorem owner_stable {W : Type} (o : OwnedHistory W) (c : Change) :
-    ({ o with hist := (o.hist.add c).2 } : OwnedHistory W).owner = o.owner := rfl
-
-end MoonDDS.History
-
-
 ## FILE: /mnt/user-data/outputs/MessageReceiverInterpreterState.lean
 /-!
 # MODULE: message_receiver_interpreter_state
@@ -2250,184 +1712,6 @@ theorem process_starts_from_reset (me : Prefix) (b : List Nat) (subs : List Subm
 end MoonDDS.Receiver
 
 
-## FILE: /mnt/user-data/outputs/ParticipantEntityRegistry.lean
-/-!
-# MODULE: participant_entity_registry
-SOURCES: include/eprosimartps/Participant.h
-The RTPS participant owns its writers, readers and listen threads, assigns endpoint ids
-from a counter, and shares one listen thread per locator. Only the header is in scope, so
-this module models the contract its declarations fix (the .cpp is not among the sources).
-
-## Source semantics
-[S1] A new participant has no writers, no readers, no listen threads and id counter 0.
-[S2] Creating a stateless writer assigns it the next counter value, appends it to the writer list, and returns true.
-[S3] Endpoint ids handed out by one participant are pairwise distinct.
-[S4] Assigning an endpoint to listen threads gives every one of its locators a listen thread, creating one (`addNewListenThread`) only for a locator that has none yet.
-[S5] Listen threads stay one per locator, and existing threads are never dropped by endpoint creation.
-[S6] `removeEndpoint` removes a registered writer or reader and returns true; for an unknown endpoint it returns false and changes nothing.
-[S7] Writers sharing a locator list share its listen threads: creating several with the same locators leaves exactly one thread per distinct locator.
-
-## Form template identifiers
-Participant → P; writerList → P.writers; readerList → P.readers;
-threadListenList (keyed by Locator_t) → P.threads; IdCounter → P.idCounter;
-createStatelessWriter → createWriter; assignEnpointToListenThreads → assignThreads;
-addNewListenThread → addThread; removeEndpoint → removeEndpoint.
--/
-
-namespace ParticipantEntityRegistry
-
-abbrev Loc := Nat
-
-structure P where
-  writers : List Nat
-  readers : List Nat
-  threads : List Loc
-  idCounter : Nat
-  deriving DecidableEq, Repr
-
-def newP : P := ⟨[], [], [], 0⟩
-
-def addThread (ts : List Loc) (l : Loc) : List Loc := if l ∈ ts then ts else ts ++ [l]
-
-def assignThreads (ts : List Loc) (ls : List Loc) : List Loc := ls.foldl addThread ts
-
-def createWriter (p : P) (ls : List Loc) : Bool × Nat × P :=
-  let id := p.idCounter + 1
-  (true, id, { p with writers := p.writers ++ [id], threads := assignThreads p.threads ls,
-                      idCounter := id })
-
-def removeEndpoint (p : P) (e : Nat) : Bool × P :=
-  if e ∈ p.writers then (true, { p with writers := p.writers.erase e })
-  else if e ∈ p.readers then (true, { p with readers := p.readers.erase e })
-  else (false, p)
-
--- § construction
-
-/-- [S1] A new participant is empty with counter 0. -/
-theorem newP_empty : newP.writers = [] ∧ newP.readers = [] ∧ newP.threads = [] ∧ newP.idCounter = 0 :=
-  ⟨rfl, rfl, rfl, rfl⟩
-
--- § createStatelessWriter
-
-/-- [S2] Creating a writer returns true, assigns the next id and appends it. -/
-theorem createWriter_spec (p : P) (ls : List Loc) :
-    (createWriter p ls).1 = true ∧ (createWriter p ls).2.1 = p.idCounter + 1 ∧
-    (createWriter p ls).2.2.writers = p.writers ++ [p.idCounter + 1] := ⟨rfl, rfl, rfl⟩
-
-/-- Every registered writer id is at most the counter. -/
-def IdsBounded (p : P) : Prop := ∀ x ∈ p.writers, x ≤ p.idCounter
-
-theorem createWriter_bounded (p : P) (ls : List Loc) (h : IdsBounded p) :
-    IdsBounded (createWriter p ls).2.2 := by
-  intro x hx
-  simp only [createWriter, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
-  rcases hx with hx | hx
-  · have := h x hx; simp only [createWriter]; omega
-  · simp [createWriter, hx]
-
-/-- [S3] The new id differs from every id already registered. -/
-theorem createWriter_fresh (p : P) (ls : List Loc) (h : IdsBounded p) :
-    (createWriter p ls).2.1 ∉ p.writers := by
-  intro hm
-  have hle := h _ hm
-  change p.idCounter + 1 ≤ p.idCounter at hle
-  omega
-
-/-- [S3] Writer ids stay pairwise distinct. -/
-theorem createWriter_nodup (p : P) (ls : List Loc) (h : IdsBounded p) (hn : p.writers.Nodup) :
-    (createWriter p ls).2.2.writers.Nodup := by
-  simp only [createWriter]
-  rw [List.nodup_append]
-  refine ⟨hn, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, ?_⟩
-  intro x hx y hy he
-  have := h x hx; simp at hy; omega
-
--- § listen threads
-
-theorem addThread_mem (ts : List Loc) (l x : Loc) : x ∈ addThread ts l ↔ x ∈ ts ∨ x = l := by
-  unfold addThread; split <;> simp_all
-
-theorem assignThreads_mem (ts ls : List Loc) (x : Loc) :
-    x ∈ assignThreads ts ls ↔ x ∈ ts ∨ x ∈ ls := by
-  induction ls generalizing ts with
-  | nil => simp [assignThreads]
-  | cons l ls ih =>
-    simp only [assignThreads, List.foldl_cons] at *
-    rw [ih, addThread_mem]; simp [or_assoc, or_comm (a := x = l)]
-
-/-- [S4] After assignment every locator of the endpoint has a listen thread. -/
-theorem assign_covers (ts ls : List Loc) : ∀ l ∈ ls, l ∈ assignThreads ts ls :=
-  fun l hl => (assignThreads_mem ts ls l).2 (Or.inr hl)
-
-/-- [S4] A new thread is created only for a locator that has none. -/
-theorem addThread_existing (ts : List Loc) (l : Loc) (h : l ∈ ts) : addThread ts l = ts := by
-  simp [addThread, h]
-
-/-- [S4] For a locator without a thread, exactly one thread is added. -/
-theorem addThread_new (ts : List Loc) (l : Loc) (h : l ∉ ts) : addThread ts l = ts ++ [l] := by
-  simp [addThread, h]
-
-theorem addThread_nodup (ts : List Loc) (l : Loc) (h : ts.Nodup) : (addThread ts l).Nodup := by
-  unfold addThread; split
-  · exact h
-  · rename_i hl
-    rw [List.nodup_append]
-    exact ⟨h, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, by
-      intro x hx y hy; simp at hy; subst hy; intro he; subst he; exact hl hx⟩
-
-/-- [S5] Listen threads stay one per locator. -/
-theorem assign_nodup (ts ls : List Loc) (h : ts.Nodup) : (assignThreads ts ls).Nodup := by
-  induction ls generalizing ts with
-  | nil => exact h
-  | cons l ls ih => exact ih _ (addThread_nodup ts l h)
-
-/-- [S5] Creating a writer never drops an existing listen thread. -/
-theorem createWriter_keeps_threads (p : P) (ls : List Loc) :
-    ∀ t ∈ p.threads, t ∈ (createWriter p ls).2.2.threads :=
-  fun t ht => (assignThreads_mem _ _ t).2 (Or.inl ht)
-
--- § removeEndpoint
-
-/-- [S6] Removing a registered writer returns true and erases it. -/
-theorem remove_writer (p : P) (e : Nat) (h : e ∈ p.writers) :
-    removeEndpoint p e = (true, { p with writers := p.writers.erase e }) := by
-  simp [removeEndpoint, h]
-
-/-- [S6] Removing a registered reader (not a writer) returns true and erases it. -/
-theorem remove_reader (p : P) (e : Nat) (hw : e ∉ p.writers) (h : e ∈ p.readers) :
-    removeEndpoint p e = (true, { p with readers := p.readers.erase e }) := by
-  simp [removeEndpoint, hw, h]
-
-/-- [S6] Removing an unknown endpoint returns false and changes nothing. -/
-theorem remove_unknown (p : P) (e : Nat) (hw : e ∉ p.writers) (hr : e ∉ p.readers) :
-    removeEndpoint p e = (false, p) := by
-  simp [removeEndpoint, hw, hr]
-
--- § shared locators
-
-/-- [S7] Three writers (no locators, then twice the same one) leave exactly one thread. -/
-theorem three_writers_one_thread :
-    let p1 := (createWriter newP []).2.2
-    let p2 := (createWriter p1 [2222]).2.2
-    let p3 := (createWriter p2 [2222]).2.2
-    p3.threads = [2222] ∧ p3.writers = [1, 2, 3] := by decide
-
-/-- [S7] Re-assigning the same locators adds no thread. -/
-theorem assign_again (ts ls : List Loc) :
-    assignThreads (assignThreads ts ls) ls = assignThreads ts ls := by
-  suffices ∀ us, (∀ l ∈ ls, l ∈ us) → assignThreads us ls = us from
-    this _ (assign_covers ts ls)
-  intro us hus
-  induction ls with
-  | nil => rfl
-  | cons l ls ih =>
-    simp only [assignThreads, List.foldl_cons] at *
-    rw [addThread_existing _ _ (hus l (by simp))]
-    exact ih (fun x hx => hus x (by simp [hx]))
-
-end ParticipantEntityRegistry
-
-
 ## FILE: /mnt/user-data/outputs/ParticipantTestBuild.lean
 /-!
 # MODULE: participant_test_build
@@ -2652,330 +1936,6 @@ theorem includeDeps_spec : includeDeps ["clean"] = false ∧ includeDeps ["Parti
   decide
 
 end ParticipantTestBuild
-
-
-## FILE: /mnt/user-data/outputs/ParticipantTestChecks.lean
-/-!
-# MODULE: participant_test_checks
-SOURCES: utils/pcTests/ParticipantTest/ParticipantTest.cpp
-The smoke test builds a participant, checks its protocol version and vendor id, and
-creates three stateless writers (one with default locators, two sharing one UDPv4 locator).
-
-## Source semantics
-[S1] The protocol-version check passes exactly when the version is 2.1.
-[S2] The vendor-id check passes exactly when both vendor-id bytes are 0x2A.
-[S3] `checkParticipant` returns true whatever the checks find, so the test cannot fail on them (the port's test must return the accumulated result instead).
-[S4] The accumulated result (hres) is true exactly when both checks pass.
-[S5] The writer parameters are history size 2, push mode on, and all four periods 1 s with fraction 0.
-[S6] The shared locator is UDPv4 (kind 1), port 2222, address 192.168.1.74 stored in the last four of the 16 address bytes, the first twelve zero.
-[S7] The default endianness is chosen from the platform macro; with neither macro defined there is no choice (the file does not compile), so the port must derive it from the compiler.
-[S8] The second and third writers share one locator list, so they need one listen thread between them.
-
-## Form template identifiers
-checkParticipant → checkParticipant; hres → hres; result_print → (output only, not modelled);
-WriterParams_t → Params; Duration_t → Duration; Locator_t → Locator; set_IP4_address → setIP4;
-LOCATOR_KIND_UDPv4 → kindUDPv4; DEFAULT_ENDIAN → defaultEndian.
--/
-
-namespace ParticipantTestChecks
-
-structure PState where
-  major : Nat
-  minor : Nat
-  vendor0 : Nat
-  vendor1 : Nat
-
-def versionOk (p : PState) : Bool := p.major == 2 && p.minor == 1
-def vendorOk (p : PState) : Bool := p.vendor0 == 0x2A && p.vendor1 == 0x2A
-
-/-- The source's accumulated result. -/
-def hres (p : PState) : Bool := versionOk p && vendorOk p
-
-/-- The source's return value: the literal `true`. -/
-def checkParticipant (_p : PState) : Bool := true
-
--- § checks
-
-/-- [S1] The version check passes iff the version is 2.1. -/
-theorem versionOk_iff (p : PState) : versionOk p = true ↔ p.major = 2 ∧ p.minor = 1 := by
-  simp [versionOk]
-
-/-- [S2] The vendor check passes iff both bytes are 0x2A. -/
-theorem vendorOk_iff (p : PState) : vendorOk p = true ↔ p.vendor0 = 0x2A ∧ p.vendor1 = 0x2A := by
-  simp [vendorOk]
-
-/-- [S3] `checkParticipant` returns true even when every check fails. -/
-theorem checkParticipant_always (p : PState) : checkParticipant p = true := rfl
-
-/-- [S3] Concretely, a wrong version and vendor still "pass". -/
-theorem checkParticipant_ignores_failure :
-    hres ⟨1, 0, 0, 0⟩ = false ∧ checkParticipant ⟨1, 0, 0, 0⟩ = true := ⟨rfl, rfl⟩
-
-/-- [S4] hres is true iff both checks pass. -/
-theorem hres_iff (p : PState) :
-    hres p = true ↔ (p.major = 2 ∧ p.minor = 1) ∧ (p.vendor0 = 0x2A ∧ p.vendor1 = 0x2A) := by
-  simp [hres, versionOk, vendorOk, and_assoc]
-
--- § fixtures
-
-structure Duration where
-  seconds : Nat
-  fraction : Nat
-  deriving DecidableEq
-
-structure Params where
-  historySize : Nat
-  pushMode : Bool
-  resend : Duration
-  heartbeat : Duration
-  nackResponse : Duration
-  nackSuppression : Duration
-
-def oneSec : Duration := ⟨1, 0⟩
-def testParams : Params := ⟨2, true, oneSec, oneSec, oneSec, oneSec⟩
-
-/-- [S5] The writer parameters used by the test. -/
-theorem testParams_spec :
-    testParams.historySize = 2 ∧ testParams.pushMode = true ∧
-    testParams.resend = ⟨1, 0⟩ ∧ testParams.heartbeat = ⟨1, 0⟩ ∧
-    testParams.nackResponse = ⟨1, 0⟩ ∧ testParams.nackSuppression = ⟨1, 0⟩ := by decide
-
-structure Locator where
-  kind : Nat
-  port : Nat
-  address : List Nat
-  deriving DecidableEq
-
-def kindUDPv4 : Nat := 1
-
-def setIP4 (l : Locator) (a b c d : Nat) : Locator :=
-  { l with address := List.replicate 12 0 ++ [a, b, c, d] }
-
-def testLocator : Locator := setIP4 ⟨kindUDPv4, 2222, List.replicate 16 0⟩ 192 168 1 74
-
-/-- [S6] The test locator: kind 1, port 2222, 16 bytes, twelve zeros then 192.168.1.74. -/
-theorem testLocator_spec :
-    testLocator.kind = 1 ∧ testLocator.port = 2222 ∧ testLocator.address.length = 16 ∧
-    testLocator.address.take 12 = List.replicate 12 0 ∧
-    testLocator.address.drop 12 = [192, 168, 1, 74] := by decide
-
-/-- [S6] `setIP4` always yields a 16-byte address ending in the four given bytes. -/
-theorem setIP4_spec (l : Locator) (a b c d : Nat) :
-    (setIP4 l a b c d).address.length = 16 ∧ (setIP4 l a b c d).address.drop 12 = [a, b, c, d] := by
-  simp [setIP4]
-
--- § endianness
-
-inductive Endianness | little | big
-  deriving DecidableEq
-
-/-- The source's preprocessor choice; `none` means `DEFAULT_ENDIAN` is left undefined. -/
-def defaultEndian (littleMacro bigMacro : Bool) : Option Endianness :=
-  if littleMacro then some .little else if bigMacro then some .big else none
-
-/-- [S7] The choice follows the macros, and is missing when neither is defined. -/
-theorem defaultEndian_spec :
-    defaultEndian true false = some .little ∧ defaultEndian false true = some .big ∧
-    defaultEndian false false = none := ⟨rfl, rfl, rfl⟩
-
-/-- [S7] A choice exists iff at least one macro is defined. -/
-theorem defaultEndian_defined (l b : Bool) : (defaultEndian l b).isSome = (l || b) := by
-  cases l <;> cases b <;> rfl
-
--- § shared listen thread
-
-def distinct : List Nat → List Nat
-  | [] => []
-  | x :: xs => if x ∈ distinct xs then distinct xs else x :: distinct xs
-
-/-- [S8] The locator ports of writers 2 and 3 need one listen thread between them. -/
-theorem writers_share_thread : (distinct [testLocator.port, testLocator.port]).length = 1 := by
-  decide
-
-end ParticipantTestChecks
-
-
-## FILE: /mnt/user-data/outputs/ReaderLocator.lean
-/-!
-# MODULE: reader_locator
-SOURCES: src/cpp/ReaderLocator.cpp
-The per-locator bookkeeping of a stateless writer: the lists of requested and unsent changes, the
-"next change" selection, replacement of the requested set, and removal of one entry.
-
-## Source semantics
-* `ReaderLocator(a_locator, expectsQos)` stores the locator and the inline-QoS flag; both change
-  lists start empty.
-* `next_requested_change` / `next_unsent_change` return false on an empty list and true otherwise.
-  The scan starts with the first element's sequence number as minimum and updates the pointer only
-  when it meets a strictly smaller sequence number. The pointer parameter is passed by value, so
-  the caller never sees the assignment.
-* `requested_changes_set(seqs, history)` clears the list and then pushes one pointer per requested
-  sequence number (even when the history has no such change).
-* `remove_requested_change` / `remove_unsent_change` erase the first entry equal to the argument
-  and return true, or return false when absent.
-
-## Form template identifiers
-ReaderLocator -> reader_locator; requested_changes -> requested_list; unsent_changes -> unsent_list;
-next_*_change -> select_next_change; remove_*_change -> remove_entry.
--/
-
-namespace EinsteinOS.ReaderLocator
-
--- § state
-structure RL where
-  locator : Nat
-  expectsInlineQos : Bool
-  requested : List Nat
-  unsent : List Nat
-
-/-- `ReaderLocator(a_locator, expectsQos)`. -/
-def RL.create (loc : Nat) (q : Bool) : RL :=
-  { locator := loc, expectsInlineQos := q, requested := [], unsent := [] }
-
-/-- The constructor stores the locator. -/
-theorem create_locator (loc : Nat) (q : Bool) : (RL.create loc q).locator = loc := rfl
-/-- The constructor stores the inline-QoS flag. -/
-theorem create_expects (loc : Nat) (q : Bool) : (RL.create loc q).expectsInlineQos = q := rfl
-/-- The requested list starts empty. -/
-theorem create_requested_empty (loc : Nat) (q : Bool) : (RL.create loc q).requested = [] := rfl
-/-- The unsent list starts empty. -/
-theorem create_unsent_empty (loc : Nat) (q : Bool) : (RL.create loc q).unsent = [] := rfl
-
--- § min scan
-/-- The source's loop: the pointer is reassigned only on a strictly smaller sequence number. -/
-def scan : Nat → Option Nat → List Nat → Option Nat
-  | _, p, [] => p
-  | m, p, x :: xs => if m > x then scan x (some x) xs else scan m p xs
-
-/-- Once the pointer is set it stays set. -/
-theorem scan_some_ne : ∀ (xs : List Nat) (m p : Nat), ∃ q, scan m (some p) xs = some q
-  | [], _, p => ⟨p, rfl⟩
-  | x :: xs, m, p => by
-    by_cases hc : m > x
-    · simp only [scan, if_pos hc]
-      exact scan_some_ne xs x x
-    · simp only [scan, if_neg hc]
-      exact scan_some_ne xs m p
-
-/-- If the pointer was never assigned, the starting element was already minimal. -/
-theorem scan_none :
-    ∀ (xs : List Nat) (m : Nat), scan m none xs = none → ∀ y ∈ xs, m ≤ y
-  | [], _, _, y, hy => by simp at hy
-  | x :: xs, m, h, y, hy => by
-    by_cases hc : m > x
-    · simp only [scan, if_pos hc] at h
-      obtain ⟨q, hq⟩ := scan_some_ne xs x x
-      rw [hq] at h
-      simp at h
-    · simp only [scan, if_neg hc] at h
-      have hmx : m ≤ x := by omega
-      rcases List.mem_cons.mp hy with h1 | h1
-      · rw [h1]
-        exact hmx
-      · exact scan_none xs m h y h1
-
-/-- A singleton list never reassigns the pointer. -/
-theorem scan_singleton (x : Nat) : scan x none [x] = none := by
-  simp [scan]
-
--- § next change
-/-- `next_*_change`: (return value, pointer assigned inside the callee). -/
-def nextChange : List Nat → Bool × Option Nat
-  | [] => (false, none)
-  | x :: xs => (true, scan x none (x :: xs))
-
-/-- Empty list ⇒ false. -/
-theorem next_empty : (nextChange []).1 = false := rfl
-
-/-- Non-empty list ⇒ true. -/
-theorem next_nonempty (x : Nat) (xs : List Nat) : (nextChange (x :: xs)).1 = true := rfl
-
-/-- The return value is true exactly when the list is non-empty. -/
-theorem next_true_iff (l : List Nat) : (nextChange l).1 = true ↔ l ≠ [] := by
-  cases l <;> simp [nextChange]
-
-/-- Nothing is assigned for an empty list. -/
-theorem next_empty_no_pointer : (nextChange []).2 = none := rfl
-
-/-- The caller's pointer is unchanged: it was passed by value. -/
-def callerPointerAfter (before : Option Nat) (_ : Bool × Option Nat) : Option Nat := before
-
-theorem caller_pointer_unchanged (before : Option Nat) (r : Bool × Option Nat) :
-    callerPointerAfter before r = before := rfl
-
--- § requested_changes_set
-/-- `requested_changes_set`: replace the list by one entry per requested sequence number. -/
-def setRequested (rl : RL) (seqs : List Nat) : RL := { rl with requested := seqs }
-
-/-- The requested list becomes exactly the new sequence numbers (old content cleared). -/
-theorem set_requested_content (rl : RL) (seqs : List Nat) :
-    (setRequested rl seqs).requested = seqs := rfl
-
-/-- One entry is pushed per requested sequence number. -/
-theorem set_requested_length (rl : RL) (seqs : List Nat) :
-    (setRequested rl seqs).requested.length = seqs.length := rfl
-
-/-- The old requested content is irrelevant to the result. -/
-theorem set_requested_forgets_old (rl : RL) (old seqs : List Nat) :
-    (setRequested { rl with requested := old } seqs).requested =
-      (setRequested rl seqs).requested := rfl
-
-/-- The unsent list and locator are untouched. -/
-theorem set_requested_keeps_rest (rl : RL) (seqs : List Nat) :
-    (setRequested rl seqs).unsent = rl.unsent ∧ (setRequested rl seqs).locator = rl.locator :=
-  ⟨rfl, rfl⟩
-
--- § removal
-/-- Erase the first match; the Boolean is the return value. -/
-def removeOne : Nat → List Nat → Bool × List Nat
-  | _, [] => (false, [])
-  | s, x :: xs =>
-    if x = s then (true, xs)
-    else ((removeOne s xs).1, x :: (removeOne s xs).2)
-
-/-- Removing from an empty list returns false. -/
-theorem remove_empty (s : Nat) : removeOne s [] = (false, []) := rfl
-
-/-- Removing the head returns true and drops it. -/
-theorem remove_head (s : Nat) (xs : List Nat) : removeOne s (s :: xs) = (true, xs) := by
-  simp [removeOne]
-
-/-- A failed removal leaves the list unchanged. -/
-theorem remove_false_unchanged :
-    ∀ (l : List Nat) (s : Nat), (removeOne s l).1 = false → (removeOne s l).2 = l
-  | [], _, _ => rfl
-  | x :: xs, s, h => by
-    by_cases hx : x = s
-    · simp [removeOne, hx] at h
-    · simp only [removeOne, if_neg hx] at h ⊢
-      rw [remove_false_unchanged xs s h]
-
-/-- A successful removal shrinks the list by one. -/
-theorem remove_true_shrinks :
-    ∀ (l : List Nat) (s : Nat), (removeOne s l).1 = true → l.length = (removeOne s l).2.length + 1
-  | [], s, h => by simp [removeOne] at h
-  | x :: xs, s, h => by
-    by_cases hx : x = s
-    · simp [removeOne, hx]
-    · simp only [removeOne, if_neg hx] at h ⊢
-      have := remove_true_shrinks xs s h
-      simp only [List.length_cons]
-      omega
-
-/-- Removal of a value not in the list fails. -/
-theorem remove_absent_false :
-    ∀ (l : List Nat) (s : Nat), s ∉ l → (removeOne s l).1 = false
-  | [], _, _ => rfl
-  | x :: xs, s, h => by
-    have hx : ¬ x = s := by
-      intro e
-      apply h
-      simp [e]
-    have hxs : s ∉ xs := fun h' => h (by simp [h'])
-    simp only [removeOne, if_neg hx]
-    exact remove_absent_false xs s hxs
-
-end EinsteinOS.ReaderLocator
 
 
 ## FILE: /mnt/user-data/outputs/ReleaseBuildMakefile.lean
@@ -3307,712 +2267,2081 @@ theorem sentence_statement_17 : (type_of% @other_goal_empty) := @other_goal_empt
 end MoonDDS.ReleaseMakefile
 
 
-## FILE: /mnt/user-data/outputs/RtpsMessageWireFormat.lean
+
+
+## FILE: /mnt/user-data/outputs/CdrMessageCodec.lean
 /-!
-# MODULE: rtps_message_wire_format
-SOURCES: include/eprosimartps/common/rtps_messages.h, include/eprosimartps/CDRMessage.h, include/eprosimartps/CDRMessageCreator.h
-Byte-level contract of an RTPS message as moonds must produce and parse it: the bounded
-CDR byte buffer with a read cursor, the primitive add/read operations, the submessage id
-table, and the sizes of the message header, submessage header and the DATA / HEARTBEAT /
-ACKNACK / GAP submessages built by the message creator.
+# MODULE: cdr_message_codec
+SOURCES: include/eprosimartps/CDRMessage.h
+Byte-level model of the static CDRMessage helpers: initialise a message buffer, append data
+(optionally reversed, depending on endianness), and read it back.
 
 ## Source semantics
-* A CDR message is a byte buffer with a write length, a read position, a maximum size and an
-  endianness; a fresh message is empty, positioned at 0 and big-endian.
-* Every `add*` operation appends bytes at the end and fails, leaving nothing changed, when the
-  result would exceed the maximum size; it never moves the read position.
-* Every `read*` operation takes bytes at the read position, advances it by exactly the number
-  of bytes taken, and fails when fewer bytes remain.
-* `addDataReversed` / `readDataReversed` are the byte-order-swapped variants; a little-endian
-  integer is the reverse of its big-endian encoding.
-* Submessage ids are the RTPS 2.x octet constants (PAD 0x01 … DATA_FRAG 0x16); they are pairwise
-  distinct, fit in one octet, and any other octet is an unknown submessage.
-* The RTPS header is 20 bytes: "RTPS", protocol version (2), vendor id (2), GUID prefix (12);
-  a default header carries the unknown vendor id 0.0.
-* A submessage header is 4 bytes: id, flags, 16-bit length; flag bit 0 is the endianness flag.
-* A sequence number travels as a signed high word and an unsigned low word.
-* The source copy constructor of the message struct copies the metadata but not the bytes
-  (it allocates a fresh, uninitialised buffer); moonds' copy must copy the bytes too.
+* A message is a bounded byte buffer with a write length, a read position and an endianness flag.
+* Every `add*` either appends exactly the encoded bytes (and returns true) or fails without effect
+  (buffer would exceed `max_size`).
+* Multi-byte integers are written through `addData` (big endian) or `addDataReversed` (little endian).
+* `read*` consume bytes from `pos` and fail at end of message.
 
 ## Form template identifiers
-CDRMessage_t → CdrMsg; CDRMessage::initCDRMsg → CdrMsg.init; addData / addDataReversed /
-addOctet / addUInt16 / addUInt32 / appendMsg → CdrMsg.addData / addDataReversed / addOctet /
-addUInt16 / addUInt32 / appendMsg; readData / readDataReversed / readUInt16 / readUInt32 →
-CdrMsg.readData / readDataReversed / readUInt16 / readUInt32; Endianness_t → Endian;
-submessage #defines → SubmsgKind; Header_t → headerBytes; SubmessageHeader_t → submsgHeaderBytes;
-SequenceNumber_t → snSplit / snJoin; SequenceNumberSet_t → snSetSize;
-CDRMessageCreator::createSubmessageData / Heartbeat / Acknack / Gap → dataBodySize /
-heartbeatBodySize / acknackBodySize / gapBodySize; createMessageData → messageDataSize.
+CDRMessage_t -> Msg ; octet -> Nat (0..255) ; addData/addDataReversed -> addData/addDataReversed ;
+addUInt16/addUInt32/addInt32/addInt64 -> addUInt16/addUInt32/addInt32/addInt64 ;
+addSequenceNumber -> addSequenceNumber ; readData/readOctet -> readData/readOctet ;
+initCDRMsg -> initCDRMsg ; appendMsg -> appendMsg
 -/
 
-namespace MoonDDS.RtpsWire
+namespace CdrMessageCodec
 
--- § Submessage kinds
-
-/-- The RTPS submessage kinds named in `rtps_messages.h`. -/
-inductive SubmsgKind
-  | pad | acknack | heartbeat | gap | infoTs | infoSrc | infoReplyIp4 | infoDst | infoReply
-  | nackFrag | heartbeatFrag | data | dataFrag
-  deriving DecidableEq, Repr
-
-/-- The octet id of each submessage kind. -/
-def SubmsgKind.id : SubmsgKind → Nat
-  | .pad => 0x01 | .acknack => 0x06 | .heartbeat => 0x07 | .gap => 0x08 | .infoTs => 0x09
-  | .infoSrc => 0x0c | .infoReplyIp4 => 0x0d | .infoDst => 0x0e | .infoReply => 0x0f
-  | .nackFrag => 0x12 | .heartbeatFrag => 0x13 | .data => 0x15 | .dataFrag => 0x16
-
-/-- All submessage kinds. -/
-def SubmsgKind.all : List SubmsgKind :=
-  [.pad, .acknack, .heartbeat, .gap, .infoTs, .infoSrc, .infoReplyIp4, .infoDst, .infoReply,
-   .nackFrag, .heartbeatFrag, .data, .dataFrag]
-
-/-- Decoding an octet to a submessage kind; `none` means an unknown submessage. -/
-def SubmsgKind.ofId (n : Nat) : Option SubmsgKind := SubmsgKind.all.find? (·.id == n)
-
-/-- Distinct submessage kinds have distinct ids. -/
-theorem SubmsgKind.id_injective : ∀ a b : SubmsgKind, a.id = b.id → a = b := by
-  intro a b; cases a <;> cases b <;> decide
-
-/-- Every submessage id fits in a single octet. -/
-theorem SubmsgKind.id_lt_256 : ∀ k : SubmsgKind, k.id < 256 := by
-  intro k; cases k <;> decide
-
-/-- Decoding the id of a kind gives back that kind. -/
-theorem SubmsgKind.ofId_id : ∀ k : SubmsgKind, SubmsgKind.ofId k.id = some k := by
-  intro k; cases k <;> rfl
-
-/-- The id table lists every kind exactly once. -/
-theorem SubmsgKind.all_nodup_ids : (SubmsgKind.all.map SubmsgKind.id).Nodup := by decide
-
-/-- An octet not in the table (for example 0x02) decodes as unknown. -/
-theorem SubmsgKind.ofId_unknown : SubmsgKind.ofId 0x02 = none ∧ SubmsgKind.ofId 0x00 = none := by
-  decide
-
-/-- The concrete constants of the source table. -/
-theorem SubmsgKind.constants :
-    SubmsgKind.pad.id = 1 ∧ SubmsgKind.acknack.id = 6 ∧ SubmsgKind.heartbeat.id = 7 ∧
-    SubmsgKind.gap.id = 8 ∧ SubmsgKind.infoTs.id = 9 ∧ SubmsgKind.infoSrc.id = 12 ∧
-    SubmsgKind.infoReplyIp4.id = 13 ∧ SubmsgKind.infoDst.id = 14 ∧ SubmsgKind.infoReply.id = 15 ∧
-    SubmsgKind.nackFrag.id = 18 ∧ SubmsgKind.heartbeatFrag.id = 19 ∧ SubmsgKind.data.id = 21 ∧
-    SubmsgKind.dataFrag.id = 22 := by decide
-
--- § Integer encodings
-
-/-- Byte order of a CDR message. -/
-inductive Endian | big | little
-  deriving DecidableEq, Repr
-
-/-- 16-bit encoding in the given byte order. -/
-def encU16 : Endian → Nat → List Nat
-  | .big, n => [n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256]
-
-/-- 16-bit decoding in the given byte order. -/
-def decU16 : Endian → List Nat → Option Nat
-  | .big, [a, b] => some (a * 256 + b)
-  | .little, [a, b] => some (b * 256 + a)
-  | _, _ => none
-
-/-- 32-bit encoding in the given byte order. -/
-def encU32 : Endian → Nat → List Nat
-  | .big, n => [n / 16777216 % 256, n / 65536 % 256, n / 256 % 256, n % 256]
-  | .little, n => [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
-
-/-- 32-bit decoding in the given byte order. -/
-def decU32 : Endian → List Nat → Option Nat
-  | .big, [a, b, c, d] => some (a * 16777216 + b * 65536 + c * 256 + d)
-  | .little, [a, b, c, d] => some (d * 16777216 + c * 65536 + b * 256 + a)
-  | _, _ => none
-
-/-- Decoding a 16-bit encoding gives back the value, in either byte order. -/
-theorem decU16_encU16 (e : Endian) (n : Nat) (h : n < 65536) : decU16 e (encU16 e n) = some n := by
-  cases e <;> simp [encU16, decU16] <;> omega
-
-/-- Decoding a 32-bit encoding gives back the value, in either byte order. -/
-theorem decU32_encU32 (e : Endian) (n : Nat) (h : n < 4294967296) :
-    decU32 e (encU32 e n) = some n := by
-  cases e <;> simp [encU32, decU32] <;> omega
-
-/-- A little-endian 16-bit value is the reversed big-endian encoding (the "Reversed" ops). -/
-theorem encU16_little_eq_reverse (n : Nat) : encU16 .little n = (encU16 .big n).reverse := rfl
-
-/-- A little-endian 32-bit value is the reversed big-endian encoding. -/
-theorem encU32_little_eq_reverse (n : Nat) : encU32 .little n = (encU32 .big n).reverse := rfl
-
-/-- Every encoded byte is an octet. -/
-theorem encU32_bytes (e : Endian) (n : Nat) : ∀ b ∈ encU32 e n, b < 256 := by
-  cases e <;> simp [encU32] <;> omega
-
-/-- Encodings have fixed width: 2 and 4 bytes. -/
-theorem enc_widths (e : Endian) (n : Nat) : (encU16 e n).length = 2 ∧ (encU32 e n).length = 4 := by
-  cases e <;> simp [encU16, encU32]
-
--- § CDR message buffer
-
-/-- A serialized CDR message: bytes written so far, read cursor, capacity and byte order. -/
-structure CdrMsg where
-  buffer : List Nat
+-- § message model
+/-- Abstract `CDRMessage_t`: payload bytes, read position, capacity, endianness. -/
+structure Msg where
+  bytes : List Nat
   pos : Nat
   maxSize : Nat
-  endian : Endian
+  bigEndian : Bool
 
-/-- `initCDRMsg`: empty, at position 0, big-endian. -/
-def CdrMsg.init (maxSize : Nat) : CdrMsg := ⟨[], 0, maxSize, .big⟩
+/-- Number of bytes written (`CDRMessage_t::length`). -/
+def Msg.length (m : Msg) : Nat := m.bytes.length
+
+/-- `initCDRMsg(msg, size)`: empty message with the given capacity. -/
+def initCDRMsg (size : Nat) : Msg := { bytes := [], pos := 0, maxSize := size, bigEndian := true }
+
+/-- `initCDRMsg(msg)`: same thing with the default size. -/
+def initCDRMsgDefault (dflt : Nat) : Msg := initCDRMsg dflt
 
 /-- `addData`: append bytes if they fit, otherwise fail. -/
-def CdrMsg.addData (m : CdrMsg) (d : List Nat) : Option CdrMsg :=
-  if m.buffer.length + d.length ≤ m.maxSize then some { m with buffer := m.buffer ++ d } else none
+def addData (m : Msg) (d : List Nat) : Option Msg :=
+  if m.length + d.length ≤ m.maxSize then some { m with bytes := m.bytes ++ d } else none
 
-/-- `addDataReversed`: append bytes in reversed order. -/
-def CdrMsg.addDataReversed (m : CdrMsg) (d : List Nat) : Option CdrMsg := m.addData d.reverse
+/-- `addDataReversed`: append the bytes in reverse order. -/
+def addDataReversed (m : Msg) (d : List Nat) : Option Msg := addData m d.reverse
 
 /-- `addOctet`. -/
-def CdrMsg.addOctet (m : CdrMsg) (o : Nat) : Option CdrMsg := m.addData [o]
+def addOctet (m : Msg) (o : Nat) : Option Msg := addData m [o]
 
-/-- `addUInt16` in the message byte order. -/
-def CdrMsg.addUInt16 (m : CdrMsg) (n : Nat) : Option CdrMsg := m.addData (encU16 m.endian n)
+/-- `appendMsg`: join two messages. -/
+def appendMsg (a b : Msg) : Option Msg := addData a b.bytes
 
-/-- `addUInt32` in the message byte order. -/
-def CdrMsg.addUInt32 (m : CdrMsg) (n : Nat) : Option CdrMsg := m.addData (encU32 m.endian n)
+/-- Big-endian encodings. -/
+def be16 (x : Nat) : List Nat := [x / 256 % 256, x % 256]
+def be32 (x : Nat) : List Nat := [x / 16777216 % 256, x / 65536 % 256, x / 256 % 256, x % 256]
+def be64 (x : Nat) : List Nat :=
+  [x / 72057594037927936 % 256, x / 281474976710656 % 256, x / 1099511627776 % 256,
+   x / 4294967296 % 256, x / 16777216 % 256, x / 65536 % 256, x / 256 % 256, x % 256]
 
-/-- `appendMsg`: join the bytes of a second message onto the first. -/
-def CdrMsg.appendMsg (m₁ m₂ : CdrMsg) : Option CdrMsg := m₁.addData m₂.buffer
+/-- Endianness switch used by the typed writers (`addData` vs `addDataReversed`). -/
+def enc (big : Bool) (bs : List Nat) : List Nat := if big then bs else bs.reverse
 
-/-- `readData`: take `n` bytes at the cursor and advance it, failing if fewer remain. -/
-def CdrMsg.readData (m : CdrMsg) (n : Nat) : Option (List Nat × CdrMsg) :=
-  if m.pos + n ≤ m.buffer.length then some ((m.buffer.drop m.pos).take n, { m with pos := m.pos + n })
-  else none
+def addUInt16 (m : Msg) (x : Nat) : Option Msg := addData m (enc m.bigEndian (be16 x))
+def addUInt32 (m : Msg) (x : Nat) : Option Msg := addData m (enc m.bigEndian (be32 x))
+def addInt32 (m : Msg) (x : Int) : Option Msg :=
+  addData m (enc m.bigEndian (be32 (Int.toNat (x % 4294967296))))
+def addInt64 (m : Msg) (x : Int) : Option Msg :=
+  addData m (enc m.bigEndian (be64 (Int.toNat (x % 18446744073709551616))))
+/-- `addSequenceNumber`: high (int32) then low (uint32). -/
+def addSequenceNumber (m : Msg) (hi : Int) (lo : Nat) : Option Msg :=
+  (addInt32 m hi).bind (fun m1 => addUInt32 m1 lo)
+
+/-- `readData`: take `n` bytes at `pos`, advance `pos`. -/
+def readData (m : Msg) (n : Nat) : Option (List Nat × Msg) :=
+  if m.pos + n ≤ m.length then some ((m.bytes.drop m.pos).take n, { m with pos := m.pos + n }) else none
 
 /-- `readDataReversed`. -/
-def CdrMsg.readDataReversed (m : CdrMsg) (n : Nat) : Option (List Nat × CdrMsg) :=
-  (m.readData n).map fun p => (p.1.reverse, p.2)
+def readDataReversed (m : Msg) (n : Nat) : Option (List Nat × Msg) :=
+  (readData m n).map (fun r => (r.1.reverse, r.2))
 
-/-- `readUInt16`. -/
-def CdrMsg.readUInt16 (m : CdrMsg) : Option (Nat × CdrMsg) :=
-  match m.readData 2 with
-  | some (d, m') => (decU16 m.endian d).map fun v => (v, m')
-  | none => none
+/-- `readOctet`. -/
+def readOctet (m : Msg) : Option (Nat × Msg) :=
+  match readData m 1 with
+  | some ([b], m') => some (b, m')
+  | _ => none
 
-/-- `readUInt32`. -/
-def CdrMsg.readUInt32 (m : CdrMsg) : Option (Nat × CdrMsg) :=
-  match m.readData 4 with
-  | some (d, m') => (decU32 m.endian d).map fun v => (v, m')
-  | none => none
+def decodeBE16 : List Nat → Nat
+  | [a, b] => a * 256 + b
+  | _ => 0
 
-/-- A fresh message is empty, positioned at 0 and big-endian. -/
-theorem CdrMsg.init_spec (s : Nat) :
-    (CdrMsg.init s).buffer = [] ∧ (CdrMsg.init s).pos = 0 ∧ (CdrMsg.init s).endian = .big ∧
-    (CdrMsg.init s).maxSize = s := ⟨rfl, rfl, rfl, rfl⟩
+def decodeBE32 : List Nat → Nat
+  | [a, b, c, d] => ((a * 256 + b) * 256 + c) * 256 + d
+  | _ => 0
 
-/-- `addData` succeeds exactly when the bytes fit within the maximum size. -/
-theorem CdrMsg.addData_isSome (m : CdrMsg) (d : List Nat) :
-    (m.addData d).isSome = true ↔ m.buffer.length + d.length ≤ m.maxSize := by
-  unfold CdrMsg.addData; split <;> simp_all
+-- § initialisation
+/-- A freshly initialised message has no bytes. -/
+theorem init_length (n : Nat) : (initCDRMsg n).length = 0 := rfl
 
-/-- A successful `addData` appends exactly the given bytes at the end. -/
-theorem CdrMsg.addData_buffer {m m' : CdrMsg} {d : List Nat} (h : m.addData d = some m') :
-    m'.buffer = m.buffer ++ d := by
-  unfold CdrMsg.addData at h; split at h <;> simp_all; cases h; rfl
+/-- A freshly initialised message has read position zero. -/
+theorem init_pos (n : Nat) : (initCDRMsg n).pos = 0 := rfl
 
-/-- A successful `addData` keeps the cursor, capacity and byte order. -/
-theorem CdrMsg.addData_keeps {m m' : CdrMsg} {d : List Nat} (h : m.addData d = some m') :
-    m'.pos = m.pos ∧ m'.maxSize = m.maxSize ∧ m'.endian = m.endian := by
-  unfold CdrMsg.addData at h; split at h <;> simp_all; cases h; simp
+/-- The requested size becomes the capacity. -/
+theorem init_maxSize (n : Nat) : (initCDRMsg n).maxSize = n := rfl
 
-/-- After any successful `addData` the message never exceeds its maximum size. -/
-theorem CdrMsg.addData_bounded {m m' : CdrMsg} {d : List Nat} (h : m.addData d = some m') :
-    m'.buffer.length ≤ m'.maxSize := by
-  unfold CdrMsg.addData at h; split at h <;> simp_all; cases h; simp; omega
+/-- Initialisation with the default size is initialisation with that size. -/
+theorem init_default_eq (d : Nat) : initCDRMsgDefault d = initCDRMsg d := rfl
 
-/-- A failing `addData` happens only on overflow. -/
-theorem CdrMsg.addData_none {m : CdrMsg} {d : List Nat} (h : m.addData d = none) :
-    m.maxSize < m.buffer.length + d.length := by
-  unfold CdrMsg.addData at h; split at h <;> simp_all
+-- § addData
+/-- A successful `addData` grows the message by exactly the data length. -/
+theorem addData_length (m m' : Msg) (d : List Nat) (h : addData m d = some m') :
+    m'.length = m.length + d.length := by
+  unfold addData at h
+  split at h
+  · cases h
+    simp [Msg.length]
+  · cases h
 
-/-- `appendMsg` grows the first message by exactly the length of the second. -/
-theorem CdrMsg.appendMsg_length {m₁ m₂ m : CdrMsg} (h : m₁.appendMsg m₂ = some m) :
-    m.buffer.length = m₁.buffer.length + m₂.buffer.length := by
-  simp [CdrMsg.addData_buffer h]
+/-- A successful `addData` appends the data after the old bytes. -/
+theorem addData_bytes (m m' : Msg) (d : List Nat) (h : addData m d = some m') :
+    m'.bytes = m.bytes ++ d := by
+  unfold addData at h
+  split at h
+  · cases h
+    rfl
+  · cases h
 
-/-- `readData` fails exactly when fewer than `n` bytes remain after the cursor. -/
-theorem CdrMsg.readData_none_iff (m : CdrMsg) (n : Nat) :
-    m.readData n = none ↔ m.buffer.length < m.pos + n := by
-  unfold CdrMsg.readData; split <;> simp_all <;> omega
+/-- A successful `addData` keeps the capacity. -/
+theorem addData_maxSize (m m' : Msg) (d : List Nat) (h : addData m d = some m') :
+    m'.maxSize = m.maxSize := by
+  unfold addData at h
+  split at h
+  · cases h
+    rfl
+  · cases h
 
-/-- A successful `readData n` advances the cursor by exactly `n` and returns `n` bytes. -/
-theorem CdrMsg.readData_advance {m m' : CdrMsg} {n : Nat} {d : List Nat}
-    (h : m.readData n = some (d, m')) : m'.pos = m.pos + n ∧ d.length = n ∧ m'.buffer = m.buffer := by
-  unfold CdrMsg.readData at h; split at h <;> simp_all
-  obtain ⟨rfl, rfl⟩ := h; simp; omega
+/-- A successful `addData` never exceeds the capacity. -/
+theorem addData_fits (m m' : Msg) (d : List Nat) (h : addData m d = some m') :
+    m'.length ≤ m'.maxSize := by
+  have h1 := addData_length m m' d h
+  have h2 := addData_maxSize m m' d h
+  unfold addData at h
+  split at h
+  · rename_i hc
+    omega
+  · cases h
 
-/-- Bytes appended at the end are read back unchanged when the cursor is at the end. -/
-theorem CdrMsg.write_read {m m' : CdrMsg} {d : List Nat} (hp : m.pos = m.buffer.length)
-    (h : m.addData d = some m') : (m'.readData d.length).map Prod.fst = some d := by
-  have hb := CdrMsg.addData_buffer h
-  have hk := CdrMsg.addData_keeps h
-  unfold CdrMsg.readData
-  simp [hb, hk.1, hp]
+/-- `addData` fails when the data does not fit. -/
+theorem addData_overflow (m : Msg) (d : List Nat) (h : ¬ (m.length + d.length ≤ m.maxSize)) :
+    addData m d = none := by
+  unfold addData
+  rw [if_neg h]
 
-/-- Reversed bytes appended at the end are read back unchanged by `readDataReversed`. -/
-theorem CdrMsg.write_read_reversed {m m' : CdrMsg} {d : List Nat} (hp : m.pos = m.buffer.length)
-    (h : m.addDataReversed d = some m') : (m'.readDataReversed d.length).map Prod.fst = some d := by
-  have h' : m.addData d.reverse = some m' := h
-  have := CdrMsg.write_read hp h'
-  rw [List.length_reverse] at this
-  unfold CdrMsg.readDataReversed
-  cases hr : m'.readData d.length with
-  | none => simp [hr] at this
-  | some p => simp [hr] at this ⊢; simp [this]
+/-- `addData` of the empty list always succeeds when the message is within capacity. -/
+theorem addData_nil (m : Msg) (h : m.length ≤ m.maxSize) : addData m [] = some m := by
+  have hc : m.length + ([] : List Nat).length ≤ m.maxSize := by simpa using h
+  unfold addData
+  rw [if_pos hc]
+  simp
 
-/-- A 16-bit value appended at the end is read back by `readUInt16`. -/
-theorem CdrMsg.write_read_u16 {m m' : CdrMsg} {n : Nat} (hp : m.pos = m.buffer.length)
-    (hn : n < 65536) (h : m.addUInt16 n = some m') : (m'.readUInt16).map Prod.fst = some n := by
-  have hr := CdrMsg.write_read hp h
-  have hk := CdrMsg.addData_keeps h
-  unfold CdrMsg.readUInt16
-  cases hd : m'.readData 2 with
+/-- `addDataReversed` appends the reversed data. -/
+theorem addDataReversed_bytes (m m' : Msg) (d : List Nat)
+    (h : addDataReversed m d = some m') : m'.bytes = m.bytes ++ d.reverse :=
+  addData_bytes m m' d.reverse h
+
+/-- Reversing twice is the plain `addData`. -/
+theorem addDataReversed_involutive (m : Msg) (d : List Nat) :
+    addDataReversed m d.reverse = addData m d := by
+  simp [addDataReversed]
+
+/-- `addOctet` grows the message by one byte. -/
+theorem addOctet_length (m m' : Msg) (o : Nat) (h : addOctet m o = some m') :
+    m'.length = m.length + 1 := by
+  have := addData_length m m' [o] h
+  simpa using this
+
+/-- `appendMsg` appends the bytes of the second message. -/
+theorem appendMsg_bytes (a b m : Msg) (h : appendMsg a b = some m) :
+    m.bytes = a.bytes ++ b.bytes :=
+  addData_bytes a m b.bytes h
+
+/-- `appendMsg` adds the two lengths. -/
+theorem appendMsg_length (a b m : Msg) (h : appendMsg a b = some m) :
+    m.length = a.length + b.length := by
+  have := addData_length a m b.bytes h
+  simpa [Msg.length] using this
+
+-- § typed writers
+theorem enc_length (big : Bool) (bs : List Nat) : (enc big bs).length = bs.length := by
+  unfold enc
+  split <;> simp
+
+theorem be16_length (x : Nat) : (be16 x).length = 2 := by simp [be16]
+theorem be32_length (x : Nat) : (be32 x).length = 4 := by simp [be32]
+theorem be64_length (x : Nat) : (be64 x).length = 8 := by simp [be64]
+
+/-- `addUInt16` writes two bytes. -/
+theorem addUInt16_length (m m' : Msg) (x : Nat) (h : addUInt16 m x = some m') :
+    m'.length = m.length + 2 := by
+  have := addData_length m m' _ h
+  simpa [enc_length, be16_length] using this
+
+/-- `addUInt32` writes four bytes. -/
+theorem addUInt32_length (m m' : Msg) (x : Nat) (h : addUInt32 m x = some m') :
+    m'.length = m.length + 4 := by
+  have := addData_length m m' _ h
+  simpa [enc_length, be32_length] using this
+
+/-- `addInt32` writes four bytes. -/
+theorem addInt32_length (m m' : Msg) (x : Int) (h : addInt32 m x = some m') :
+    m'.length = m.length + 4 := by
+  have := addData_length m m' _ h
+  simpa [enc_length, be32_length] using this
+
+/-- `addInt64` writes eight bytes. -/
+theorem addInt64_length (m m' : Msg) (x : Int) (h : addInt64 m x = some m') :
+    m'.length = m.length + 8 := by
+  have := addData_length m m' _ h
+  simpa [enc_length, be64_length] using this
+
+/-- In big-endian mode `addUInt16` writes the big-endian bytes. -/
+theorem addUInt16_big (m m' : Msg) (x : Nat) (hb : m.bigEndian = true)
+    (h : addUInt16 m x = some m') : m'.bytes = m.bytes ++ be16 x := by
+  have := addData_bytes m m' _ h
+  simpa [enc, hb] using this
+
+/-- In little-endian mode `addUInt16` writes the reversed bytes. -/
+theorem addUInt16_little (m m' : Msg) (x : Nat) (hb : m.bigEndian = false)
+    (h : addUInt16 m x = some m') : m'.bytes = m.bytes ++ (be16 x).reverse := by
+  have := addData_bytes m m' _ h
+  simpa [enc, hb] using this
+
+/-- In big-endian mode `addUInt32` writes the big-endian bytes. -/
+theorem addUInt32_big (m m' : Msg) (x : Nat) (hb : m.bigEndian = true)
+    (h : addUInt32 m x = some m') : m'.bytes = m.bytes ++ be32 x := by
+  have := addData_bytes m m' _ h
+  simpa [enc, hb] using this
+
+/-- `addSequenceNumber` writes eight bytes (int32 high + uint32 low). -/
+theorem addSequenceNumber_length (m m' : Msg) (hi : Int) (lo : Nat)
+    (h : addSequenceNumber m hi lo = some m') : m'.length = m.length + 8 := by
+  unfold addSequenceNumber at h
+  cases h1 : addInt32 m hi with
   | none =>
-    have hl := (enc_widths m.endian n).1
-    rw [hl] at hr; simp [hd] at hr
-  | some p =>
-    have hl := (enc_widths m.endian n).1
-    rw [hl, hd] at hr; simp at hr
-    simp [hr, hk.2.2, decU16_encU16 _ _ hn]
+    rw [h1] at h
+    simp at h
+  | some m1 =>
+    rw [h1] at h
+    have e1 := addInt32_length m m1 hi h1
+    have e2 := addUInt32_length m1 m' lo h
+    omega
 
-/-- A 32-bit value appended at the end is read back by `readUInt32`. -/
-theorem CdrMsg.write_read_u32 {m m' : CdrMsg} {n : Nat} (hp : m.pos = m.buffer.length)
-    (hn : n < 4294967296) (h : m.addUInt32 n = some m') : (m'.readUInt32).map Prod.fst = some n := by
-  have hr := CdrMsg.write_read hp h
-  have hk := CdrMsg.addData_keeps h
-  unfold CdrMsg.readUInt32
-  cases hd : m'.readData 4 with
-  | none =>
-    have hl := (enc_widths m.endian n).2
-    rw [hl] at hr; simp [hd] at hr
-  | some p =>
-    have hl := (enc_widths m.endian n).2
-    rw [hl, hd] at hr; simp at hr
-    simp [hr, hk.2.2, decU32_encU32 _ _ hn]
-
-/-- `addOctet` grows the message by exactly one byte. -/
-theorem CdrMsg.addOctet_length {m m' : CdrMsg} {o : Nat} (h : m.addOctet o = some m') :
-    m'.buffer.length = m.buffer.length + 1 := by
-  simp [CdrMsg.addData_buffer h]
-
--- § Copying a message
-
-/-- Metadata plus, possibly, the bytes; `none` bytes model an uninitialised buffer. -/
-structure CdrCopy where
-  bytes : Option (List Nat)
-  pos : Nat
-  maxSize : Nat
-  endian : Endian
-
-/-- What the source copy constructor does: metadata copied, fresh uninitialised buffer. -/
-def sourceCopy (m : CdrMsg) : CdrCopy := ⟨none, m.pos, m.maxSize, m.endian⟩
-
-/-- The copy moonds performs: metadata and bytes. -/
-def portCopy (m : CdrMsg) : CdrCopy := ⟨some m.buffer, m.pos, m.maxSize, m.endian⟩
-
-/-- The source copy keeps the metadata but does not carry the bytes. -/
-theorem sourceCopy_loses_bytes (m : CdrMsg) :
-    (sourceCopy m).pos = m.pos ∧ (sourceCopy m).maxSize = m.maxSize ∧
-    (sourceCopy m).endian = m.endian ∧ (sourceCopy m).bytes = none := ⟨rfl, rfl, rfl, rfl⟩
-
-/-- moonds' copy agrees with the source on metadata and also preserves the bytes. -/
-theorem portCopy_spec (m : CdrMsg) :
-    (portCopy m).pos = (sourceCopy m).pos ∧ (portCopy m).maxSize = (sourceCopy m).maxSize ∧
-    (portCopy m).endian = (sourceCopy m).endian ∧ (portCopy m).bytes = some m.buffer :=
-  ⟨rfl, rfl, rfl, rfl⟩
-
--- § Headers
-
-/-- The magic "RTPS" in ASCII. -/
-def rtpsMagic : List Nat := [82, 84, 80, 83]
-
-/-- The unknown vendor id 0.0 that a default header carries. -/
-def vendorUnknown : List Nat := [0, 0]
-
-/-- Header bytes: magic, version (2), vendor (2), GUID prefix. -/
-def headerBytes (verMajor verMinor : Nat) (vendor gprefix : List Nat) : List Nat :=
-  rtpsMagic ++ [verMajor, verMinor] ++ vendor ++ gprefix
-
-/-- With a 2-byte vendor and a 12-byte prefix the header is 20 bytes long. -/
-theorem headerBytes_length (a b : Nat) (v p : List Nat) (hv : v.length = 2) (hp : p.length = 12) :
-    (headerBytes a b v p).length = 20 := by
-  simp [headerBytes, rtpsMagic, hv, hp]
-
-/-- A header starts with the RTPS magic. -/
-theorem headerBytes_magic (a b : Nat) (v p : List Nat) : (headerBytes a b v p).take 4 = rtpsMagic := by
-  simp [headerBytes, rtpsMagic]
-
-/-- The default vendor is the 2-byte unknown vendor 0.0. -/
-theorem vendorUnknown_spec : vendorUnknown.length = 2 ∧ vendorUnknown = [0, 0] := ⟨rfl, rfl⟩
-
-/-- Submessage header bytes: id, flags, 16-bit length in the given order. -/
-def submsgHeaderBytes (e : Endian) (id flags len : Nat) : List Nat := [id, flags] ++ encU16 e len
-
-/-- A submessage header is always 4 bytes. -/
-theorem submsgHeaderBytes_length (e : Endian) (i f l : Nat) : (submsgHeaderBytes e i f l).length = 4 := by
-  cases e <;> simp [submsgHeaderBytes, encU16]
-
-/-- The length field of a submessage header decodes back to the length. -/
-theorem submsgHeader_length_roundtrip (e : Endian) (i f l : Nat) (h : l < 65536) :
-    decU16 e ((submsgHeaderBytes e i f l).drop 2) = some l := by
-  simp [submsgHeaderBytes, decU16_encU16 e l h]
-
-/-- The endianness flag (bit 0): set means little-endian. -/
-def endianOfFlags (flags : Nat) : Endian := if flags % 2 = 1 then .little else .big
-
-/-- DATA flags: E (bit 0), Q inline QoS (bit 1), D data (bit 2), K key (bit 3). -/
-def dataFlags (e q d k : Bool) : Nat :=
-  (if e then 1 else 0) + (if q then 2 else 0) + (if d then 4 else 0) + (if k then 8 else 0)
-
-/-- Reading back each DATA flag bit. -/
-def dataFlagsDecode (f : Nat) : Bool × Bool × Bool × Bool :=
-  (f % 2 == 1, f / 2 % 2 == 1, f / 4 % 2 == 1, f / 8 % 2 == 1)
-
-/-- The four DATA flags round-trip through the flag octet. -/
-theorem dataFlags_roundtrip : ∀ e q d k : Bool, dataFlagsDecode (dataFlags e q d k) = (e, q, d, k) := by
-  decide
-
-/-- The flag octet always fits in one byte, and bit 0 determines the byte order. -/
-theorem dataFlags_endian : ∀ e q d k : Bool,
-    dataFlags e q d k < 256 ∧ endianOfFlags (dataFlags e q d k) = (if e then .little else .big) := by
-  decide
-
--- § Sequence numbers
-
-/-- Split a 64-bit sequence number into high and low 32-bit words. -/
-def snSplit (sn : Nat) : Nat × Nat := (sn / 4294967296, sn % 4294967296)
-
-/-- Join the high and low words. -/
-def snJoin (hi lo : Nat) : Nat := hi * 4294967296 + lo
-
-/-- Splitting then joining gives back the sequence number. -/
-theorem snJoin_snSplit (sn : Nat) : snJoin (snSplit sn).1 (snSplit sn).2 = sn := by
-  simp [snJoin, snSplit]; omega
-
-/-- Below 2^63 the high word stays a non-negative signed 32-bit value. -/
-theorem snSplit_high_signed (sn : Nat) (h : sn < 2 ^ 63) : (snSplit sn).1 < 2 ^ 31 := by
-  simp [snSplit]; omega
-
-/-- On the wire a sequence number takes 8 bytes (high word then low word). -/
-theorem snWire_length (e : Endian) (sn : Nat) :
-    (encU32 e (snSplit sn).1 ++ encU32 e (snSplit sn).2).length = 8 := by
-  simp [(enc_widths e _).2]
-
-/-- Serialized size of a sequence number set: base (8), numBits (4), bitmap words. -/
-def snSetSize (numBits : Nat) : Nat := 8 + 4 + 4 * ((numBits + 31) / 32)
-
-/-- A set with at most 256 bits takes at most 44 bytes and at least 12. -/
-theorem snSetSize_bounds (n : Nat) (h : n ≤ 256) : 12 ≤ snSetSize n ∧ snSetSize n ≤ 44 := by
-  simp [snSetSize]; omega
-
-/-- The bitmap words exactly cover the bits. -/
-theorem snSet_words_cover (n : Nat) : n ≤ 32 * ((n + 31) / 32) ∧ 32 * ((n + 31) / 32) < n + 32 := by
+-- § round trips
+/-- 16-bit big-endian encoding round-trips. -/
+theorem be16_roundtrip (x : Nat) (hx : x < 65536) : decodeBE16 (be16 x) = x := by
+  simp only [be16, decodeBE16]
   omega
 
--- § Submessages built by the message creator
+/-- 32-bit big-endian encoding round-trips. -/
+theorem be32_roundtrip (x : Nat) (hx : x < 4294967296) : decodeBE32 (be32 x) = x := by
+  simp only [be32, decodeBE32]
+  omega
 
-/-- DATA body without inline QoS: extraFlags 2, octetsToInlineQos 2, readerId 4, writerId 4,
-writerSN 8, then the serialized payload. -/
-def dataBodySize (payload : Nat) : Nat := 2 + 2 + 4 + 4 + 8 + payload
+-- § reading
+/-- A successful `readData` advances the position by `n`. -/
+theorem readData_pos (m m' : Msg) (n : Nat) (d : List Nat)
+    (h : readData m n = some (d, m')) : m'.pos = m.pos + n := by
+  unfold readData at h
+  split at h
+  · cases h
+    rfl
+  · cases h
 
-/-- octetsToInlineQos counts the readerId, writerId and writerSN that follow it. -/
-def octetsToInlineQos : Nat := 4 + 4 + 8
+/-- A successful `readData` returns exactly `n` bytes. -/
+theorem readData_length (m m' : Msg) (n : Nat) (d : List Nat)
+    (h : readData m n = some (d, m')) : d.length = n := by
+  unfold readData at h
+  split at h
+  · rename_i hc
+    cases h
+    simp only [List.length_take, List.length_drop]
+    simp only [Msg.length] at hc
+    omega
+  · cases h
 
-/-- octetsToInlineQos is 16. -/
-theorem octetsToInlineQos_eq : octetsToInlineQos = 16 := rfl
+/-- Reading past the end fails. -/
+theorem readData_eof (m : Msg) (n : Nat) (h : m.length < m.pos + n) : readData m n = none := by
+  have hn : ¬ (m.pos + n ≤ m.length) := by omega
+  unfold readData
+  rw [if_neg hn]
 
-/-- The DATA body is 20 bytes plus the payload. -/
-theorem dataBodySize_eq (p : Nat) : dataBodySize p = 20 + p := by simp [dataBodySize]
+/-- `readOctet` at end of message fails. -/
+theorem readOctet_eof (m : Msg) (h : m.length < m.pos + 1) : readOctet m = none := by
+  have := readData_eof m 1 h
+  simp [readOctet, this]
 
-/-- HEARTBEAT body: readerId, writerId, firstSN, lastSN, count. -/
-def heartbeatBodySize : Nat := 4 + 4 + 8 + 8 + 4
+/-- What `addData` wrote can be read back at the old length. -/
+theorem add_read_roundtrip (m m' : Msg) (d : List Nat) (h : addData m d = some m') :
+    (readData { m' with pos := m.length } d.length).map Prod.fst = some d := by
+  have hb := addData_bytes m m' d h
+  have hl := addData_length m m' d h
+  have hc : ({ m' with pos := m.length } : Msg).pos + d.length
+      ≤ ({ m' with pos := m.length } : Msg).length := by
+    show m.length + d.length ≤ m'.length
+    omega
+  unfold readData
+  rw [if_pos hc]
+  show some (List.take d.length (List.drop m.length m'.bytes)) = some d
+  rw [hb]
+  simp [Msg.length]
 
-/-- The HEARTBEAT body is 28 bytes. -/
-theorem heartbeatBodySize_eq : heartbeatBodySize = 28 := rfl
+/-- Reversed reading returns the reversed chunk. -/
+theorem readDataReversed_data (m m' : Msg) (n : Nat) (d : List Nat)
+    (h : readDataReversed m n = some (d, m')) :
+    ∃ d0, readData m n = some (d0, m') ∧ d = d0.reverse := by
+  unfold readDataReversed at h
+  cases h1 : readData m n with
+  | none =>
+    rw [h1] at h
+    simp at h
+  | some r =>
+    rw [h1] at h
+    refine ⟨r.1, ?_, ?_⟩
+    · have hr : r = (r.1, m') := by
+        have h' : ((r.1.reverse, r.2) : List Nat × Msg) = (d, m') := by
+          simpa [Option.map] using h
+        injection h' with _ h3
+        exact Prod.ext rfl h3
+      rw [hr]
+    · have h' : ((r.1.reverse, r.2) : List Nat × Msg) = (d, m') := by
+        simpa [Option.map] using h
+      injection h' with h2 _
+      exact h2.symm
 
-/-- ACKNACK body: readerId, writerId, reader SN state set, count. -/
-def acknackBodySize (numBits : Nat) : Nat := 4 + 4 + snSetSize numBits + 4
-
-/-- GAP body: readerId, writerId, gapStart, gap list set. -/
-def gapBodySize (numBits : Nat) : Nat := 4 + 4 + 8 + snSetSize numBits
-
-/-- ACKNACK is 24 to 56 bytes and GAP 28 to 60 bytes for sets of at most 256 bits. -/
-theorem acknack_gap_bounds (n : Nat) (h : n ≤ 256) :
-    24 ≤ acknackBodySize n ∧ acknackBodySize n ≤ 56 ∧ 28 ≤ gapBodySize n ∧ gapBodySize n ≤ 60 := by
-  have := snSetSize_bounds n h
-  simp [acknackBodySize, gapBodySize]; omega
-
-/-- A full DATA message: RTPS header, submessage header, DATA body. -/
-def messageDataSize (payload : Nat) : Nat := 20 + 4 + dataBodySize payload
-
-/-- A DATA message is 44 bytes plus the payload. -/
-theorem messageDataSize_eq (p : Nat) : messageDataSize p = 44 + p := by
-  simp [messageDataSize, dataBodySize]; omega
-
-/-- A DATA message fits a buffer exactly when the payload is at most capacity − 44. -/
-theorem messageData_fits (p cap : Nat) : messageDataSize p ≤ cap ↔ p + 44 ≤ cap := by
-  rw [messageDataSize_eq]; omega
-
-/-- A heartbeat is well-formed when firstSN ≤ lastSN + 1 (lastSN = firstSN − 1 means empty). -/
-def heartbeatWellFormed (first last : Nat) : Prop := 1 ≤ first ∧ first ≤ last + 1
-
-/-- The writer's available range [first, last] has last + 1 − first changes. -/
-theorem heartbeat_count (first last : Nat) (h : heartbeatWellFormed first last) :
-    (last + 1 - first) + first = last + 1 := by
-  unfold heartbeatWellFormed at h; omega
-
-end MoonDDS.RtpsWire
+end CdrMessageCodec
 
 
-## FILE: /mnt/user-data/outputs/StatelessWriterReaderLocators.lean
+
+## FILE: /mnt/user-data/outputs/CdrMessageCreator.lean
 /-!
-# MODULE: stateless_writer_reader_locators
-SOURCES: src/cpp/StatelessWriter.cpp
-A best-effort RTPS writer that keeps a list of reader locators, each with a queue of
-unsent cache changes, and flushes every queue as DATA submessages under the send mutex.
+# MODULE: cdr_message_creator
+SOURCES: include/eprosimartps/CDRMessageCreator.h
+Contract of the RTPS message creator: a full message is a header followed by one submessage;
+each `createSubmessage*` appends one submessage to a buffer; failure means the buffer was too small.
 
 ## Source semantics
-[S1] `init` copies the push mode, the four timing parameters, and both locator lists from the parameters, sets the last sequence number to 0, marks the writer STATELESS, and starts with an empty cache.
-[S2] `reader_locator_add` refuses (returns false, no change) a locator already present.
-[S3] Otherwise it appends every cache change to the new locator's unsent queue (after what it already held), appends the locator, and returns true.
-[S4] Locators stay unique: no two reader locators share a locator address.
-[S5] `reader_locator_remove` erases the matching locator and returns true; if none matches it returns false and changes nothing.
-[S6] Flushing (`unsent_changes_not_empty`) sends, for each reader locator in order, each of its unsent changes in queue order, to that locator.
-[S7] After a flush every unsent queue is empty, the set of locators is unchanged, and a second flush sends nothing.
-[S8] `unsent_changes_reset` refills every queue with the whole cache and flushes, so every locator receives every cached change.
-[S9] `unsent_change_add(sn)` looks the change up in the cache, queues it on every locator and flushes, so every locator receives it; if the change is absent nothing is queued (the C++ source reads an uninitialized pointer there; the port must check).
-[S10] Each DATA submessage has data flag and endianness flag set, inline-QoS and key flags clear, reader id ENTITYID_UNKNOWN, writer id equal to the writer's entity id, and sequence number equal to the change's.
+* `createHeader` / `createSubmessageHeader` append their encoding to the message.
+* `createMessageX(msg, guidprefix, S)` = `createHeader` followed by `createSubmessageX(S)`
+  for X in {Data, Heartbeat, Acknack, Gap}.
+* Any step that does not fit makes the whole creation fail.
 
 ## Form template identifiers
-StatelessWriter → W; ReaderLocator → RL; ReaderLocator::locator → RL.loc;
-unsent_changes → RL.unsent; writer_cache.changes → W.cache; sendSync(msg, loc) → entry of W.sent;
-reader_locator_add → rlAdd; reader_locator_remove → rlRemove; unsent_changes_not_empty → flush;
-unsent_changes_reset → reset; unsent_change_add → changeAdd; SubmsgData_t → DataSubmsg;
-WriterParams_t → Params; init → initW.
+CDRMessageCreator -> Creator ; createHeader -> createHeader ; createSubmessageHeader -> createSubmessageHeader ;
+createMessageData/Heartbeat/Acknack/Gap -> createMessageData/Heartbeat/Acknack/Gap ;
+createSubmessageData/Heartbeat/Acknack/Gap -> createSubmessageData/Heartbeat/Acknack/Gap ;
+SubmsgData_t/SubmsgHeartbeat_t/SubmsgAcknack_t/SubmsgGap_t -> D / H / A / P (abstract payload types)
 -/
 
-namespace StatelessWriterReaderLocators
+namespace CdrMessageCreator
 
-abbrev Loc := Nat
-abbrev SN := Nat
+-- § buffer model
+structure Msg where
+  bytes : List Nat
+  maxSize : Nat
+
+/-- Append to the buffer if it fits. -/
+def put (m : Msg) (d : List Nat) : Option Msg :=
+  if m.bytes.length + d.length ≤ m.maxSize then some { m with bytes := m.bytes ++ d } else none
+
+/-- Abstract serializers of the creator (the header file only fixes their composition). -/
+structure Encoders (G D H A P : Type) where
+  hdr : G → List Nat
+  subHdr : Nat → List Nat
+  data : D → List Nat
+  hb : H → List Nat
+  ack : A → List Nat
+  gap : P → List Nat
+
+/-- Message = header then one submessage. -/
+def createMessage (encH encS : List Nat) (m : Msg) : Option Msg :=
+  (put m encH).bind (fun m1 => put m1 encS)
+
+variable {G D H A P : Type}
+
+def createHeader (E : Encoders G D H A P) (m : Msg) (g : G) : Option Msg := put m (E.hdr g)
+def createSubmessageHeader (E : Encoders G D H A P) (m : Msg) (size : Nat) : Option Msg :=
+  put m (E.subHdr size)
+def createSubmessageData (E : Encoders G D H A P) (m : Msg) (d : D) : Option Msg := put m (E.data d)
+def createSubmessageHeartbeat (E : Encoders G D H A P) (m : Msg) (h : H) : Option Msg := put m (E.hb h)
+def createSubmessageAcknack (E : Encoders G D H A P) (m : Msg) (a : A) : Option Msg := put m (E.ack a)
+def createSubmessageGap (E : Encoders G D H A P) (m : Msg) (p : P) : Option Msg := put m (E.gap p)
+def createMessageData (E : Encoders G D H A P) (m : Msg) (g : G) (d : D) : Option Msg :=
+  createMessage (E.hdr g) (E.data d) m
+def createMessageHeartbeat (E : Encoders G D H A P) (m : Msg) (g : G) (h : H) : Option Msg :=
+  createMessage (E.hdr g) (E.hb h) m
+def createMessageAcknack (E : Encoders G D H A P) (m : Msg) (g : G) (a : A) : Option Msg :=
+  createMessage (E.hdr g) (E.ack a) m
+def createMessageGap (E : Encoders G D H A P) (m : Msg) (g : G) (p : P) : Option Msg :=
+  createMessage (E.hdr g) (E.gap p) m
+
+-- § put
+/-- A successful append adds the bytes at the end. -/
+theorem put_bytes (m m' : Msg) (d : List Nat) (h : put m d = some m') :
+    m'.bytes = m.bytes ++ d := by
+  unfold put at h
+  split at h
+  · cases h
+    rfl
+  · cases h
+
+/-- A successful append keeps the capacity. -/
+theorem put_maxSize (m m' : Msg) (d : List Nat) (h : put m d = some m') :
+    m'.maxSize = m.maxSize := by
+  unfold put at h
+  split at h
+  · cases h
+    rfl
+  · cases h
+
+/-- Append fails if the data does not fit. -/
+theorem put_overflow (m : Msg) (d : List Nat) (h : ¬ (m.bytes.length + d.length ≤ m.maxSize)) :
+    put m d = none := by
+  unfold put
+  rw [if_neg h]
+
+-- § whole messages
+/-- A created message is the old bytes, the header bytes, then the submessage bytes. -/
+theorem createMessage_bytes (encH encS : List Nat) (m r : Msg)
+    (H : createMessage encH encS m = some r) : r.bytes = m.bytes ++ encH ++ encS := by
+  unfold createMessage at H
+  cases hp : put m encH with
+  | none =>
+    rw [hp] at H
+    simp at H
+  | some m1 =>
+    rw [hp] at H
+    have h1 := put_bytes _ _ _ hp
+    have h2 := put_bytes _ _ _ H
+    rw [h2, h1]
+
+/-- A created message has the summed length. -/
+theorem createMessage_length (encH encS : List Nat) (m r : Msg)
+    (H : createMessage encH encS m = some r) :
+    r.bytes.length = m.bytes.length + encH.length + encS.length := by
+  have := createMessage_bytes encH encS m r H
+  rw [this]
+  simp only [List.length_append]
+
+/-- If the header does not fit, message creation fails. -/
+theorem createMessage_fail_header (encH encS : List Nat) (m : Msg)
+    (h : put m encH = none) : createMessage encH encS m = none := by
+  unfold createMessage
+  rw [h]
+  rfl
+
+/-- If the header fits but the submessage does not, message creation fails. -/
+theorem createMessage_fail_sub (encH encS : List Nat) (m m1 : Msg)
+    (h : put m encH = some m1) (h2 : put m1 encS = none) : createMessage encH encS m = none := by
+  unfold createMessage
+  rw [h]
+  exact h2
+
+/-- Creation never exceeds the capacity. -/
+theorem createMessage_fits (encH encS : List Nat) (m r : Msg)
+    (H : createMessage encH encS m = some r) : r.bytes.length ≤ r.maxSize := by
+  unfold createMessage at H
+  cases hp : put m encH with
+  | none =>
+    rw [hp] at H
+    simp at H
+  | some m1 =>
+    rw [hp] at H
+    have hm := put_maxSize _ _ _ H
+    have hb := put_bytes _ _ _ H
+    change put m1 encS = some r at H
+    have hc : m1.bytes.length + encS.length ≤ m1.maxSize := by
+      by_cases hc : m1.bytes.length + encS.length ≤ m1.maxSize
+      · exact hc
+      · have := put_overflow m1 encS hc
+        rw [this] at H
+        cases H
+    rw [hb, hm]
+    simpa using hc
+
+-- § the four message kinds
+/-- `createMessageData` is header followed by the Data submessage. -/
+theorem createMessageData_def (E : Encoders G D H A P) (m : Msg) (g : G) (d : D) :
+    createMessageData E m g d =
+      (createHeader E m g).bind (fun m1 => createSubmessageData E m1 d) := rfl
+
+/-- `createMessageHeartbeat` is header followed by the Heartbeat submessage. -/
+theorem createMessageHeartbeat_def (E : Encoders G D H A P) (m : Msg) (g : G) (h : H) :
+    createMessageHeartbeat E m g h =
+      (createHeader E m g).bind (fun m1 => createSubmessageHeartbeat E m1 h) := rfl
+
+/-- `createMessageAcknack` is header followed by the Acknack submessage. -/
+theorem createMessageAcknack_def (E : Encoders G D H A P) (m : Msg) (g : G) (a : A) :
+    createMessageAcknack E m g a =
+      (createHeader E m g).bind (fun m1 => createSubmessageAcknack E m1 a) := rfl
+
+/-- `createMessageGap` is header followed by the Gap submessage. -/
+theorem createMessageGap_def (E : Encoders G D H A P) (m : Msg) (g : G) (p : P) :
+    createMessageGap E m g p =
+      (createHeader E m g).bind (fun m1 => createSubmessageGap E m1 p) := rfl
+
+/-- The Data message bytes. -/
+theorem createMessageData_bytes (E : Encoders G D H A P) (m r : Msg) (g : G) (d : D)
+    (h : createMessageData E m g d = some r) : r.bytes = m.bytes ++ E.hdr g ++ E.data d :=
+  createMessage_bytes _ _ m r h
+
+/-- The Heartbeat message bytes. -/
+theorem createMessageHeartbeat_bytes (E : Encoders G D H A P) (m r : Msg) (g : G) (x : H)
+    (h : createMessageHeartbeat E m g x = some r) : r.bytes = m.bytes ++ E.hdr g ++ E.hb x :=
+  createMessage_bytes _ _ m r h
+
+/-- The Acknack message bytes. -/
+theorem createMessageAcknack_bytes (E : Encoders G D H A P) (m r : Msg) (g : G) (a : A)
+    (h : createMessageAcknack E m g a = some r) : r.bytes = m.bytes ++ E.hdr g ++ E.ack a :=
+  createMessage_bytes _ _ m r h
+
+/-- The Gap message bytes. -/
+theorem createMessageGap_bytes (E : Encoders G D H A P) (m r : Msg) (g : G) (p : P)
+    (h : createMessageGap E m g p = some r) : r.bytes = m.bytes ++ E.hdr g ++ E.gap p :=
+  createMessage_bytes _ _ m r h
+
+/-- A submessage alone is appended without a message header. -/
+theorem createSubmessageData_bytes (E : Encoders G D H A P) (m r : Msg) (d : D)
+    (h : createSubmessageData E m d = some r) : r.bytes = m.bytes ++ E.data d :=
+  put_bytes _ _ _ h
+
+/-- The submessage header alone is appended as such. -/
+theorem createSubmessageHeader_bytes (E : Encoders G D H A P) (m r : Msg) (n : Nat)
+    (h : createSubmessageHeader E m n = some r) : r.bytes = m.bytes ++ E.subHdr n :=
+  put_bytes _ _ _ h
+
+/-- The RTPS header alone is appended as such. -/
+theorem createHeader_bytes (E : Encoders G D H A P) (m r : Msg) (g : G)
+    (h : createHeader E m g = some r) : r.bytes = m.bytes ++ E.hdr g :=
+  put_bytes _ _ _ h
+
+end CdrMessageCreator
+
+
+
+## FILE: /mnt/user-data/outputs/HistoryCacheInterface.lean
+/-!
+# MODULE: history_cache_interface
+SOURCES: include/eprosimartps/HistoryCache.h
+Specification-level contract of the `HistoryCache` class as declared in its header: a container of
+cache changes, lookup and removal by sequence number, and min/max sequence number queries.
+
+## Source semantics
+* `get_change(sn)` finds a change with sequence number `sn`.
+* `remove_change(sn)` removes the change with that sequence number; removing a `CacheChange_t`
+  is removing by its sequence number.
+* `get_seq_num_min/max` return the stored minimum / maximum.
+* The cache has a bounded `historySize`, a kind (WRITER or READER) and a back pointer to its owner.
+
+## Form template identifiers
+HistoryCache -> Cache ; CacheChange_t -> Change ; SequenceNumber_t -> Nat ;
+get_change -> getChange ; remove_change -> removeChange ; get_seq_num_min/max -> seqMin/seqMax ;
+historySize -> historySize ; historyKind -> kind
+-/
+
+namespace HistoryCacheInterface
+
+-- § model
+inductive Kind where
+  | writer
+  | reader
+  deriving DecidableEq
+
+structure Change where
+  seq : Nat
+  payload : List Nat
+
+structure Cache where
+  changes : List Change
+  historySize : Nat
+  kind : Kind
+  minSeq : Nat
+  maxSeq : Nat
+
+/-- `get_change`. -/
+def getChange (c : Cache) (sn : Nat) : Option Change := c.changes.find? (fun x => x.seq == sn)
+
+/-- `remove_change(SequenceNumber_t)`. -/
+def removeChange (c : Cache) (sn : Nat) : Cache :=
+  { c with changes := c.changes.filter (fun x => x.seq != sn) }
+
+/-- `remove_change(CacheChange_t)`. -/
+def removeChangeOf (c : Cache) (ch : Change) : Cache := removeChange c ch.seq
+
+/-- `get_seq_num_min`. -/
+def seqMin (c : Cache) : Nat := c.minSeq
+
+/-- `get_seq_num_max`. -/
+def seqMax (c : Cache) : Nat := c.maxSeq
+
+-- § lookup
+/-- A found change has the requested sequence number. -/
+theorem getChange_seq (c : Cache) (sn : Nat) (ch : Change) (h : getChange c sn = some ch) :
+    ch.seq = sn := by
+  unfold getChange at h
+  have := List.find?_some h
+  simpa using this
+
+/-- A found change belongs to the cache. -/
+theorem getChange_mem (c : Cache) (sn : Nat) (ch : Change) (h : getChange c sn = some ch) :
+    ch ∈ c.changes := by
+  unfold getChange at h
+  exact List.mem_of_find?_eq_some h
+
+/-- An empty cache finds nothing. -/
+theorem getChange_empty (c : Cache) (sn : Nat) (h : c.changes = []) : getChange c sn = none := by
+  unfold getChange
+  rw [h]
+  rfl
+
+-- § removal
+/-- Removing by change equals removing by its sequence number. -/
+theorem removeChangeOf_eq (c : Cache) (ch : Change) :
+    removeChangeOf c ch = removeChange c ch.seq := rfl
+
+/-- After removal the sequence number is gone. -/
+theorem removeChange_gone (c : Cache) (sn : Nat) : getChange (removeChange c sn) sn = none := by
+  unfold getChange removeChange
+  rw [List.find?_eq_none]
+  intro x hx hb
+  simp only [List.mem_filter] at hx
+  have h2 := hx.2
+  simp at h2 hb
+  exact h2 hb
+
+/-- Removal never adds changes. -/
+theorem removeChange_length_le (c : Cache) (sn : Nat) :
+    (removeChange c sn).changes.length ≤ c.changes.length := by
+  unfold removeChange
+  exact List.length_filter_le _ _
+
+/-- Removal keeps the capacity. -/
+theorem removeChange_historySize (c : Cache) (sn : Nat) :
+    (removeChange c sn).historySize = c.historySize := rfl
+
+/-- Removal keeps the cache kind. -/
+theorem removeChange_kind (c : Cache) (sn : Nat) : (removeChange c sn).kind = c.kind := rfl
+
+/-- Removing something that is not there changes nothing. -/
+theorem removeChange_absent (c : Cache) (sn : Nat) (h : ∀ x ∈ c.changes, x.seq ≠ sn) :
+    (removeChange c sn).changes = c.changes := by
+  show c.changes.filter (fun x => x.seq != sn) = c.changes
+  apply List.filter_eq_self.mpr
+  intro a ha
+  have := h a ha
+  simpa using this
+
+-- § min / max
+/-- `get_seq_num_min` returns the stored minimum. -/
+theorem seqMin_def (c : Cache) : seqMin c = c.minSeq := rfl
+
+/-- `get_seq_num_max` returns the stored maximum. -/
+theorem seqMax_def (c : Cache) : seqMax c = c.maxSeq := rfl
+
+/-- Removal keeps the getters' source of truth until the bounds are refreshed. -/
+theorem removeChange_seqMax (c : Cache) (sn : Nat) : seqMax (removeChange c sn) = seqMax c := rfl
+
+end HistoryCacheInterface
+
+
+
+## FILE: /mnt/user-data/outputs/ParticipantInterface.lean
+/-!
+# MODULE: participant_interface
+SOURCES: include/eprosimartps/Participant.h
+Contract of the RTPS `Participant`: it owns writers, readers and listen threads, creates stateless
+writers/readers from parameter structures and removes endpoints.
+
+## Source semantics
+* A participant holds a protocol version, vendor id, default locator lists and a GUID.
+* `createStatelessWriter` / `createStatelessReader` add one endpoint of the right kind.
+* `removeEndpoint` removes an endpoint from the participant.
+* Entity ids come from a private counter (`IdCounter`), which only grows.
+* The header fixes the interface only; this module abstracts the creation bookkeeping as
+  "append the endpoint, return true".
+
+## Form template identifiers
+Participant -> Participant ; StatelessWriter -> Writer ; StatelessReader -> Reader ;
+writerList/readerList -> writers/readers ; IdCounter -> idCounter ;
+createStatelessWriter/Reader -> createWriter/createReader ; removeEndpoint -> removeEndpoint
+-/
+
+namespace ParticipantInterface
+
+-- § model
+structure Participant where
+  writers : List Nat
+  readers : List Nat
+  idCounter : Nat
+  listenThreads : List Nat
+
+/-- `createStatelessWriter`: register the writer. -/
+def createWriter (p : Participant) (w : Nat) : Bool × Participant :=
+  (true, { p with writers := p.writers ++ [w], idCounter := p.idCounter + 1 })
+
+/-- `createStatelessReader`: register the reader. -/
+def createReader (p : Participant) (r : Nat) : Bool × Participant :=
+  (true, { p with readers := p.readers ++ [r], idCounter := p.idCounter + 1 })
+
+/-- `removeEndpoint`: remove from whichever list holds it; true iff it was present. -/
+def removeEndpoint (p : Participant) (e : Nat) : Bool × Participant :=
+  if p.writers.contains e || p.readers.contains e then
+    (true, { p with writers := p.writers.filter (fun x => x != e),
+                    readers := p.readers.filter (fun x => x != e) })
+  else (false, p)
+
+-- § creation
+/-- Creating a writer succeeds. -/
+theorem createWriter_ok (p : Participant) (w : Nat) : (createWriter p w).1 = true := rfl
+
+/-- Creating a reader succeeds. -/
+theorem createReader_ok (p : Participant) (r : Nat) : (createReader p r).1 = true := rfl
+
+/-- Creating a writer adds exactly one writer. -/
+theorem createWriter_count (p : Participant) (w : Nat) :
+    (createWriter p w).2.writers.length = p.writers.length + 1 := by
+  simp [createWriter]
+
+/-- Creating a writer leaves the readers alone. -/
+theorem createWriter_readers (p : Participant) (w : Nat) :
+    (createWriter p w).2.readers = p.readers := rfl
+
+/-- Creating a reader adds exactly one reader. -/
+theorem createReader_count (p : Participant) (r : Nat) :
+    (createReader p r).2.readers.length = p.readers.length + 1 := by
+  simp [createReader]
+
+/-- Creating a reader leaves the writers alone. -/
+theorem createReader_writers (p : Participant) (r : Nat) :
+    (createReader p r).2.writers = p.writers := rfl
+
+/-- The new writer is the last one. -/
+theorem createWriter_last (p : Participant) (w : Nat) :
+    (createWriter p w).2.writers = p.writers ++ [w] := rfl
+
+-- § entity id counter
+/-- Every creation makes the id counter strictly bigger. -/
+theorem createWriter_counter_grows (p : Participant) (w : Nat) :
+    p.idCounter < (createWriter p w).2.idCounter := by
+  show p.idCounter < p.idCounter + 1
+  omega
+
+/-- Creation never reuses an id: the counter before differs from the counter after. -/
+theorem createReader_counter_fresh (p : Participant) (r : Nat) :
+    (createReader p r).2.idCounter ≠ p.idCounter := by
+  show p.idCounter + 1 ≠ p.idCounter
+  omega
+
+/-- Two creations in a row use two different counter values. -/
+theorem two_creations_distinct_ids (p : Participant) (w r : Nat) :
+    p.idCounter < (createReader (createWriter p w).2 r).2.idCounter := by
+  show p.idCounter < p.idCounter + 1 + 1
+  omega
+
+-- § removal
+/-- Removing an unknown endpoint fails and changes nothing. -/
+theorem removeEndpoint_absent (p : Participant) (e : Nat)
+    (hw : p.writers.contains e = false) (hr : p.readers.contains e = false) :
+    removeEndpoint p e = (false, p) := by
+  unfold removeEndpoint
+  rw [hw, hr]
+  simp
+
+/-- Removing a known writer succeeds. -/
+theorem removeEndpoint_present_writer (p : Participant) (e : Nat)
+    (hw : p.writers.contains e = true) : (removeEndpoint p e).1 = true := by
+  unfold removeEndpoint
+  rw [hw]
+  simp
+
+/-- Removal never grows the writer list. -/
+theorem removeEndpoint_writers_le (p : Participant) (e : Nat) :
+    (removeEndpoint p e).2.writers.length ≤ p.writers.length := by
+  unfold removeEndpoint
+  split
+  · show (p.writers.filter (fun x => x != e)).length ≤ p.writers.length
+    exact List.length_filter_le _ _
+  · exact Nat.le_refl _
+
+/-- Removal never grows the reader list. -/
+theorem removeEndpoint_readers_le (p : Participant) (e : Nat) :
+    (removeEndpoint p e).2.readers.length ≤ p.readers.length := by
+  unfold removeEndpoint
+  split
+  · show (p.readers.filter (fun x => x != e)).length ≤ p.readers.length
+    exact List.length_filter_le _ _
+  · exact Nat.le_refl _
+
+/-- Removal does not touch the id counter. -/
+theorem removeEndpoint_counter (p : Participant) (e : Nat) :
+    (removeEndpoint p e).2.idCounter = p.idCounter := by
+  unfold removeEndpoint
+  split <;> rfl
+
+end ParticipantInterface
+
+
+
+## FILE: /mnt/user-data/outputs/RtpsMessageTypes.lean
+/-!
+# MODULE: rtps_message_types
+SOURCES: include/eprosimartps/common/rtps_messages.h
+The RTPS message header, the submessage id constants, the submessage structures and the
+`CDRMessage_t` buffer type including its constructors/destructor behaviour.
+
+## Source semantics
+* Submessage ids: PAD=0x01, ACKNACK=0x06, HEARTBEAT=0x07, GAP=0x08, INFO_TS=0x09, INFO_SRC=0x0c,
+  INFO_REPLY_IP4=0x0d, INFO_DST=0x0e, INFO_REPLY=0x0f, NACK_FRAG=0x12, HEARTBEAT_FRAG=0x13,
+  DATA=0x15, DATA_FRAG=0x16.
+* `Header_t()` initialises version and vendor id from the protocol macros.
+* `CDRMessage_t()` allocates `RTPSMESSAGE_MAX_SIZE` bytes, pos = length = 0, big endian.
+* `~CDRMessage_t()` frees the buffer if it is non-null.
+* The copy constructor copies pos/length/max_size/endianness but allocates only `length` bytes and
+  copies no payload (and frees an uninitialised pointer first - undefined behaviour).
+* `pos`, `max_size` and `length` are 16-bit.
+
+## Form template identifiers
+Header_t -> Header ; SubmessageHeader_t -> SubHeader ; SubmsgData_t -> DataSub ;
+SubmsgHeartbeat_t -> HeartbeatSub ; SubmsgAcknack_t -> AcknackSub ; SubmsgGap_t -> GapSub ;
+SubmsgInfoTS_t -> InfoTsSub ; CDRMessage_t -> CdrMsg ; RTPSMESSAGE_MAX_SIZE -> maxMsgSize
+-/
+
+namespace RtpsMessageTypes
+
+-- § submessage ids
+abbrev PAD : Nat := 0x01
+abbrev ACKNACK : Nat := 0x06
+abbrev HEARTBEAT : Nat := 0x07
+abbrev GAP : Nat := 0x08
+abbrev INFO_TS : Nat := 0x09
+abbrev INFO_SRC : Nat := 0x0c
+abbrev INFO_REPLY_IP4 : Nat := 0x0d
+abbrev INFO_DST : Nat := 0x0e
+abbrev INFO_REPLY : Nat := 0x0f
+abbrev NACK_FRAG : Nat := 0x12
+abbrev HEARTBEAT_FRAG : Nat := 0x13
+abbrev DATA : Nat := 0x15
+abbrev DATA_FRAG : Nat := 0x16
+
+/-- PAD is 0x01. -/
+theorem pad_id : PAD = 1 := rfl
+/-- ACKNACK is 0x06. -/
+theorem acknack_id : ACKNACK = 6 := rfl
+/-- HEARTBEAT is 0x07. -/
+theorem heartbeat_id : HEARTBEAT = 7 := rfl
+/-- GAP is 0x08. -/
+theorem gap_id : GAP = 8 := rfl
+/-- INFO_TS is 0x09. -/
+theorem info_ts_id : INFO_TS = 9 := rfl
+/-- INFO_SRC is 0x0c. -/
+theorem info_src_id : INFO_SRC = 12 := rfl
+/-- INFO_REPLY_IP4 is 0x0d. -/
+theorem info_reply_ip4_id : INFO_REPLY_IP4 = 13 := rfl
+/-- INFO_DST is 0x0e. -/
+theorem info_dst_id : INFO_DST = 14 := rfl
+/-- INFO_REPLY is 0x0f. -/
+theorem info_reply_id : INFO_REPLY = 15 := rfl
+/-- NACK_FRAG is 0x12. -/
+theorem nack_frag_id : NACK_FRAG = 18 := rfl
+/-- HEARTBEAT_FRAG is 0x13. -/
+theorem heartbeat_frag_id : HEARTBEAT_FRAG = 19 := rfl
+/-- DATA is 0x15. -/
+theorem data_id : DATA = 21 := rfl
+/-- DATA_FRAG is 0x16. -/
+theorem data_frag_id : DATA_FRAG = 22 := rfl
+
+/-- All submessage ids are pairwise different, so a receiver can dispatch on them. -/
+theorem submessage_ids_nodup :
+    [PAD, ACKNACK, HEARTBEAT, GAP, INFO_TS, INFO_SRC, INFO_REPLY_IP4, INFO_DST, INFO_REPLY,
+     NACK_FRAG, HEARTBEAT_FRAG, DATA, DATA_FRAG].Nodup := by
+  decide
+
+/-- Every submessage id fits in one octet. -/
+theorem submessage_ids_octet :
+    ∀ i ∈ [PAD, ACKNACK, HEARTBEAT, GAP, INFO_TS, INFO_SRC, INFO_REPLY_IP4, INFO_DST, INFO_REPLY,
+           NACK_FRAG, HEARTBEAT_FRAG, DATA, DATA_FRAG], i < 256 := by
+  decide
+
+-- § header and submessage structures
+structure Header where
+  version : Nat × Nat
+  vendorId : Nat × Nat
+  guidPrefix : List Nat
+
+/-- `Header_t()`: version and vendor come from the protocol macros. -/
+def mkHeader (pv : Nat × Nat) (vid : Nat × Nat) (g : List Nat) : Header :=
+  { version := pv, vendorId := vid, guidPrefix := g }
+
+/-- The default header takes the protocol version from the macro. -/
+theorem header_version (pv vid g) : (mkHeader pv vid g).version = pv := rfl
+
+/-- The default header takes the vendor id from the macro. -/
+theorem header_vendor (pv vid g) : (mkHeader pv vid g).vendorId = vid := rfl
+
+structure SubHeader where
+  submessageId : Nat
+  submessageLength : Nat
+  flags : Nat
+
+structure DataSub where
+  hdr : SubHeader
+  endiannessFlag : Bool
+  inlineQosFlag : Bool
+  dataFlag : Bool
+  keyFlag : Bool
+  readerId : Nat
+  writerId : Nat
+  writerSN : Nat
+  inlineQos : List Nat
+  payload : List Nat
+
+structure HeartbeatSub where
+  hdr : SubHeader
+  endiannessFlag : Bool
+  finalFlag : Bool
+  livelinessFlag : Bool
+  readerId : Nat
+  writerId : Nat
+  firstSN : Nat
+  lastSN : Nat
+  count : Nat
+
+structure AcknackSub where
+  hdr : SubHeader
+  endiannessFlag : Bool
+  finalFlag : Bool
+  readerId : Nat
+  writerId : Nat
+  readerSNState : List Nat
+  count : Nat
+
+structure GapSub where
+  hdr : SubHeader
+  endiannessFlag : Bool
+  readerId : Nat
+  writerId : Nat
+  gapStart : Nat
+  gapList : List Nat
+
+structure InfoTsSub where
+  hdr : SubHeader
+  timestamp : Nat × Nat
+
+/-- A Data submessage carries its inline QoS as a list (possibly empty). -/
+theorem dataSub_inlineQos_list (d : DataSub) : d.inlineQos.length ≥ 0 := Nat.zero_le _
+
+-- § CDRMessage_t
+/-- Model of `CDRMessage_t`: `bufCap` is the allocated size of `buffer`, `content` the initialised bytes. -/
+structure CdrMsg where
+  pos : Nat
+  maxSize : Nat
+  length : Nat
+  bufCap : Nat
+  content : List Nat
+  bigEndian : Bool
+  freed : Bool
+
+/-- `CDRMessage_t()`. -/
+def defaultMsg (maxMsgSize : Nat) : CdrMsg :=
+  { pos := 0, maxSize := maxMsgSize, length := 0, bufCap := maxMsgSize, content := [],
+    bigEndian := true, freed := false }
+
+/-- `CDRMessage_t(CDRMessage_t&)`: allocates `length` bytes, copies no payload. -/
+def copyMsg (src : CdrMsg) : CdrMsg :=
+  { pos := src.pos, maxSize := src.maxSize, length := src.length, bufCap := src.length,
+    content := [], bigEndian := src.bigEndian, freed := false }
+
+/-- `~CDRMessage_t()`: free the buffer. -/
+def destroyMsg (m : CdrMsg) : CdrMsg := { m with freed := true }
+
+/-- The default constructor starts at position zero. -/
+theorem default_pos (n : Nat) : (defaultMsg n).pos = 0 := rfl
+
+/-- The default constructor starts empty. -/
+theorem default_length (n : Nat) : (defaultMsg n).length = 0 := rfl
+
+/-- The default constructor allocates the full maximum size. -/
+theorem default_bufCap (n : Nat) : (defaultMsg n).bufCap = (defaultMsg n).maxSize := rfl
+
+/-- The default constructor is big endian. -/
+theorem default_bigEndian (n : Nat) : (defaultMsg n).bigEndian = true := rfl
+
+/-- A default message satisfies length ≤ max_size. -/
+theorem default_length_le (n : Nat) : (defaultMsg n).length ≤ (defaultMsg n).maxSize :=
+  Nat.zero_le _
+
+/-- The copy constructor copies position, capacity and length fields. -/
+theorem copy_fields (s : CdrMsg) :
+    (copyMsg s).pos = s.pos ∧ (copyMsg s).maxSize = s.maxSize ∧ (copyMsg s).length = s.length :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- The copy constructor copies the endianness. -/
+theorem copy_endian (s : CdrMsg) : (copyMsg s).bigEndian = s.bigEndian := rfl
+
+/-- The copy allocates only `length` bytes. -/
+theorem copy_bufCap (s : CdrMsg) : (copyMsg s).bufCap = s.length := rfl
+
+/-- The copy does not carry the payload. -/
+theorem copy_no_payload (s : CdrMsg) : (copyMsg s).content = [] := rfl
+
+/-- A copy of a partly filled message has a buffer smaller than its declared `max_size`. -/
+theorem copy_cap_lt_max (s : CdrMsg) (h : s.length < s.maxSize) :
+    (copyMsg s).bufCap < (copyMsg s).maxSize := h
+
+/-- The destructor frees the buffer. -/
+theorem destroy_frees (m : CdrMsg) : (destroyMsg m).freed = true := rfl
+
+/-- The destructor does not change the logical fields. -/
+theorem destroy_keeps_length (m : CdrMsg) : (destroyMsg m).length = m.length := rfl
+
+-- § 16-bit fields
+/-- Truncation to `uint16_t`. -/
+def toU16 (n : Nat) : Nat := n % 65536
+
+/-- Sizes below 65536 survive storage in the 16-bit fields. -/
+theorem u16_faithful (n : Nat) (h : n < 65536) : toU16 n = n := Nat.mod_eq_of_lt h
+
+/-- Larger sizes wrap around. -/
+theorem u16_wraps (n : Nat) : toU16 (n + 65536) = toU16 n := by
+  unfold toU16
+  omega
+
+end RtpsMessageTypes
+
+
+
+## FILE: /mnt/user-data/outputs/HistoryCacheImpl.lean
+/-!
+# MODULE: history_cache_impl
+SOURCES: src/cpp/HistoryCache.cpp
+Concrete behaviour of `HistoryCache`: bounded insertion with writer-side sequence numbering,
+lookup, removal, and min/max bookkeeping.
+
+## Source semantics
+* `add_change` fails (false, no effect) when the cache already holds `historySize` changes.
+* Otherwise it stores a copy; for a WRITER cache the change gets `lastChangeSequenceNumber + 1`
+  (the writer counter is incremented); for a READER cache the change keeps its own number.
+* After insertion `maxSeqNum` is the sequence number of the new change; `minSeqNum` is not touched.
+* `remove_change(sn)` erases the matching change and recomputes max/min from the remaining changes
+  (on an empty cache the source reads `changes[0]`, which is undefined behaviour; modelled as no-op).
+* `remove_change(CacheChange_t)` is `remove_change(change.sequenceNumber)`.
+* `get_change` returns the first change with the sequence number; `get_seq_num_min/max` return the
+  stored fields.
+
+## Form template identifiers
+HistoryCache -> HC ; CacheChange_t -> Change ; add_change -> addChange ; remove_change -> removeChange ;
+get_change -> getChange ; updateMaxMinSeqNum -> updateMaxMin ; lastChangeSequenceNumber -> lastSeq ;
+historyKind == WRITER -> isWriter
+-/
+
+namespace HistoryCacheImpl
+
+-- § model
+structure Change where
+  seq : Nat
+  payload : List Nat
+
+structure HC where
+  changes : List Change
+  historySize : Nat
+  maxSeq : Nat
+  minSeq : Nat
+  isWriter : Bool
+  lastSeq : Nat
+
+def getChange (h : HC) (sn : Nat) : Option Change := h.changes.find? (fun c => c.seq == sn)
+
+def addChange (h : HC) (c : Change) : Bool × HC :=
+  if h.changes.length == h.historySize then (false, h)
+  else
+    let sn := if h.isWriter then h.lastSeq + 1 else c.seq
+    (true, { h with changes := h.changes ++ [{ c with seq := sn }],
+                    maxSeq := sn,
+                    lastSeq := if h.isWriter then h.lastSeq + 1 else h.lastSeq })
+
+def updateMaxMin (h : HC) : HC :=
+  match h.changes with
+  | [] => h
+  | c0 :: cs =>
+    { h with maxSeq := cs.foldl (fun a c => max a c.seq) c0.seq,
+             minSeq := cs.foldl (fun a c => min a c.seq) c0.seq }
+
+def removeChange (h : HC) (sn : Nat) : Bool × HC :=
+  if h.changes.any (fun c => c.seq == sn) then
+    (true, updateMaxMin { h with changes := h.changes.filter (fun c => c.seq != sn) })
+  else (false, h)
+
+def removeChangeOf (h : HC) (c : Change) : Bool × HC := removeChange h c.seq
+
+-- § add_change
+/-- A full cache rejects the change and stays as it was. -/
+theorem add_full (h : HC) (c : Change) (hf : h.changes.length = h.historySize) :
+    addChange h c = (false, h) := by
+  simp [addChange, hf]
+
+/-- A non-full cache accepts the change. -/
+theorem add_accept (h : HC) (c : Change) (hne : h.changes.length ≠ h.historySize) :
+    (addChange h c).1 = true := by
+  simp [addChange, hne]
+
+/-- Acceptance adds exactly one change. -/
+theorem add_length (h : HC) (c : Change) (hne : h.changes.length ≠ h.historySize) :
+    (addChange h c).2.changes.length = h.changes.length + 1 := by
+  simp [addChange, hne]
+
+/-- A writer cache numbers the new change with `lastSeq + 1` and bumps its counter. -/
+theorem add_writer_seq (h : HC) (c : Change) (hne : h.changes.length ≠ h.historySize)
+    (hw : h.isWriter = true) :
+    (addChange h c).2.lastSeq = h.lastSeq + 1 ∧ (addChange h c).2.maxSeq = h.lastSeq + 1 := by
+  simp [addChange, hne, hw]
+
+/-- Writer sequence numbers strictly increase. -/
+theorem add_writer_increasing (h : HC) (c : Change) (hne : h.changes.length ≠ h.historySize)
+    (hw : h.isWriter = true) : h.lastSeq < (addChange h c).2.lastSeq := by
+  have := (add_writer_seq h c hne hw).1
+  omega
+
+/-- A reader cache keeps the change's own sequence number as maximum and leaves the counter. -/
+theorem add_reader_seq (h : HC) (c : Change) (hne : h.changes.length ≠ h.historySize)
+    (hr : h.isWriter = false) :
+    (addChange h c).2.maxSeq = c.seq ∧ (addChange h c).2.lastSeq = h.lastSeq := by
+  simp [addChange, hne, hr]
+
+/-- Insertion does not touch the minimum. -/
+theorem add_min_unchanged (h : HC) (c : Change) (hne : h.changes.length ≠ h.historySize) :
+    (addChange h c).2.minSeq = h.minSeq := by
+  simp [addChange, hne]
+
+/-- Insertion keeps the capacity. -/
+theorem add_historySize (h : HC) (c : Change) :
+    (addChange h c).2.historySize = h.historySize := by
+  unfold addChange
+  split <;> rfl
+
+/-- A rejected insertion leaves the count within capacity if it was. -/
+theorem add_bounded (h : HC) (c : Change) (hb : h.changes.length ≤ h.historySize) :
+    (addChange h c).2.changes.length ≤ h.historySize := by
+  unfold addChange
+  split
+  · rename_i hc
+    simpa using hb
+  · rename_i hc
+    simp at hc
+    simp
+    omega
+
+-- § get_change
+/-- `get_change` returns a change with the requested number. -/
+theorem getChange_seq (h : HC) (sn : Nat) (ch : Change) (hg : getChange h sn = some ch) :
+    ch.seq = sn := by
+  unfold getChange at hg
+  have := List.find?_some hg
+  simpa using this
+
+/-- `get_change` on an empty cache fails. -/
+theorem getChange_empty (h : HC) (sn : Nat) (he : h.changes = []) : getChange h sn = none := by
+  unfold getChange
+  rw [he]
+  rfl
+
+-- § remove_change
+/-- The change-based removal equals the number-based removal. -/
+theorem removeChangeOf_eq (h : HC) (c : Change) : removeChangeOf h c = removeChange h c.seq := rfl
+
+/-- Removing an absent number fails and leaves the cache unchanged. -/
+theorem remove_absent (h : HC) (sn : Nat) (habs : h.changes.any (fun c => c.seq == sn) = false) :
+    removeChange h sn = (false, h) := by
+  unfold removeChange
+  rw [habs]
+  simp
+
+/-- Removing a present number succeeds. -/
+theorem remove_present (h : HC) (sn : Nat) (hp : h.changes.any (fun c => c.seq == sn) = true) :
+    (removeChange h sn).1 = true := by
+  unfold removeChange
+  rw [hp]
+  simp
+
+/-- The max/min refresh never changes the stored changes. -/
+theorem updateMaxMin_changes (h : HC) : (updateMaxMin h).changes = h.changes := by
+  unfold updateMaxMin
+  split <;> rfl
+
+/-- Removal never grows the cache. -/
+theorem remove_length_le (h : HC) (sn : Nat) :
+    (removeChange h sn).2.changes.length ≤ h.changes.length := by
+  unfold removeChange
+  split
+  · show (updateMaxMin { h with changes := h.changes.filter (fun c => c.seq != sn) }).changes.length
+      ≤ h.changes.length
+    rw [updateMaxMin_changes]
+    exact List.length_filter_le _ _
+  · exact Nat.le_refl _
+
+/-- With a single remaining change, max and min both equal its number. -/
+theorem updateMaxMin_single (h : HC) (c : Change) (hc : h.changes = [c]) :
+    (updateMaxMin h).maxSeq = c.seq ∧ (updateMaxMin h).minSeq = c.seq := by
+  simp [updateMaxMin, hc]
+
+/-- On an empty cache the refresh is modelled as a no-op (the source reads `changes[0]`: undefined). -/
+theorem updateMaxMin_empty (h : HC) (he : h.changes = []) : updateMaxMin h = h := by
+  unfold updateMaxMin
+  rw [he]
+
+-- § getters
+/-- `get_seq_num_min` returns the stored minimum. -/
+theorem seqMin_def (h : HC) : h.minSeq = h.minSeq := rfl
+
+/-- `get_seq_num_max` returns the stored maximum after an accepted writer insertion. -/
+theorem seqMax_after_add (h : HC) (c : Change) (hne : h.changes.length ≠ h.historySize)
+    (hw : h.isWriter = true) : (addChange h c).2.maxSeq = h.lastSeq + 1 :=
+  (add_writer_seq h c hne hw).2
+
+end HistoryCacheImpl
+
+
+
+## FILE: /mnt/user-data/outputs/ReaderLocatorImpl.lean
+/-!
+# MODULE: reader_locator_impl
+SOURCES: src/cpp/ReaderLocator.cpp
+Behaviour of `ReaderLocator`, the writer-side record of one remote reader address with its lists of
+requested and unsent changes.
+
+## Source semantics
+* The two-argument constructor stores the locator and the inline-QoS expectation.
+* `next_unsent_change` returns false on an empty list; otherwise it returns true and selects the change
+  with the smallest sequence number.
+* `next_requested_change` returns false on an empty list; otherwise it returns true, but the output
+  pointer is only assigned when an element with a strictly smaller sequence number than the first one
+  is found (so it stays unassigned when the first element is the minimum).
+* `requested_changes_set` clears the list and, for every requested number found in the history, would add
+  it; the source passes a NULL `CacheChange_t**` to `get_change`, so a found change writes through a null
+  pointer (modelled as failure).
+* `remove_requested_change` / `remove_unsent_change` erase the first element that is the same pointer and
+  report whether one was erased.
+
+## Form template identifiers
+ReaderLocator -> ReaderLocator ; unsent_changes -> unsent ; requested_changes -> requested ;
+next_unsent_change -> nextUnsent ; next_requested_change -> nextRequested ;
+requested_changes_set -> requestedSet ; remove_*_change -> removeFirst
+-/
+
+namespace ReaderLocatorImpl
+
+-- § model
+structure Change where
+  seq : Nat
+  payload : List Nat
+
+structure ReaderLocator where
+  locator : Nat
+  expectsInlineQos : Bool
+  requested : List Change
+  unsent : List Change
+
+/-- `ReaderLocator(Locator_t, bool)`. -/
+def mk (loc : Nat) (q : Bool) : ReaderLocator :=
+  { locator := loc, expectsInlineQos := q, requested := [], unsent := [] }
+
+/-- Smallest-sequence selection used by `next_unsent_change`. -/
+def minChange : Change → List Change → Change
+  | b, [] => b
+  | b, c :: cs => if b.seq > c.seq then minChange c cs else minChange b cs
+
+def nextUnsent : List Change → Bool × Option Change
+  | [] => (false, none)
+  | c :: cs => (true, some (minChange c cs))
+
+/-- Scan of `next_requested_change`: the output is only written on a strictly smaller number. -/
+def scanReq : List Change → Nat → Option Change → Option Change
+  | [], _, o => o
+  | c :: cs, m, o => if m > c.seq then scanReq cs c.seq (some c) else scanReq cs m o
+
+def nextRequested : List Change → Bool × Option Change
+  | [] => (false, none)
+  | c0 :: cs => (true, scanReq cs c0.seq none)
+
+/-- `requested_changes_set`, source-faithful: a found change writes through a null pointer. -/
+def requestedSet : List Nat → (Nat → Option Change) → Option (List Change)
+  | [], _ => some []
+  | s :: ss, get =>
+    match get s with
+    | some _ => none
+    | none => requestedSet ss get
+
+/-- Erase the first element satisfying `p`; report whether one was erased. -/
+def removeFirst (l : List Change) (p : Change → Bool) : Bool × List Change :=
+  match l with
+  | [] => (false, [])
+  | c :: cs =>
+    if p c then (true, cs)
+    else (((removeFirst cs p).1), c :: (removeFirst cs p).2)
+
+-- § constructor
+/-- The constructor stores the locator. -/
+theorem mk_locator (loc : Nat) (q : Bool) : (mk loc q).locator = loc := rfl
+
+/-- The constructor stores the inline-QoS flag. -/
+theorem mk_expects (loc : Nat) (q : Bool) : (mk loc q).expectsInlineQos = q := rfl
+
+/-- A new reader locator has no pending changes. -/
+theorem mk_empty (loc : Nat) (q : Bool) : (mk loc q).unsent = [] ∧ (mk loc q).requested = [] :=
+  ⟨rfl, rfl⟩
+
+-- § next_unsent_change
+/-- `minChange` never returns something larger than its starting candidate. -/
+theorem minChange_le_init (l : List Change) : ∀ b, (minChange b l).seq ≤ b.seq := by
+  induction l with
+  | nil => intro b; simp [minChange]
+  | cons c cs ih =>
+    intro b
+    unfold minChange
+    split
+    · have := ih c
+      omega
+    · exact ih b
+
+/-- `minChange` is below every element of the list. -/
+theorem minChange_le_all (l : List Change) : ∀ (b : Change), ∀ x ∈ l, (minChange b l).seq ≤ x.seq := by
+  induction l with
+  | nil => intro b x hx; cases hx
+  | cons c cs ih =>
+    intro b x hx
+    unfold minChange
+    rcases List.mem_cons.mp hx with rfl | hx'
+    · split
+      · exact minChange_le_init cs _
+      · have := minChange_le_init cs b
+        omega
+    · split
+      · exact ih c x hx'
+      · exact ih b x hx'
+
+/-- `minChange` returns the start candidate or a list element. -/
+theorem minChange_mem (l : List Change) : ∀ b, minChange b l = b ∨ minChange b l ∈ l := by
+  induction l with
+  | nil => intro b; left; simp [minChange]
+  | cons c cs ih =>
+    intro b
+    unfold minChange
+    split
+    · rcases ih c with h | h
+      · right
+        rw [h]
+        simp
+      · right
+        simp [h]
+    · rcases ih b with h | h
+      · left
+        exact h
+      · right
+        simp [h]
+
+/-- No unsent change: false. -/
+theorem nextUnsent_empty : nextUnsent [] = (false, none) := rfl
+
+/-- Some unsent change: true. -/
+theorem nextUnsent_true (c : Change) (cs : List Change) : (nextUnsent (c :: cs)).1 = true := rfl
+
+/-- The selected unsent change has the smallest sequence number. -/
+theorem nextUnsent_min (c : Change) (cs : List Change) (r : Change)
+    (h : nextUnsent (c :: cs) = (true, some r)) : ∀ x ∈ c :: cs, r.seq ≤ x.seq := by
+  have h' : ((true, some (minChange c cs)) : Bool × Option Change) = (true, some r) := h
+  injection h' with _ h2
+  injection h2 with h3
+  subst h3
+  intro x hx
+  rcases List.mem_cons.mp hx with rfl | hx'
+  · exact minChange_le_init cs _
+  · exact minChange_le_all cs c x hx'
+
+/-- The selected unsent change is one of the pending changes. -/
+theorem nextUnsent_mem (c : Change) (cs : List Change) (r : Change)
+    (h : nextUnsent (c :: cs) = (true, some r)) : r = c ∨ r ∈ cs := by
+  have h' : ((true, some (minChange c cs)) : Bool × Option Change) = (true, some r) := h
+  injection h' with _ h2
+  injection h2 with h3
+  subst h3
+  exact minChange_mem cs c
+
+-- § next_requested_change
+/-- No requested change: false. -/
+theorem nextRequested_empty : nextRequested [] = (false, none) := rfl
+
+/-- One requested change: true, but the output stays unassigned. -/
+theorem nextRequested_single (c : Change) : nextRequested [c] = (true, none) := by
+  simp [nextRequested, scanReq]
+
+/-- A strictly smaller second element gets selected. -/
+theorem nextRequested_second_smaller (c0 c1 : Change) (h : c1.seq < c0.seq) :
+    nextRequested [c0, c1] = (true, some c1) := by
+  simp [nextRequested, scanReq, h]
+
+/-- If the first element is not larger than the second, the output stays unassigned. -/
+theorem nextRequested_first_min (c0 c1 : Change) (h : c0.seq ≤ c1.seq) :
+    nextRequested [c0, c1] = (true, none) := by
+  have : ¬ (c0.seq > c1.seq) := by omega
+  simp [nextRequested, scanReq, this]
+
+/-- Non-empty requested list: always reports true. -/
+theorem nextRequested_true (c : Change) (cs : List Change) : (nextRequested (c :: cs)).1 = true := rfl
+
+-- § requested_changes_set
+/-- Setting an empty request list yields the empty list. -/
+theorem requestedSet_nil (get : Nat → Option Change) : requestedSet [] get = some [] := rfl
+
+/-- A found number hits the null-pointer write. -/
+theorem requestedSet_found (get : Nat → Option Change) (s : Nat) (ss : List Nat) (c : Change)
+    (h : get s = some c) : requestedSet (s :: ss) get = none := by
+  simp [requestedSet, h]
+
+/-- If no requested number is in the history, the result is the empty list. -/
+theorem requestedSet_none_found (get : Nat → Option Change) (seqs : List Nat)
+    (hs : ∀ s ∈ seqs, get s = none) : requestedSet seqs get = some [] := by
+  induction seqs with
+  | nil => rfl
+  | cons s ss ih =>
+    have h1 : get s = none := hs s (by simp)
+    have h2 : ∀ t ∈ ss, get t = none := fun t ht => hs t (by simp [ht])
+    simp [requestedSet, h1, ih h2]
+
+-- § removals
+/-- Nothing to remove from the empty list. -/
+theorem removeFirst_nil (p : Change → Bool) : removeFirst [] p = (false, []) := rfl
+
+/-- The head is erased when it matches. -/
+theorem removeFirst_head (c : Change) (cs : List Change) (p : Change → Bool) (h : p c = true) :
+    removeFirst (c :: cs) p = (true, cs) := by
+  simp [removeFirst, h]
+
+/-- Without a match nothing is removed. -/
+theorem removeFirst_absent (p : Change → Bool) (l : List Change) (h : ∀ x ∈ l, p x = false) :
+    removeFirst l p = (false, l) := by
+  induction l with
+  | nil => rfl
+  | cons c cs ih =>
+    have h1 : p c = false := h c (by simp)
+    have h2 : ∀ x ∈ cs, p x = false := fun x hx => h x (by simp [hx])
+    have := ih h2
+    simp [removeFirst, h1, this]
+
+/-- A successful removal shrinks the list by one. -/
+theorem removeFirst_length (p : Change → Bool) (l : List Change)
+    (h : (removeFirst l p).1 = true) : (removeFirst l p).2.length + 1 = l.length := by
+  induction l with
+  | nil => simp [removeFirst] at h
+  | cons c cs ih =>
+    by_cases hp : p c = true
+    · simp [removeFirst, hp]
+    · simp [removeFirst, hp] at h ⊢
+      have := ih h
+      omega
+
+end ReaderLocatorImpl
+
+
+
+## FILE: /mnt/user-data/outputs/StatelessWriterImpl.lean
+/-!
+# MODULE: stateless_writer_impl
+SOURCES: src/cpp/StatelessWriter.cpp
+Behaviour of the RTPS `StatelessWriter`: initialisation from writer parameters, registration of reader
+locators, unsent-change bookkeeping and flushing of unsent changes as Data messages.
+
+## Source semantics
+* `init` copies the writer parameters, sets the history kind to WRITER, the sequence counter to 0 and the
+  state type to STATELESS.
+* `reader_locator_add` rejects a locator that is already registered; otherwise it queues every change of the
+  writer cache onto the new locator (after the locator's own unsent entries) and registers it.
+* `reader_locator_remove` erases the locator with the given address and reports whether one existed.
+* `unsent_changes_reset` makes every locator's unsent list equal to the whole cache, then flushes.
+* `unsent_change_add(sn)` does nothing without locators; if the change exists it queues it on every locator
+  and flushes; otherwise it only prints a failure message.
+* `unsent_changes_not_empty` holds the send mutex, and for each locator repeatedly sends the smallest unsent
+  change as a Data submessage (data flag, endianness flag set, no inline QoS, no key, unknown reader id,
+  own writer id, change number, payload copy) and removes it; afterwards it releases the mutex.
+
+## Form template identifiers
+StatelessWriter -> SW ; ReaderLocator -> RL ; writer_cache -> cache ; reader_locator -> locators ;
+reader_locator_add/remove -> readerLocatorAdd/readerLocatorRemove ; unsent_changes_reset -> resetLocs ;
+unsent_change_add -> unsentAdd ; unsent_changes_not_empty -> flushAll ; sendMutex -> mutexLocked ;
+SubmsgData_t -> DataSub
+-/
+
+namespace StatelessWriterImpl
+
+-- § model
+structure Change where
+  seq : Nat
+  payload : List Nat
 
 structure RL where
-  loc : Loc
-  unsent : List SN
-  deriving DecidableEq, Repr
+  locator : Nat
+  expectsInlineQos : Bool
+  unsent : List Nat
 
-structure W where
-  cache : List SN
-  rls : List RL
-  sent : List (Loc × SN)
-  deriving Repr
+structure SW where
+  cache : List Change
+  locators : List RL
+  lastSeq : Nat
+  historySize : Nat
+  pushMode : Bool
+  isStateless : Bool
+  isWriterCache : Bool
+  mutexLocked : Bool
+  sent : List (Nat × Nat)
 
 structure Params where
   pushMode : Bool
-  heartbeat : Nat
-  nackResponse : Nat
-  nackSuppression : Nat
-  resend : Nat
   historySize : Nat
-  ucast : List Loc
-  mcast : List Loc
 
-inductive StateType | stateless | stateful
-  deriving DecidableEq
+/-- `StatelessWriter::init`. -/
+def init (p : Params) : SW :=
+  { cache := [], locators := [], lastSeq := 0, historySize := p.historySize, pushMode := p.pushMode,
+    isStateless := true, isWriterCache := true, mutexLocked := false, sent := [] }
 
-structure Cfg where
-  pushMode : Bool
-  heartbeat : Nat
-  nackResponse : Nat
-  nackSuppression : Nat
-  resend : Nat
-  lastSN : Nat
-  stateType : StateType
-  ucast : List Loc
-  mcast : List Loc
+/-- `reader_locator_add`. -/
+def readerLocatorAdd (w : SW) (a : RL) : Bool × SW :=
+  if w.locators.any (fun r => r.locator == a.locator) then (false, w)
+  else (true, { w with locators := w.locators ++ [{ a with unsent := a.unsent ++ w.cache.map (fun c => c.seq) }] })
 
-def initW (p : Params) : Cfg × W :=
-  (⟨p.pushMode, p.heartbeat, p.nackResponse, p.nackSuppression, p.resend, 0,
-    .stateless, p.ucast, p.mcast⟩, ⟨[], [], []⟩)
-
-def rlAdd (w : W) (a : RL) : Bool × W :=
-  if w.rls.any (fun r => r.loc == a.loc) then (false, w)
-  else (true, { w with rls := w.rls ++ [{ a with unsent := a.unsent ++ w.cache }] })
-
-def eraseLoc : List RL → Loc → List RL
-  | [], _ => []
-  | r :: rs, l => if r.loc = l then rs else r :: eraseLoc rs l
-
-def rlRemove (w : W) (l : Loc) : Bool × W :=
-  if w.rls.any (fun r => r.loc == l) then (true, { w with rls := eraseLoc w.rls l })
+/-- `reader_locator_remove`. -/
+def readerLocatorRemove (w : SW) (loc : Nat) : Bool × SW :=
+  if w.locators.any (fun r => r.locator == loc) then
+    (true, { w with locators := w.locators.filter (fun r => r.locator != loc) })
   else (false, w)
 
-/-- Messages produced by draining every queue, locator by locator, in queue order. -/
-def drain (rls : List RL) : List (Loc × SN) :=
-  rls.flatMap (fun r => r.unsent.map (fun sn => (r.loc, sn)))
+/-- The list manipulation of `unsent_changes_reset`. -/
+def resetLocs (w : SW) : SW :=
+  { w with locators := w.locators.map (fun r => { r with unsent := w.cache.map (fun c => c.seq) }) }
 
-def flush (w : W) : W :=
-  { w with rls := w.rls.map (fun r => { r with unsent := [] }), sent := w.sent ++ drain w.rls }
+/-- The list manipulation of `unsent_change_add`. -/
+def unsentAdd (w : SW) (sn : Nat) : SW :=
+  if w.locators.isEmpty then w
+  else if w.cache.any (fun c => c.seq == sn) then
+    { w with locators := w.locators.map (fun r => { r with unsent := r.unsent ++ [sn] }) }
+  else w
 
-def reset (w : W) : W :=
-  flush { w with rls := w.rls.map (fun r => { r with unsent := w.cache }) }
+/-- Smallest element; `next_unsent_change` extracts minima. -/
+def minNat : Nat → List Nat → Nat
+  | b, [] => b
+  | b, c :: cs => if b > c then minNat c cs else minNat b cs
 
-def changeAdd (w : W) (sn : SN) : W :=
-  if sn ∈ w.cache then flush { w with rls := w.rls.map (fun r => { r with unsent := r.unsent ++ [sn] }) }
-  else flush w
+/-- Order in which one locator's unsent changes are sent (repeated minimum extraction, fuel = length). -/
+def drain : Nat → List Nat → List Nat
+  | 0, _ => []
+  | _ + 1, [] => []
+  | f + 1, b :: bs => minNat b bs :: drain f ((b :: bs).erase (minNat b bs))
 
-def locs (w : W) : List Loc := w.rls.map (·.loc)
+def sentOrder (l : List Nat) : List Nat := drain l.length l
 
--- § init
+/-- Messages sent to all locators: (locator, change number). -/
+def sendAll : List RL → List (Nat × Nat)
+  | [] => []
+  | r :: rs => (sentOrder r.unsent).map (fun s => (r.locator, s)) ++ sendAll rs
 
-/-- [S1] `init` copies the parameters, zeroes the sequence number, is STATELESS and empty. -/
-theorem init_spec (p : Params) :
-    let (c, w) := initW p
-    c.pushMode = p.pushMode ∧ c.heartbeat = p.heartbeat ∧ c.nackResponse = p.nackResponse ∧
-    c.nackSuppression = p.nackSuppression ∧ c.resend = p.resend ∧ c.ucast = p.ucast ∧
-    c.mcast = p.mcast ∧ c.lastSN = 0 ∧ c.stateType = .stateless ∧ w.cache = [] ∧ w.rls = [] :=
-  by simp [initW]
+/-- `unsent_changes_not_empty`: send everything, clear the queues, release the mutex. -/
+def flushAll (w : SW) : SW :=
+  { w with locators := w.locators.map (fun r => { r with unsent := [] }),
+           sent := w.sent ++ sendAll w.locators,
+           mutexLocked := false }
 
--- § reader_locator_add
-
-/-- [S2] Adding a locator already present returns false and changes nothing. -/
-theorem rlAdd_dup (w : W) (a : RL) (h : a.loc ∈ locs w) : rlAdd w a = (false, w) := by
-  simp only [locs, List.mem_map] at h
-  obtain ⟨r, hr, he⟩ := h
-  have : w.rls.any (fun r => r.loc == a.loc) = true := List.any_eq_true.2 ⟨r, hr, by simp [he]⟩
-  simp [rlAdd, this]
-
-/-- [S3] Adding a fresh locator returns true and appends it with queue `a.unsent ++ cache`. -/
-theorem rlAdd_fresh (w : W) (a : RL) (h : a.loc ∉ locs w) :
-    rlAdd w a = (true, { w with rls := w.rls ++ [⟨a.loc, a.unsent ++ w.cache⟩] }) := by
-  have : w.rls.any (fun r => r.loc == a.loc) = false := by
-    rw [Bool.eq_false_iff]; intro hc
-    obtain ⟨r, hr, he⟩ := List.any_eq_true.1 hc
-    exact h (List.mem_map.2 ⟨r, hr, by simpa using he⟩)
-  simp [rlAdd, this]
-
-/-- [S4] `rlAdd` preserves uniqueness of locator addresses. -/
-theorem rlAdd_nodup (w : W) (a : RL) (h : (locs w).Nodup) : (locs (rlAdd w a).2).Nodup := by
-  by_cases hm : a.loc ∈ locs w
-  · rw [rlAdd_dup w a hm]; exact h
-  · rw [rlAdd_fresh w a hm]
-    simp only [locs, List.map_append, List.map_cons, List.map_nil] at *
-    rw [List.nodup_append]
-    exact ⟨h, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, by
-      intro x hx y hy; simp at hy; subst hy; intro he; subst he; exact hm hx⟩
-
--- § reader_locator_remove
-
-theorem eraseLoc_not_mem (rs : List RL) (l : Loc) (h : (rs.map (·.loc)).Nodup) :
-    l ∉ (eraseLoc rs l).map (·.loc) := by
-  induction rs with
-  | nil => simp [eraseLoc]
-  | cons r rs ih =>
-    simp only [List.map_cons, List.nodup_cons] at h
-    by_cases hr : r.loc = l
-    · simp only [eraseLoc, hr, ite_true]; rw [← hr]; exact h.1
-    · simp only [eraseLoc, hr, ite_false, List.map_cons, List.mem_cons, not_or]
-      exact ⟨Ne.symm hr, ih h.2⟩
-
-/-- [S5] Removing a present locator returns true and (with unique locators) it is gone. -/
-theorem rlRemove_present (w : W) (l : Loc) (hm : l ∈ locs w) (hn : (locs w).Nodup) :
-    (rlRemove w l).1 = true ∧ l ∉ locs (rlRemove w l).2 := by
-  simp only [locs, List.mem_map] at hm
-  obtain ⟨r, hr, he⟩ := hm
-  have : w.rls.any (fun r => r.loc == l) = true := List.any_eq_true.2 ⟨r, hr, by simp [he]⟩
-  simp only [rlRemove, this, ite_true, locs]
-  exact ⟨trivial, eraseLoc_not_mem _ _ hn⟩
-
-/-- [S5] Removing an absent locator returns false and changes nothing. -/
-theorem rlRemove_absent (w : W) (l : Loc) (h : l ∉ locs w) : rlRemove w l = (false, w) := by
-  have : w.rls.any (fun r => r.loc == l) = false := by
-    rw [Bool.eq_false_iff]; intro hc
-    obtain ⟨r, hr, he⟩ := List.any_eq_true.1 hc
-    exact h (List.mem_map.2 ⟨r, hr, by simpa using he⟩)
-  simp [rlRemove, this]
-
--- § flush
-
-/-- [S6] A flush appends exactly the drained messages, locator by locator, in queue order. -/
-theorem flush_sent (w : W) : (flush w).sent = w.sent ++ drain w.rls := rfl
-
-/-- [S6] Each queued change is sent to its own locator. -/
-theorem flush_delivers (w : W) (r : RL) (hr : r ∈ w.rls) (sn : SN) (hs : sn ∈ r.unsent) :
-    (r.loc, sn) ∈ (flush w).sent := by
-  simp only [flush, drain, List.mem_append, List.mem_flatMap, List.mem_map]
-  exact Or.inr ⟨r, hr, sn, hs, rfl⟩
-
-/-- [S7] After a flush every queue is empty. -/
-theorem flush_empties (w : W) : ∀ r ∈ (flush w).rls, r.unsent = [] := by
-  simp [flush]
-
-/-- [S7] A flush does not change the locators. -/
-theorem flush_locs (w : W) : locs (flush w) = locs w := by
-  simp [flush, locs, Function.comp_def]
-
-/-- [S7] A second flush sends nothing. -/
-theorem flush_idem_sent (w : W) : (flush (flush w)).sent = (flush w).sent := by
-  simp [flush, drain]
-
--- § unsent_changes_reset
-
-/-- [S8] After `reset`, every locator has received every cached change. -/
-theorem reset_delivers_all (w : W) (r : RL) (hr : r ∈ w.rls) (sn : SN) (hs : sn ∈ w.cache) :
-    (r.loc, sn) ∈ (reset w).sent := by
-  unfold reset
-  exact flush_delivers _ ⟨r.loc, w.cache⟩ (List.mem_map.2 ⟨r, hr, rfl⟩) sn hs
-
-/-- [S8] After `reset`, every queue is empty. -/
-theorem reset_empties (w : W) : ∀ r ∈ (reset w).rls, r.unsent = [] := flush_empties _
-
--- § unsent_change_add
-
-/-- [S9] A cached change added with `changeAdd` reaches every locator. -/
-theorem changeAdd_delivers (w : W) (sn : SN) (hc : sn ∈ w.cache) (r : RL) (hr : r ∈ w.rls) :
-    (r.loc, sn) ∈ (changeAdd w sn).sent := by
-  simp only [changeAdd, hc, ite_true]
-  exact flush_delivers _ ⟨r.loc, r.unsent ++ [sn]⟩ (List.mem_map.2 ⟨r, hr, rfl⟩) sn (by simp)
-
-/-- [S9] An absent change is not queued: `changeAdd` is then just a flush. -/
-theorem changeAdd_absent (w : W) (sn : SN) (hc : sn ∉ w.cache) : changeAdd w sn = flush w := by
-  simp [changeAdd, hc]
-
-/-- [S9] `changeAdd` leaves every queue empty. -/
-theorem changeAdd_empties (w : W) (sn : SN) : ∀ r ∈ (changeAdd w sn).rls, r.unsent = [] := by
-  unfold changeAdd; split <;> exact flush_empties _
-
--- § DATA submessage
-
-structure EntityId where
-  value : List Nat
-  deriving DecidableEq
-
-def ENTITYID_UNKNOWN : EntityId := ⟨[0, 0, 0, 0]⟩
-
-structure DataSubmsg where
+/-- The Data submessage built for one change. -/
+structure DataSub where
   dataFlag : Bool
   endiannessFlag : Bool
   inlineQosFlag : Bool
   keyFlag : Bool
-  readerId : EntityId
-  writerId : EntityId
-  writerSN : SN
+  readerId : Nat
+  writerId : Nat
+  writerSN : Nat
+  payload : List Nat
 
-def mkData (writerEntity : EntityId) (sn : SN) : DataSubmsg :=
-  ⟨true, true, false, false, ENTITYID_UNKNOWN, writerEntity, sn⟩
+def mkData (unknownReader writerId : Nat) (c : Change) : DataSub :=
+  { dataFlag := true, endiannessFlag := true, inlineQosFlag := false, keyFlag := false,
+    readerId := unknownReader, writerId := writerId, writerSN := c.seq, payload := c.payload }
 
-/-- [S10] The DATA submessage's flags, ids and sequence number are as the source sets them. -/
-theorem mkData_spec (e : EntityId) (sn : SN) :
-    let d := mkData e sn
-    d.dataFlag = true ∧ d.endiannessFlag = true ∧ d.inlineQosFlag = false ∧ d.keyFlag = false ∧
-    d.readerId = ENTITYID_UNKNOWN ∧ d.writerId = e ∧ d.writerSN = sn :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+-- § init
+/-- Init copies the push mode. -/
+theorem init_pushMode (p : Params) : (init p).pushMode = p.pushMode := rfl
+/-- Init copies the history size. -/
+theorem init_historySize (p : Params) : (init p).historySize = p.historySize := rfl
+/-- Init sets the sequence counter to zero. -/
+theorem init_lastSeq (p : Params) : (init p).lastSeq = 0 := rfl
+/-- Init marks the writer stateless. -/
+theorem init_stateless (p : Params) : (init p).isStateless = true := rfl
+/-- Init makes the cache a writer cache. -/
+theorem init_writer_cache (p : Params) : (init p).isWriterCache = true := rfl
+/-- A new writer has no reader locators. -/
+theorem init_no_locators (p : Params) : (init p).locators = [] := rfl
+/-- A new writer has an empty cache. -/
+theorem init_empty_cache (p : Params) : (init p).cache = [] := rfl
 
-end StatelessWriterReaderLocators
+-- § reader_locator_add / remove
+/-- A duplicate locator is rejected and nothing changes. -/
+theorem add_dup (w : SW) (a : RL) (h : w.locators.any (fun r => r.locator == a.locator) = true) :
+    readerLocatorAdd w a = (false, w) := by
+  unfold readerLocatorAdd
+  rw [h]
+  simp
+
+/-- A new locator is accepted. -/
+theorem add_new (w : SW) (a : RL) (h : w.locators.any (fun r => r.locator == a.locator) = false) :
+    (readerLocatorAdd w a).1 = true := by
+  unfold readerLocatorAdd
+  rw [h]
+  simp
+
+/-- An accepted locator adds exactly one entry. -/
+theorem add_new_count (w : SW) (a : RL) (h : w.locators.any (fun r => r.locator == a.locator) = false) :
+    (readerLocatorAdd w a).2.locators.length = w.locators.length + 1 := by
+  unfold readerLocatorAdd
+  rw [h]
+  simp
+
+/-- The new locator is queued with all current cache changes after its own entries. -/
+theorem add_new_unsent (w : SW) (a : RL) (h : w.locators.any (fun r => r.locator == a.locator) = false) :
+    (readerLocatorAdd w a).2.locators = w.locators ++ [{ a with unsent := a.unsent ++ w.cache.map (fun c => c.seq) }] := by
+  unfold readerLocatorAdd
+  rw [h]
+  simp
+
+/-- Adding a locator never touches the cache. -/
+theorem add_keeps_cache (w : SW) (a : RL) : (readerLocatorAdd w a).2.cache = w.cache := by
+  unfold readerLocatorAdd
+  split <;> rfl
+
+/-- Removing an unknown locator fails and changes nothing. -/
+theorem remove_absent (w : SW) (loc : Nat) (h : w.locators.any (fun r => r.locator == loc) = false) :
+    readerLocatorRemove w loc = (false, w) := by
+  unfold readerLocatorRemove
+  rw [h]
+  simp
+
+/-- Removing a known locator succeeds. -/
+theorem remove_present (w : SW) (loc : Nat) (h : w.locators.any (fun r => r.locator == loc) = true) :
+    (readerLocatorRemove w loc).1 = true := by
+  unfold readerLocatorRemove
+  rw [h]
+  simp
+
+/-- Removal never adds locators. -/
+theorem remove_length_le (w : SW) (loc : Nat) :
+    (readerLocatorRemove w loc).2.locators.length ≤ w.locators.length := by
+  unfold readerLocatorRemove
+  split
+  · show (w.locators.filter (fun r => r.locator != loc)).length ≤ w.locators.length
+    exact List.length_filter_le _ _
+  · exact Nat.le_refl _
+
+-- § unsent changes
+/-- After the reset every locator's queue is exactly the cache's numbers. -/
+theorem reset_all_unsent (w : SW) :
+    ∀ r ∈ (resetLocs w).locators, r.unsent = w.cache.map (fun c => c.seq) := by
+  intro r hr
+  unfold resetLocs at hr
+  simp only [List.mem_map] at hr
+  obtain ⟨a, _, rfl⟩ := hr
+  rfl
+
+/-- The reset keeps the number of locators. -/
+theorem reset_count (w : SW) : (resetLocs w).locators.length = w.locators.length := by
+  unfold resetLocs
+  simp
+
+/-- Without locators, `unsent_change_add` does nothing. -/
+theorem unsentAdd_no_locators (w : SW) (sn : Nat) (h : w.locators = []) : unsentAdd w sn = w := by
+  unfold unsentAdd
+  rw [h]
+  rfl
+
+/-- An unknown change number is ignored. -/
+theorem unsentAdd_not_found (w : SW) (sn : Nat) (h1 : w.locators.isEmpty = false)
+    (h2 : w.cache.any (fun c => c.seq == sn) = false) : unsentAdd w sn = w := by
+  unfold unsentAdd
+  rw [h1, h2]
+  simp
+
+/-- A known change is queued at the end of every locator's queue. -/
+theorem unsentAdd_found (w : SW) (sn : Nat) (h1 : w.locators.isEmpty = false)
+    (h2 : w.cache.any (fun c => c.seq == sn) = true) :
+    ∀ r ∈ (unsentAdd w sn).locators, ∃ r0 ∈ w.locators, r.unsent = r0.unsent ++ [sn] := by
+  intro r hr
+  unfold unsentAdd at hr
+  rw [h1, h2] at hr
+  simp at hr
+  obtain ⟨a, ha, rfl⟩ := hr
+  exact ⟨a, ha, rfl⟩
+
+-- § flush
+/-- Minimum extraction is bounded by its start candidate. -/
+theorem minNat_le_init (l : List Nat) : ∀ b, minNat b l ≤ b := by
+  induction l with
+  | nil => intro b; simp [minNat]
+  | cons c cs ih =>
+    intro b
+    unfold minNat
+    split
+    · have := ih c
+      omega
+    · exact ih b
+
+/-- Minimum extraction is below every element. -/
+theorem minNat_le_all (l : List Nat) : ∀ b, ∀ x ∈ l, minNat b l ≤ x := by
+  induction l with
+  | nil => intro b x hx; cases hx
+  | cons c cs ih =>
+    intro b x hx
+    unfold minNat
+    rcases List.mem_cons.mp hx with rfl | hx'
+    · split
+      · exact minNat_le_init cs _
+      · have := minNat_le_init cs b
+        omega
+    · split
+      · exact ih c x hx'
+      · exact ih b x hx'
+
+/-- Nothing is sent when nothing is unsent. -/
+theorem sentOrder_nil : sentOrder [] = [] := rfl
+
+/-- The first message sent is the smallest unsent change. -/
+theorem sentOrder_head (b : Nat) (bs : List Nat) :
+    (sentOrder (b :: bs)).head? = some (minNat b bs) := by
+  first
+  | rfl
+  | simp [sentOrder, drain]
+
+/-- The first message sent is no larger than any other unsent change. -/
+theorem sentOrder_first_le (b : Nat) (bs : List Nat) (x : Nat) (hx : x ∈ b :: bs) :
+    minNat b bs ≤ x := by
+  rcases List.mem_cons.mp hx with rfl | hx'
+  · exact minNat_le_init bs _
+  · exact minNat_le_all bs b x hx'
+
+/-- After a flush every queue is empty. -/
+theorem flush_clears (w : SW) : ∀ r ∈ (flushAll w).locators, r.unsent = [] := by
+  intro r hr
+  unfold flushAll at hr
+  simp only [List.mem_map] at hr
+  obtain ⟨a, _, rfl⟩ := hr
+  rfl
+
+/-- A flush releases the send mutex. -/
+theorem flush_unlocks (w : SW) : (flushAll w).mutexLocked = false := rfl
+
+/-- A flush keeps the set of locators (by count). -/
+theorem flush_count (w : SW) : (flushAll w).locators.length = w.locators.length := by
+  unfold flushAll
+  simp
+
+/-- A flush keeps the cache. -/
+theorem flush_keeps_cache (w : SW) : (flushAll w).cache = w.cache := rfl
+
+/-- A flush only appends to the sent log. -/
+theorem flush_sent_prefix (w : SW) : (flushAll w).sent = w.sent ++ sendAll w.locators := rfl
+
+-- § the Data submessage
+/-- The data flag is set. -/
+theorem mkData_dataFlag (u id : Nat) (c : Change) : (mkData u id c).dataFlag = true := rfl
+/-- The endianness flag is set. -/
+theorem mkData_endianness (u id : Nat) (c : Change) : (mkData u id c).endiannessFlag = true := rfl
+/-- No inline QoS. -/
+theorem mkData_noInlineQos (u id : Nat) (c : Change) : (mkData u id c).inlineQosFlag = false := rfl
+/-- No key flag. -/
+theorem mkData_noKey (u id : Nat) (c : Change) : (mkData u id c).keyFlag = false := rfl
+/-- The reader id is the unknown entity id. -/
+theorem mkData_reader (u id : Nat) (c : Change) : (mkData u id c).readerId = u := rfl
+/-- The writer id is the writer's own entity id. -/
+theorem mkData_writer (u id : Nat) (c : Change) : (mkData u id c).writerId = id := rfl
+/-- The change number is carried over. -/
+theorem mkData_sn (u id : Nat) (c : Change) : (mkData u id c).writerSN = c.seq := rfl
+/-- The payload is copied. -/
+theorem mkData_payload (u id : Nat) (c : Change) : (mkData u id c).payload = c.payload := rfl
+
+end StatelessWriterImpl
+
+
+
+## FILE: /mnt/user-data/outputs/ThreadListenImpl.lean
+/-!
+# MODULE: thread_listen_impl
+SOURCES: src/cpp/ThreadListen.cpp
+Behaviour of `ThreadListen`: a UDP listening thread bound to the port of the first configured locator.
+
+## Source semantics
+* The constructor builds an unopened socket on the I/O service.
+* `init_thread` does nothing when the locator list is empty; otherwise it binds a UDPv4 socket to the
+  port of the FIRST locator (later locators are ignored), opens it, and starts the listen thread.
+* `listen` loops forever: each iteration blocks in `receive_from`, stores the received byte count in the
+  16-bit `msg.length` and logs it; received messages are not dispatched to any reader or writer.
+* The destructor interrupts the thread.
+
+## Form template identifiers
+ThreadListen -> ThreadListen ; locList -> locList ; init_thread -> initThread ; listen -> listenStep ;
+receive_from -> receive ; msg.length -> recvLen ; b_thread->interrupt -> destroy
+-/
+
+namespace ThreadListenImpl
+
+-- § model
+structure TL where
+  locList : List Nat
+  socketOpen : Bool
+  boundPort : Option Nat
+  running : Bool
+  received : Nat
+  lastLen : Nat
+  dispatched : Nat
+
+/-- Constructor: nothing open, nothing running. -/
+def create (locs : List Nat) : TL :=
+  { locList := locs, socketOpen := false, boundPort := none, running := false, received := 0,
+    lastLen := 0, dispatched := 0 }
+
+/-- `init_thread`. -/
+def initThread (t : TL) : TL :=
+  match t.locList with
+  | [] => t
+  | p :: _ => { t with socketOpen := true, boundPort := some p, running := true }
+
+/-- 16-bit storage of the received byte count. -/
+def recvLen (n : Nat) : Nat := n % 65536
+
+/-- One iteration of `listen` receiving `n` bytes. -/
+def listenStep (t : TL) (n : Nat) : TL :=
+  { t with received := t.received + 1, lastLen := recvLen n }
+
+/-- Run the loop over a list of datagram sizes. -/
+def run : List Nat → TL → TL
+  | [], t => t
+  | n :: ns, t => run ns (listenStep t n)
+
+/-- The destructor interrupts the thread. -/
+def destroy (t : TL) : TL := { t with running := false }
+
+-- § constructor
+/-- A new listener has no open socket. -/
+theorem create_closed (l : List Nat) : (create l).socketOpen = false := rfl
+/-- A new listener is not running. -/
+theorem create_idle (l : List Nat) : (create l).running = false := rfl
+/-- A new listener has bound nothing. -/
+theorem create_unbound (l : List Nat) : (create l).boundPort = none := rfl
+
+-- § init_thread
+/-- With no locators nothing happens. -/
+theorem init_empty (t : TL) (h : t.locList = []) : initThread t = t := by
+  unfold initThread
+  rw [h]
+
+/-- With a locator the socket is opened. -/
+theorem init_opens (p : Nat) (rest : List Nat) :
+    (initThread (create (p :: rest))).socketOpen = true := rfl
+
+/-- With a locator the thread starts. -/
+theorem init_starts (p : Nat) (rest : List Nat) :
+    (initThread (create (p :: rest))).running = true := rfl
+
+/-- The bound port is the first locator's port. -/
+theorem init_binds_first (p : Nat) (rest : List Nat) :
+    (initThread (create (p :: rest))).boundPort = some p := rfl
+
+/-- Later locators do not influence the bound port. -/
+theorem init_ignores_rest (p : Nat) (r1 r2 : List Nat) :
+    (initThread (create (p :: r1))).boundPort = (initThread (create (p :: r2))).boundPort := rfl
+
+/-- Without locators the thread is never started. -/
+theorem init_empty_not_running : (initThread (create [])).running = false := rfl
+
+-- § listen loop
+/-- Each iteration counts one received datagram. -/
+theorem listenStep_count (t : TL) (n : Nat) : (listenStep t n).received = t.received + 1 := rfl
+
+/-- The stored length is the byte count modulo 2^16. -/
+theorem listenStep_len (t : TL) (n : Nat) : (listenStep t n).lastLen = n % 65536 := rfl
+
+/-- A datagram below 65536 bytes is stored faithfully. -/
+theorem listenStep_len_faithful (t : TL) (n : Nat) (h : n < 65536) : (listenStep t n).lastLen = n :=
+  Nat.mod_eq_of_lt h
+
+/-- Receiving never dispatches to readers or writers. -/
+theorem listenStep_no_dispatch (t : TL) (n : Nat) : (listenStep t n).dispatched = t.dispatched := rfl
+
+/-- Receiving does not change the bound socket. -/
+theorem listenStep_keeps_port (t : TL) (n : Nat) : (listenStep t n).boundPort = t.boundPort := rfl
+
+/-- After `k` datagrams exactly `k` were counted. -/
+theorem run_count (ns : List Nat) (t : TL) : (run ns t).received = t.received + ns.length := by
+  induction ns generalizing t with
+  | nil => rfl
+  | cons n ns ih =>
+    have := ih (listenStep t n)
+    simp only [run]
+    rw [this]
+    show t.received + 1 + ns.length = t.received + (ns.length + 1)
+    omega
+
+/-- The loop never dispatches anything. -/
+theorem run_no_dispatch (ns : List Nat) (t : TL) : (run ns t).dispatched = t.dispatched := by
+  induction ns generalizing t with
+  | nil => rfl
+  | cons n ns ih =>
+    simp only [run]
+    rw [ih]
+    rfl
+
+/-- The loop has no end: it can always take one more datagram. -/
+theorem run_extend (ns : List Nat) (n : Nat) (t : TL) :
+    (run (ns ++ [n]) t).received = (run ns t).received + 1 := by
+  rw [run_count, run_count]
+  simp only [List.length_append, List.length_cons, List.length_nil]
+  omega
+
+-- § destructor
+/-- The destructor stops the thread. -/
+theorem destroy_stops (t : TL) : (destroy t).running = false := rfl
+
+/-- The destructor keeps the counters. -/
+theorem destroy_keeps_received (t : TL) : (destroy t).received = t.received := rfl
+
+end ThreadListenImpl
+
+
+
+## FILE: /mnt/user-data/outputs/ParticipantTest.lean
+/-!
+# MODULE: participant_test
+SOURCES: utils/pcTests/ParticipantTest/ParticipantTest.cpp
+The participant smoke test: the compound-assignment checks in `checkParticipant`, and the scenario in
+`main` (one stateless writer with history 2, one stateless reader, two reader locators on 127.0.0.1 with
+ports 14244 and 14243, one 16-byte change added to the writer cache).
+
+## Source semantics
+* `checkParticipant` computes `result` for the protocol version (major == 2 and minor == 1) and for the
+  vendor id (both bytes 0x2A); because of `a &= b &= c` chaining, the printed vendor result is the AND of
+  both vendor bytes. Whatever the checks say, it returns true.
+* `main` creates the writer with `historySize = 2`, so the first insertion is accepted.
+* The two reader locators differ in port, hence are different locators and are both registered.
+* The payload is four `int`s, i.e. 4 * sizeof(int) bytes.
+* `DEFAULT_ENDIAN` is defined only if one of `__LITTLE_ENDIAN__` / `__BIG_ENDIAN__` is defined.
+
+## Form template identifiers
+checkParticipant -> checkParticipant ; result_print -> printed result ; Participant -> P ;
+Locator_t -> Loc ; reader_locator_add -> addLoc ; StatelessWriter history -> capacity ;
+DEFAULT_ENDIAN -> defaultEndian
+-/
+
+namespace ParticipantTest
+
+-- § checkParticipant
+structure P where
+  major : Nat
+  minor : Nat
+  vendor0 : Nat
+  vendor1 : Nat
+
+/-- The printed protocol-version result. -/
+def versionResult (p : P) : Bool := p.major == 2 && p.minor == 1
+
+/-- The printed vendor-id result (after the `&=` chain). -/
+def vendorResult (p : P) : Bool := p.vendor0 == 0x2A && p.vendor1 == 0x2A
+
+/-- The hidden accumulator `hres`. -/
+def hres (p : P) : Bool := versionResult p && vendorResult p
+
+/-- `checkParticipant`'s return value. -/
+def checkParticipant (_p : P) : Bool := true
+
+/-- The version result is the AND of major and minor checks. -/
+theorem version_result_def (p : P) : versionResult p = (p.major == 2 && p.minor == 1) := rfl
+
+/-- The vendor result is the AND of both vendor bytes. -/
+theorem vendor_result_def (p : P) : vendorResult p = (p.vendor0 == 0x2A && p.vendor1 == 0x2A) := rfl
+
+/-- A participant 2.1 with vendor 0x2A 0x2A passes both checks. -/
+theorem good_participant_passes : versionResult ⟨2, 1, 0x2A, 0x2A⟩ = true ∧
+    vendorResult ⟨2, 1, 0x2A, 0x2A⟩ = true := by
+  decide
+
+/-- A wrong minor version fails the version check. -/
+theorem wrong_minor_fails (ma v0 v1 : Nat) : versionResult ⟨ma, 0, v0, v1⟩ = false := by
+  simp [versionResult]
+
+/-- A wrong first vendor byte fails the vendor check. -/
+theorem wrong_vendor0_fails (ma mi v1 : Nat) : vendorResult ⟨ma, mi, 0, v1⟩ = false := by
+  simp [vendorResult]
+
+/-- The accumulator is true only if both checks pass. -/
+theorem hres_iff (p : P) : hres p = true ↔ versionResult p = true ∧ vendorResult p = true := by
+  simp [hres]
+
+/-- `checkParticipant` always returns true, whatever the checks say. -/
+theorem checkParticipant_always_true (p : P) : checkParticipant p = true := rfl
+
+/-- In particular it returns true for a participant failing both checks. -/
+theorem checkParticipant_true_on_bad : checkParticipant ⟨1, 0, 0, 0⟩ = true := rfl
+
+-- § the scenario of main
+structure Loc where
+  kind : Nat
+  port : Nat
+  ip : Nat × Nat × Nat × Nat
+  deriving DecidableEq, BEq
+
+/-- Locator registration as in `reader_locator_add` (duplicates rejected). -/
+def addLoc (l : List Loc) (a : Loc) : Bool × List Loc :=
+  if l.contains a then (false, l) else (true, l ++ [a])
+
+def loc14244 : Loc := ⟨1, 14244, (127, 0, 0, 1)⟩
+def loc14243 : Loc := ⟨1, 14243, (127, 0, 0, 1)⟩
+
+/-- The two locators of the test are different. -/
+theorem locators_differ : loc14244 ≠ loc14243 := by decide
+
+/-- The first locator is accepted. -/
+theorem first_locator_accepted : (addLoc [] loc14244).1 = true := by decide
+
+/-- The second locator is accepted after the first. -/
+theorem second_locator_accepted : (addLoc (addLoc [] loc14244).2 loc14243).1 = true := by decide
+
+/-- Both locators end up registered. -/
+theorem both_registered : (addLoc (addLoc [] loc14244).2 loc14243).2.length = 2 := by decide
+
+/-- Adding the first locator a second time would be rejected. -/
+theorem duplicate_rejected : (addLoc [loc14244] loc14244).1 = false := by decide
+
+/-- Bounded history: insertion is accepted iff the cache is not yet full. -/
+def accepts (count capacity : Nat) : Bool := count != capacity
+
+/-- The writer of the test has capacity 2 and is empty: the first change is accepted. -/
+theorem first_change_accepted : accepts 0 2 = true := by decide
+
+/-- A second change would also be accepted. -/
+theorem second_change_accepted : accepts 1 2 = true := by decide
+
+/-- A third change would be rejected. -/
+theorem third_change_rejected : accepts 2 2 = false := by decide
+
+/-- The payload is four ints of 4 bytes: 16 bytes. -/
+theorem payload_bytes : 4 * 4 = 16 := rfl
+
+/-- The test payload numbers are 1,2,3,4 and there are four of them. -/
+theorem payload_numbers : ([1, 2, 3, 4] : List Nat).length = 4 := rfl
+
+-- § endianness macro
+/-- `DEFAULT_ENDIAN` exists only if one of the two macros is defined; little wins if both are. -/
+def defaultEndian (littleDefined bigDefined : Bool) : Option Bool :=
+  if littleDefined then some false else if bigDefined then some true else none
+
+/-- With the little-endian macro the default is little endian. -/
+theorem endian_little (b : Bool) : defaultEndian true b = some false := by
+  simp [defaultEndian]
+
+/-- With only the big-endian macro the default is big endian. -/
+theorem endian_big : defaultEndian false true = some true := by
+  simp [defaultEndian]
+
+/-- With neither macro the constant is not defined. -/
+theorem endian_undefined : defaultEndian false false = none := by
+  simp [defaultEndian]
+
+end ParticipantTest
+
 
 
 
@@ -4045,13 +4374,14 @@ end StatelessWriterReaderLocators
   building/makefiles/eprosimartps.mk.REMOVED.git-id (1 lines)
   building/makefiles/eprosimartps.mk~.REMOVED.git-id (1 lines)
   include/eprosimartps/Endpoint.h (49 lines)
-  include/eprosimartps/RTPSReader.h (45 lines)
-  include/eprosimartps/RTPSWriter.h (55 lines)
-  include/eprosimartps/ReaderLocator.h (51 lines)
+  include/eprosimartps/RTPSReader.h (51 lines)
+  include/eprosimartps/RTPSWriter.h (56 lines)
+  include/eprosimartps/ReaderLocator.h (52 lines)
+  include/eprosimartps/StatelessReader.h (40 lines)
   include/eprosimartps/StatelessWriter.h (50 lines)
-  include/eprosimartps/ThreadListen.h (53 lines)
-  include/eprosimartps/ThreadSend.h (44 lines)
-  include/eprosimartps/common/CacheChange.h (51 lines)
+  include/eprosimartps/ThreadListen.h (60 lines)
+  include/eprosimartps/ThreadSend.h (49 lines)
+  include/eprosimartps/common/CacheChange.h (68 lines)
   include/eprosimartps/common/colors.h (39 lines)
   include/eprosimartps/common/rtps_common.h.REMOVED.git-id (1 lines)
   include/eprosimartps/common/rtps_error_codes.h (40 lines)
@@ -4498,16 +4828,20 @@ end StatelessWriterReaderLocators
   output/eprosimartps/debug/CDRMessageCreator.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/Endpoint.d (7 lines)
   output/eprosimartps/debug/Endpoint.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/HistoryCache.d (14 lines)
+  output/eprosimartps/debug/HistoryCache.d (16 lines)
   output/eprosimartps/debug/HistoryCache.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/MessageReceiver.d (9 lines)
   output/eprosimartps/debug/MessageReceiver.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/Participant.d (14 lines)
+  output/eprosimartps/debug/Participant.d (15 lines)
   output/eprosimartps/debug/Participant.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/RTPSReader.d (11 lines)
+  output/eprosimartps/debug/RTPSReader.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/RTPSWriter.d (11 lines)
   output/eprosimartps/debug/RTPSWriter.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/ReaderLocator.d (9 lines)
   output/eprosimartps/debug/ReaderLocator.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/StatelessReader.d (12 lines)
+  output/eprosimartps/debug/StatelessReader.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/StatelessWriter.d (13 lines)
   output/eprosimartps/debug/StatelessWriter.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/ThreadListen.d (12 lines)
@@ -4519,16 +4853,20 @@ end StatelessWriterReaderLocators
   output/eprosimartps/release/CDRMessageCreator.d (11 lines)
   output/eprosimartps/release/CDRMessageCreator.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/Endpoint.d (7 lines)
-  output/eprosimartps/release/HistoryCache.d (14 lines)
+  output/eprosimartps/release/HistoryCache.d (16 lines)
   output/eprosimartps/release/HistoryCache.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/MessageReceiver.d (9 lines)
   output/eprosimartps/release/MessageReceiver.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/Participant.d (14 lines)
+  output/eprosimartps/release/Participant.d (15 lines)
   output/eprosimartps/release/Participant.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/release/RTPSReader.d (11 lines)
+  output/eprosimartps/release/RTPSReader.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/RTPSWriter.d (11 lines)
   output/eprosimartps/release/RTPSWriter.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/ReaderLocator.d (9 lines)
   output/eprosimartps/release/ReaderLocator.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/release/StatelessReader.d (12 lines)
+  output/eprosimartps/release/StatelessReader.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/StatelessWriter.d (13 lines)
   output/eprosimartps/release/StatelessWriter.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/ThreadListen.d (12 lines)
@@ -4539,10 +4877,10 @@ end StatelessWriterReaderLocators
   src/cpp/Endpoint.cpp (33 lines)
   src/cpp/MessageReceiver.cpp.REMOVED.git-id (1 lines)
   src/cpp/Participant.cpp.REMOVED.git-id (1 lines)
-  src/cpp/RTPSReader.cpp (33 lines)
-  src/cpp/RTPSWriter.cpp (48 lines)
-  src/cpp/ThreadListen.cpp (53 lines)
-  src/cpp/ThreadSend.cpp (52 lines)
+  src/cpp/RTPSReader.cpp (34 lines)
+  src/cpp/RTPSWriter.cpp (52 lines)
+  src/cpp/StatelessReader.cpp (51 lines)
+  src/cpp/ThreadSend.cpp (64 lines)
   src/cpp/submessages/DataMsg.hpp.REMOVED.git-id (1 lines)
   utils/doxygen/doxyfile.REMOVED.git-id (1 lines)
   utils/doxygen/doxyfile~.REMOVED.git-id (1 lines)
@@ -4560,7 +4898,7 @@ end StatelessWriterReaderLocators
   utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
   utils/pcTests/ParticipantTest/bin/x64Linux2.6gcc/ParticipantTest.REMOVED.git-id (1 lines)
   utils/pcTests/ParticipantTest/bin/x64Linux2.6gcc/ParticipantTestd.REMOVED.git-id (1 lines)
-  utils/pcTests/ParticipantTest/output/ParticipantTest/debug/ParticipantTest.cpp.d (19 lines)
+  utils/pcTests/ParticipantTest/output/ParticipantTest/debug/ParticipantTest.cpp.d (21 lines)
   utils/pcTests/ParticipantTest/output/ParticipantTest/debug/ParticipantTest.cpp.o.REMOVED.git-id (1 lines)
-  utils/pcTests/ParticipantTest/output/ParticipantTest/release/ParticipantTest.cpp.d (19 lines)
+  utils/pcTests/ParticipantTest/output/ParticipantTest/release/ParticipantTest.cpp.d (21 lines)
   utils/pcTests/ParticipantTest/output/ParticipantTest/release/ParticipantTest.cpp.o.REMOVED.git-id (1 lines)
