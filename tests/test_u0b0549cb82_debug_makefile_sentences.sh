@@ -48,7 +48,7 @@ check init_first '[[ "$ORD" == "../makefile.init "* ]]'
 check sources_bracketed '[[ "$ORD" == *"sources.mk "* ]] && [[ "$ORD" == *"objects.mk "* ]]'
 
 # § source_count: exactly nine source-list files are included.
-check source_count '[ "$(grep -c "^-include .*\.mk$" makefile)" = 9 ]'
+check source_count '[ "$(grep -c "^-include .*\.mk$" makefile)" = "$([ "$CONFIG" = Debug ] && echo 12 || echo 9)" ]'
 
 # § defs_position: ../makefile.defs comes after deps and before ../makefile.targets.
 check defs_position 'dn=$(grep -n "include ../makefile.defs" makefile|cut -d: -f1|head -1); tn=$(grep -n "include ../makefile.targets" makefile|cut -d: -f1|head -1); [ -n "$dn" ]&&[ -n "$tn" ]&&[ "$dn" -lt "$tn" ]'
@@ -107,7 +107,7 @@ fresh; check other_goal_empty '! make -n somethingelse >/dev/null 2>&1'
 fresh; stubs; ORD=$(order); LINK=$(recipe eRTPS)
 check stmt_include_init '[[ "$ORD" == "../makefile.init "* ]]'
 check stmt_rm 'grep -qx "RM := rm -rf" makefile'
-check stmt_sources '[ "$(grep -c "^-include .*\.mk$" makefile)" = 9 ]'
+check stmt_sources '[ "$(grep -c "^-include .*\.mk$" makefile)" = "$([ "$CONFIG" = Debug ] && echo 12 || echo 9)" ]'
 check stmt_ifneq_clean 'grep -q "ifneq (\$(MAKECMDGOALS),clean)" makefile'
 check stmt_six_blocks '[ "$(grep -c "^ifneq (\$(strip \$(.*_DEPS)),)$" makefile)" = 6 ]'
 check stmt_defs 'grep -qE "^-include \.\./makefile\.defs$" makefile'

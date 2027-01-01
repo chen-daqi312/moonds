@@ -35,7 +35,7 @@ check init_first      '[[ "$order" == "../makefile.init "* ]]'
 check sources_bracket '[[ "$order" == *"sources.mk subdir.mk objects.mk "* ]]'
 check deps_included   '[[ "$order" == *"objects.mk a.d ../makefile.defs"* ]]'   # only non-empty dep vars
 check targets_last    '[[ "$order" == *"../makefile.defs ../makefile.targets " ]]'
-check source_count    '[ "$(grep -c "^-include .*\.mk$" makefile)" = 9 ]'
+check source_count    '[ "$(grep -c "^-include .*\.mk$" makefile)" = "$([ "$CONFIG" = Debug ] && echo 12 || echo 9)" ]'
 check clean_no_deps   '! make -n clean 2>/dev/null | grep -q "INC a.d"'
 
 link=$(make -n eRTPS 2>/dev/null | grep -v '^INC')

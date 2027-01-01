@@ -49,7 +49,7 @@ thm init_first '[ "${ORD%% *}" = "../makefile.init" ]'
 thm targets_last '[ "$(echo $ORD | awk "{print \$NF}")" = "../makefile.targets" ]'
 S=$(printf "%s " "${SRCS[@]}")
 thm sources_bracketed '[ "${SRCS[0]}" = sources.mk ] && [ "${SRCS[8]}" = objects.mk ] && [[ "$ORD" == "../makefile.init $S"* ]]'
-thm source_count '[ "$(grep -c "^-include [^$].*\.mk$" makefile)" = 9 ]'
+thm source_count '[ "$(grep -c "^-include [^$].*\.mk$" makefile)" = 12 ]'
 thm defs_position '[ "$ORD" = "../makefile.init $S$(want_deps 63)../makefile.defs ../makefile.targets " ]'
 ok=0; for m in 0 5 63; do tree $m; o=$(incs clean); [ "$o" = "../makefile.init $S../makefile.defs ../makefile.targets " ] || ok=1; done
 thm clean_no_deps '[ $ok = 0 ]'

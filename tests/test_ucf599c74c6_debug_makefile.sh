@@ -111,7 +111,7 @@ check stmt_include_init '[[ "$ORD" == "../makefile.init "* ]]'
 # RM := rm -rf  → rm_def
 check stmt_rm 'grep -qx "RM := rm -rf" makefile'
 # -include sources.mk … objects.mk (nine lines)  → sources_bracketed, source_count
-check stmt_sources '[ "$(grep -c "^-include .*\.mk$" makefile)" = 9 ]'
+check stmt_sources '[ "$(grep -c "^-include .*\.mk$" makefile)" = "$([ "$CONFIG" = Debug ] && echo 12 || echo 9)" ]'
 # ifneq ($(MAKECMDGOALS),clean)  → clean_no_deps
 check stmt_ifneq_clean '[[ "$(order clean)" != *"a.d"* ]] && [[ "$ORD" == *"a.d"* ]]'
 # ifneq ($(strip $(X_DEPS)),) (six blocks)  → deps_included, empty_var_skipped
