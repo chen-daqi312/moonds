@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T02:08:32.413779251Z"
+    "renewed": "2027-01-01T02:10:10.517818401Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -136,7 +136,8 @@
         "DomainParticipantSingleton.lean",
         "ParticipantEntityRegistry.lean"
       ],
-      "reason": "initial plan"
+      "reason": "initial plan",
+      "conv": "7646afe5-496d-4707-ac2d-28bf09fd1a6e"
     },
     {
       "id": "u7ec6b99508",
@@ -182,6 +183,16 @@
       "hash": "d437cae0fd59",
       "pass": true,
       "unit_id": "u4f6a463312"
+    },
+    "ParticipantTestBuild.lean": {
+      "hash": "821bafe13184",
+      "pass": true,
+      "unit_id": "u7ec6b99508"
+    },
+    "ParticipantTestChecks.lean": {
+      "hash": "f00381b4c2f4",
+      "pass": true,
+      "unit_id": "u7ec6b99508"
     },
     "ReaderLocator.lean": {
       "hash": "c11239373fb3",
@@ -254,6 +265,7 @@
     "pee4a72ad1b": true,
     "u038ed50d19": true,
     "u4f6a463312": true,
+    "u67e296bcc4": true,
     "u9281ff1ed4": true
   },
   "gates": "build+test+gpu+isa+port+integration"
