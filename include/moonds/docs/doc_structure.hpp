@@ -42,6 +42,18 @@ inline std::vector<std::string> headerClasses() {
             "SubmsgGap_t", "SubmsgInfoTS_t", "CDRMessage_t", "StatelessWriter"};
 }
 
+/// The chapters of refman.tex, in order. The class index appears twice:
+/// once as the class hierarchy and once as the annotated class list.
+inline std::vector<std::string> refmanChapters() {
+    return {"eProsima RTPS Implementation", "Module Index", "Class Index",
+            "Module Documentation", "Class Documentation"};
+}
+
+/// How many times `name` occurs in `v`.
+inline size_t occurrences(const std::vector<std::string>& v, const std::string& name) {
+    return static_cast<size_t>(std::count(v.begin(), v.end(), name));
+}
+
 /// Number of distinct names in a list.
 inline size_t distinctCount(const std::vector<std::string>& v) {
     return std::set<std::string>(v.begin(), v.end()).size();
