@@ -549,6 +549,174 @@ theorem output_not_phony : "eRTPS" ∉ phony := by decide
 end EinsteinOS.DebugMakefile
 
 
+## FILE: /mnt/user-data/outputs/DomainParticipantSingleton.lean
+/-!
+# MODULE: domain_participant_singleton
+SOURCES: include/eprosimartps/DomainParticipant.hpp
+A process-wide lazily created singleton that hands out entity ids from a per-instance
+counter. This module models the singleton's flag/pointer state machine and the counter.
+
+## Source semantics
+[S1] Before any call, the instance flag is false and the stored pointer is NULL.
+[S2] The first `getInstance` allocates a new object whose id counter starts at 0, sets the flag, and returns that object.
+[S3] While the flag is set, `getInstance` returns the stored object and changes nothing.
+[S4] Two consecutive `getInstance` calls return the same object.
+[S5] `getNewId` pre-increments the counter and returns the new value.
+[S6] Ids returned by `getNewId` are never 0.
+[S7] Successive `getNewId` calls on one instance return 1, 2, …, n: strictly increasing and pairwise distinct.
+[S8] The destructor only clears the flag; the stored pointer is left dangling.
+[S9] After destruction, `getInstance` allocates a fresh object whose counter restarts at 0, so ids repeat (hazard the C++ port must avoid).
+[S10] The invariant "flag set ⇒ pointer non-NULL" holds in every reachable state.
+
+## Form template identifiers
+DomainParticipant → Obj; instanceFlag → St.flag; single → St.single; id → Obj.id;
+getInstance → getInstance; getNewId → getNewId; ~DomainParticipant → destroy;
+allocation counter (new) → St.allocs / Obj.handle.
+-/
+
+namespace DomainParticipantSingleton
+
+structure Obj where
+  handle : Nat
+  id : Nat
+  deriving DecidableEq, Repr
+
+structure St where
+  flag : Bool
+  single : Option Obj
+  allocs : Nat
+  deriving DecidableEq, Repr
+
+def init : St := ⟨false, none, 0⟩
+
+def getInstance (s : St) : Option Obj × St :=
+  if s.flag then (s.single, s)
+  else
+    let o : Obj := ⟨s.allocs, 0⟩
+    (some o, ⟨true, some o, s.allocs + 1⟩)
+
+/-- `getNewId` on the singleton; `none` models a NULL dereference (UB in C++). -/
+def getNewId (s : St) : Option Nat × St :=
+  match s.single with
+  | some o => (some (o.id + 1), { s with single := some { o with id := o.id + 1 } })
+  | none => (none, s)
+
+def destroy (s : St) : St := { s with flag := false }
+
+def Inv (s : St) : Prop := s.flag = true → s.single.isSome = true
+
+/-- `n` successive `getNewId` calls: returned ids, final state. -/
+def getIds : Nat → St → List (Option Nat) × St
+  | 0, s => ([], s)
+  | n + 1, s =>
+    let (r, s1) := getNewId s
+    let (rs, s2) := getIds n s1
+    (r :: rs, s2)
+
+-- § initial state
+
+/-- [S1] Initially the flag is false and the pointer is NULL. -/
+theorem init_empty : init.flag = false ∧ init.single = none := ⟨rfl, rfl⟩
+
+-- § getInstance
+
+/-- [S2] The first `getInstance` creates an object with counter 0 and sets the flag. -/
+theorem first_getInstance :
+    getInstance init = (some ⟨0, 0⟩, ⟨true, some ⟨0, 0⟩, 1⟩) := rfl
+
+/-- [S2] In general, with the flag clear, `getInstance` allocates a fresh handle with id 0. -/
+theorem getInstance_unset (s : St) (h : s.flag = false) :
+    (getInstance s).1 = some ⟨s.allocs, 0⟩ ∧ (getInstance s).2.flag = true ∧
+    (getInstance s).2.single = some ⟨s.allocs, 0⟩ := by
+  simp [getInstance, h]
+
+/-- [S3] With the flag set, `getInstance` returns the stored object and leaves the state unchanged. -/
+theorem getInstance_set (s : St) (h : s.flag = true) :
+    getInstance s = (s.single, s) := by
+  simp [getInstance, h]
+
+/-- [S4] Two consecutive calls return the same object. -/
+theorem getInstance_twice (s : St) :
+    (getInstance (getInstance s).2).1 = (getInstance s).1 := by
+  cases h : s.flag <;> simp [getInstance, h]
+
+-- § getNewId
+
+/-- [S5] `getNewId` returns the incremented counter and stores it. -/
+theorem getNewId_pre_increment (s : St) (o : Obj) (h : s.single = some o) :
+    getNewId s = (some (o.id + 1), { s with single := some { o with id := o.id + 1 } }) := by
+  simp [getNewId, h]
+
+/-- [S6] An id returned by `getNewId` is never 0. -/
+theorem getNewId_ne_zero (s : St) (n : Nat) (h : (getNewId s).1 = some n) : n ≠ 0 := by
+  unfold getNewId at h
+  cases hs : s.single with
+  | none => simp [hs] at h
+  | some o => simp [hs] at h; omega
+
+theorem getIds_from (o : Obj) (s : St) (h : s.single = some o) (n : Nat) :
+    (getIds n s).1 = (List.range n).map (fun i => some (o.id + i + 1)) := by
+  induction n generalizing o s with
+  | zero => rfl
+  | succ n ih =>
+    simp only [getIds, getNewId, h]
+    rw [ih { o with id := o.id + 1 } _ rfl, List.range_succ_eq_map]
+    simp [Function.comp_def]
+    intro i _; omega
+
+/-- [S7] From a fresh instance, `n` calls return exactly `1, 2, …, n`. -/
+theorem getIds_fresh (s : St) (h : s.flag = false) (n : Nat) :
+    (getIds n (getInstance s).2).1 = (List.range n).map (fun i => some (i + 1)) := by
+  rw [getIds_from ⟨s.allocs, 0⟩ _ (getInstance_unset s h).2.2]
+  simp
+
+/-- [S7] The i-th and j-th ids (i < j) of a run are strictly increasing, hence distinct. -/
+theorem getIds_strict (o : Obj) (s : St) (h : s.single = some o) (n i j : Nat)
+    (hi : i < j) (hj : j < n) :
+    ∃ a b, (getIds n s).1[i]? = some (some a) ∧ (getIds n s).1[j]? = some (some b) ∧ a < b := by
+  rw [getIds_from o s h]
+  refine ⟨o.id + i + 1, o.id + j + 1, ?_, ?_, by omega⟩ <;>
+    simp [show i < n by omega, hj]
+
+-- § destruction
+
+/-- [S8] The destructor clears the flag and keeps the (dangling) pointer. -/
+theorem destroy_spec (s : St) : (destroy s).flag = false ∧ (destroy s).single = s.single :=
+  ⟨rfl, rfl⟩
+
+/-- [S9] Destroy-then-reacquire restarts the counter: the next id equals the very first id. -/
+theorem ids_repeat_after_destroy :
+    let s1 := (getInstance init).2
+    let (id1, s2) := getNewId s1
+    let s3 := (getInstance (destroy s2)).2
+    (getNewId s3).1 = id1 := rfl
+
+/-- [S9] For any state with the flag clear, the first id after acquisition is 1. -/
+theorem first_id_after_acquire (s : St) (h : s.flag = false) :
+    (getNewId (getInstance s).2).1 = some 1 := by
+  simp [getInstance, getNewId, h]
+
+-- § invariant
+
+/-- [S10] The initial state satisfies the invariant. -/
+theorem inv_init : Inv init := by simp [Inv, init]
+
+/-- [S10] `getInstance` preserves the invariant. -/
+theorem inv_getInstance (s : St) (h : Inv s) : Inv (getInstance s).2 := by
+  unfold Inv getInstance at *
+  cases hf : s.flag <;> simp_all
+
+/-- [S10] `getNewId` preserves the invariant. -/
+theorem inv_getNewId (s : St) (h : Inv s) : Inv (getNewId s).2 := by
+  unfold Inv getNewId at *
+  cases hs : s.single <;> simp_all
+
+/-- [S10] `destroy` preserves the invariant. -/
+theorem inv_destroy (s : St) : Inv (destroy s) := by simp [Inv, destroy]
+
+end DomainParticipantSingleton
+
+
 ## FILE: /mnt/user-data/outputs/DoxygenDocumentationArtifacts.lean
 /-!
 # MODULE: doxygen_documentation_artifacts
@@ -2082,6 +2250,551 @@ theorem process_starts_from_reset (me : Prefix) (b : List Nat) (subs : List Subm
 end MoonDDS.Receiver
 
 
+## FILE: /mnt/user-data/outputs/ParticipantEntityRegistry.lean
+/-!
+# MODULE: participant_entity_registry
+SOURCES: include/eprosimartps/Participant.h
+The RTPS participant owns its writers, readers and listen threads, assigns endpoint ids
+from a counter, and shares one listen thread per locator. Only the header is in scope, so
+this module models the contract its declarations fix (the .cpp is not among the sources).
+
+## Source semantics
+[S1] A new participant has no writers, no readers, no listen threads and id counter 0.
+[S2] Creating a stateless writer assigns it the next counter value, appends it to the writer list, and returns true.
+[S3] Endpoint ids handed out by one participant are pairwise distinct.
+[S4] Assigning an endpoint to listen threads gives every one of its locators a listen thread, creating one (`addNewListenThread`) only for a locator that has none yet.
+[S5] Listen threads stay one per locator, and existing threads are never dropped by endpoint creation.
+[S6] `removeEndpoint` removes a registered writer or reader and returns true; for an unknown endpoint it returns false and changes nothing.
+[S7] Writers sharing a locator list share its listen threads: creating several with the same locators leaves exactly one thread per distinct locator.
+
+## Form template identifiers
+Participant → P; writerList → P.writers; readerList → P.readers;
+threadListenList (keyed by Locator_t) → P.threads; IdCounter → P.idCounter;
+createStatelessWriter → createWriter; assignEnpointToListenThreads → assignThreads;
+addNewListenThread → addThread; removeEndpoint → removeEndpoint.
+-/
+
+namespace ParticipantEntityRegistry
+
+abbrev Loc := Nat
+
+structure P where
+  writers : List Nat
+  readers : List Nat
+  threads : List Loc
+  idCounter : Nat
+  deriving DecidableEq, Repr
+
+def newP : P := ⟨[], [], [], 0⟩
+
+def addThread (ts : List Loc) (l : Loc) : List Loc := if l ∈ ts then ts else ts ++ [l]
+
+def assignThreads (ts : List Loc) (ls : List Loc) : List Loc := ls.foldl addThread ts
+
+def createWriter (p : P) (ls : List Loc) : Bool × Nat × P :=
+  let id := p.idCounter + 1
+  (true, id, { p with writers := p.writers ++ [id], threads := assignThreads p.threads ls,
+                      idCounter := id })
+
+def removeEndpoint (p : P) (e : Nat) : Bool × P :=
+  if e ∈ p.writers then (true, { p with writers := p.writers.erase e })
+  else if e ∈ p.readers then (true, { p with readers := p.readers.erase e })
+  else (false, p)
+
+-- § construction
+
+/-- [S1] A new participant is empty with counter 0. -/
+theorem newP_empty : newP.writers = [] ∧ newP.readers = [] ∧ newP.threads = [] ∧ newP.idCounter = 0 :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+-- § createStatelessWriter
+
+/-- [S2] Creating a writer returns true, assigns the next id and appends it. -/
+theorem createWriter_spec (p : P) (ls : List Loc) :
+    (createWriter p ls).1 = true ∧ (createWriter p ls).2.1 = p.idCounter + 1 ∧
+    (createWriter p ls).2.2.writers = p.writers ++ [p.idCounter + 1] := ⟨rfl, rfl, rfl⟩
+
+/-- Every registered writer id is at most the counter. -/
+def IdsBounded (p : P) : Prop := ∀ x ∈ p.writers, x ≤ p.idCounter
+
+theorem createWriter_bounded (p : P) (ls : List Loc) (h : IdsBounded p) :
+    IdsBounded (createWriter p ls).2.2 := by
+  intro x hx
+  simp only [createWriter, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with hx | hx
+  · have := h x hx; simp only [createWriter]; omega
+  · simp [createWriter, hx]
+
+/-- [S3] The new id differs from every id already registered. -/
+theorem createWriter_fresh (p : P) (ls : List Loc) (h : IdsBounded p) :
+    (createWriter p ls).2.1 ∉ p.writers := by
+  intro hm
+  have hle := h _ hm
+  change p.idCounter + 1 ≤ p.idCounter at hle
+  omega
+
+/-- [S3] Writer ids stay pairwise distinct. -/
+theorem createWriter_nodup (p : P) (ls : List Loc) (h : IdsBounded p) (hn : p.writers.Nodup) :
+    (createWriter p ls).2.2.writers.Nodup := by
+  simp only [createWriter]
+  rw [List.nodup_append]
+  refine ⟨hn, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, ?_⟩
+  intro x hx y hy he
+  have := h x hx; simp at hy; omega
+
+-- § listen threads
+
+theorem addThread_mem (ts : List Loc) (l x : Loc) : x ∈ addThread ts l ↔ x ∈ ts ∨ x = l := by
+  unfold addThread; split <;> simp_all
+
+theorem assignThreads_mem (ts ls : List Loc) (x : Loc) :
+    x ∈ assignThreads ts ls ↔ x ∈ ts ∨ x ∈ ls := by
+  induction ls generalizing ts with
+  | nil => simp [assignThreads]
+  | cons l ls ih =>
+    simp only [assignThreads, List.foldl_cons] at *
+    rw [ih, addThread_mem]; simp [or_assoc, or_comm (a := x = l)]
+
+/-- [S4] After assignment every locator of the endpoint has a listen thread. -/
+theorem assign_covers (ts ls : List Loc) : ∀ l ∈ ls, l ∈ assignThreads ts ls :=
+  fun l hl => (assignThreads_mem ts ls l).2 (Or.inr hl)
+
+/-- [S4] A new thread is created only for a locator that has none. -/
+theorem addThread_existing (ts : List Loc) (l : Loc) (h : l ∈ ts) : addThread ts l = ts := by
+  simp [addThread, h]
+
+/-- [S4] For a locator without a thread, exactly one thread is added. -/
+theorem addThread_new (ts : List Loc) (l : Loc) (h : l ∉ ts) : addThread ts l = ts ++ [l] := by
+  simp [addThread, h]
+
+theorem addThread_nodup (ts : List Loc) (l : Loc) (h : ts.Nodup) : (addThread ts l).Nodup := by
+  unfold addThread; split
+  · exact h
+  · rename_i hl
+    rw [List.nodup_append]
+    exact ⟨h, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, by
+      intro x hx y hy; simp at hy; subst hy; intro he; subst he; exact hl hx⟩
+
+/-- [S5] Listen threads stay one per locator. -/
+theorem assign_nodup (ts ls : List Loc) (h : ts.Nodup) : (assignThreads ts ls).Nodup := by
+  induction ls generalizing ts with
+  | nil => exact h
+  | cons l ls ih => exact ih _ (addThread_nodup ts l h)
+
+/-- [S5] Creating a writer never drops an existing listen thread. -/
+theorem createWriter_keeps_threads (p : P) (ls : List Loc) :
+    ∀ t ∈ p.threads, t ∈ (createWriter p ls).2.2.threads :=
+  fun t ht => (assignThreads_mem _ _ t).2 (Or.inl ht)
+
+-- § removeEndpoint
+
+/-- [S6] Removing a registered writer returns true and erases it. -/
+theorem remove_writer (p : P) (e : Nat) (h : e ∈ p.writers) :
+    removeEndpoint p e = (true, { p with writers := p.writers.erase e }) := by
+  simp [removeEndpoint, h]
+
+/-- [S6] Removing a registered reader (not a writer) returns true and erases it. -/
+theorem remove_reader (p : P) (e : Nat) (hw : e ∉ p.writers) (h : e ∈ p.readers) :
+    removeEndpoint p e = (true, { p with readers := p.readers.erase e }) := by
+  simp [removeEndpoint, hw, h]
+
+/-- [S6] Removing an unknown endpoint returns false and changes nothing. -/
+theorem remove_unknown (p : P) (e : Nat) (hw : e ∉ p.writers) (hr : e ∉ p.readers) :
+    removeEndpoint p e = (false, p) := by
+  simp [removeEndpoint, hw, hr]
+
+-- § shared locators
+
+/-- [S7] Three writers (no locators, then twice the same one) leave exactly one thread. -/
+theorem three_writers_one_thread :
+    let p1 := (createWriter newP []).2.2
+    let p2 := (createWriter p1 [2222]).2.2
+    let p3 := (createWriter p2 [2222]).2.2
+    p3.threads = [2222] ∧ p3.writers = [1, 2, 3] := by decide
+
+/-- [S7] Re-assigning the same locators adds no thread. -/
+theorem assign_again (ts ls : List Loc) :
+    assignThreads (assignThreads ts ls) ls = assignThreads ts ls := by
+  suffices ∀ us, (∀ l ∈ ls, l ∈ us) → assignThreads us ls = us from
+    this _ (assign_covers ts ls)
+  intro us hus
+  induction ls with
+  | nil => rfl
+  | cons l ls ih =>
+    simp only [assignThreads, List.foldl_cons] at *
+    rw [addThread_existing _ _ (hus l (by simp))]
+    exact ih (fun x hx => hus x (by simp [hx]))
+
+end ParticipantEntityRegistry
+
+
+## FILE: /mnt/user-data/outputs/ParticipantTestBuild.lean
+/-!
+# MODULE: participant_test_build
+SOURCES: utils/pcTests/ParticipantTest/Makefile
+The test's build: one source compiled in debug and release variants, each linked into its
+own binary against the matching RTPS library. This module fixes the contract a CMake port
+must reproduce (names, link libraries, object paths, goals).
+
+## Source semantics
+[S1] The debug binary is bin/<target>/ParticipantTestd and the release binary is bin/<target>/ParticipantTest.
+[S2] The debug binary links the debug library (eprosimartpsd), the release binary the release library (eprosimartps), and both link boost_system and boost_thread.
+[S3] Both variants compile with -std=c++0x.
+[S4] Each source maps to one object per variant, at <outdir>/ParticipantTest/<variant>/<file name>.o, and debug and release objects never collide.
+[S5] The output-directory path is sed-escaped by turning every '/' into '\/', so no unescaped '/' remains.
+[S6] Each source directory is listed once (sort | uniq).
+[S7] The ParticipantTest goal depends on the directory check and both binaries, and the directory check creates six directories.
+[S8] The `all` goal names `Participant`, a target the file never defines, so `make all` fails (the port must point it at ParticipantTest).
+[S9] `clean` removes every object and dependency file, and dependency files are included only when the goal is not `clean`.
+
+## Form template identifiers
+PARTICIPANTTEST_TARGET(_DEBUG) → binary; PARTICIPANTTEST_LIBS_* → libs; *_CFLAGS → cflags;
+*_OBJS_* → objPath; PARTICIPANTTEST_SED_OUTPUT_DIR_* → sedEscape; *_SOURCES_DIRS → dedup;
+checkParticipantTestDirectories → checkDirs; all → allPrereqs; clean → clean.
+-/
+
+namespace ParticipantTestBuild
+
+inductive Variant | debug | release
+  deriving DecidableEq, Repr
+
+def binary (target : String) : Variant → List String
+  | .debug => ["bin", target, "ParticipantTestd"]
+  | .release => ["bin", target, "ParticipantTest"]
+
+def libs : Variant → List String
+  | .debug => ["eprosimartpsd", "boost_system", "boost_thread"]
+  | .release => ["eprosimartps", "boost_system", "boost_thread"]
+
+def cflags (base : List String) (_v : Variant) : List String := base ++ ["-std=c++0x"]
+
+def variantDir : Variant → String
+  | .debug => "debug"
+  | .release => "release"
+
+/-- Object path as components: `<outdir>/ParticipantTest/<variant>/<file>.o`. -/
+def objPath (outdir : String) (v : Variant) (file : String) : List String :=
+  [outdir, "ParticipantTest", variantDir v, file ++ ".o"]
+
+-- § binaries and linking
+
+/-- [S1] The two binaries' paths. -/
+theorem binary_spec (t : String) :
+    binary t .debug = ["bin", t, "ParticipantTestd"] ∧
+    binary t .release = ["bin", t, "ParticipantTest"] := ⟨rfl, rfl⟩
+
+/-- [S1] The two variants produce different binaries. -/
+theorem binary_distinct (t : String) : binary t .debug ≠ binary t .release := by
+  simp [binary]
+
+/-- [S2] Each variant links its own RTPS library plus both boost libraries. -/
+theorem libs_spec :
+    libs .debug = ["eprosimartpsd", "boost_system", "boost_thread"] ∧
+    libs .release = ["eprosimartps", "boost_system", "boost_thread"] := ⟨rfl, rfl⟩
+
+/-- [S2] Both variants link boost_system and boost_thread. -/
+theorem libs_boost (v : Variant) : "boost_system" ∈ libs v ∧ "boost_thread" ∈ libs v := by
+  cases v <;> simp [libs]
+
+/-- [S3] Both variants compile with -std=c++0x. -/
+theorem cflags_std (base : List String) (v : Variant) : "-std=c++0x" ∈ cflags base v := by
+  simp [cflags]
+
+-- § objects
+
+/-- [S4] The object path of the test source. -/
+theorem objPath_example :
+    objPath "./output" .debug "ParticipantTest.cpp" =
+      ["./output", "ParticipantTest", "debug", "ParticipantTest.cpp.o"] := rfl
+
+/-- [S4] Debug and release objects of the same source never collide. -/
+theorem objPath_no_collision (o f : String) : objPath o .debug f ≠ objPath o .release f := by
+  simp [objPath, variantDir]
+
+/-- [S4] Distinct file names give distinct objects within a variant. -/
+theorem objPath_injective (o : String) (v : Variant) (f g : String)
+    (h : objPath o v f = objPath o v g) : f = g := by
+  simp [objPath] at h; exact h
+
+-- § sed escaping
+
+def sedEscape : List Char → List Char
+  | [] => []
+  | c :: cs => if c = '/' then '\\' :: '/' :: sedEscape cs else c :: sedEscape cs
+
+/-- Every '/' after the first character is immediately preceded by a backslash. -/
+def Pre : List Char → Prop
+  | [] => True
+  | [_] => True
+  | c :: d :: cs => (d = '/' → c = '\\') ∧ Pre (d :: cs)
+
+/-- Escaped: no leading '/', and every other '/' follows a backslash. -/
+def Escaped (xs : List Char) : Prop := xs.head? ≠ some '/' ∧ Pre xs
+
+theorem sedEscape_head (cs : List Char) :
+    ∀ d ds, sedEscape cs = d :: ds → d ≠ '/' := by
+  intro d ds h
+  cases cs with
+  | nil => simp [sedEscape] at h
+  | cons c cs =>
+    unfold sedEscape at h
+    split at h
+    · simp at h; rw [← h.1]; decide
+    · rename_i hc; simp at h; rw [← h.1]; exact hc
+
+theorem pre_cons (c : Char) (xs : List Char) (hx : Pre xs)
+    (hb : ∀ d ds, xs = d :: ds → d = '/' → c = '\\') : Pre (c :: xs) := by
+  cases xs with
+  | nil => trivial
+  | cons d ds => exact ⟨hb d ds rfl, hx⟩
+
+theorem sedEscape_pre (cs : List Char) : Pre (sedEscape cs) := by
+  induction cs with
+  | nil => trivial
+  | cons c cs ih =>
+    unfold sedEscape
+    split
+    · refine pre_cons _ _ (pre_cons _ _ ih ?_) (fun _ _ _ _ => rfl)
+      intro d ds h hd; exact absurd hd (sedEscape_head cs d ds h)
+    · refine pre_cons _ _ ih ?_
+      intro d ds h hd; exact absurd hd (sedEscape_head cs d ds h)
+
+/-- [S5] After escaping, no '/' is left unescaped. -/
+theorem sedEscape_escaped (cs : List Char) : Escaped (sedEscape cs) := by
+  refine ⟨?_, sedEscape_pre cs⟩
+  cases h : sedEscape cs with
+  | nil => simp
+  | cons d ds => simp only [List.head?_cons, ne_eq, Option.some.injEq]; exact sedEscape_head cs d ds h
+
+/-- [S5] The escaped form of the debug output directory. -/
+theorem sedEscape_example :
+    sedEscape "./output/ParticipantTest/debug".toList =
+      ".\\/output\\/ParticipantTest\\/debug".toList := by decide
+
+-- § source directories
+
+def dedup : List String → List String
+  | [] => []
+  | x :: xs => if x ∈ dedup xs then dedup xs else x :: dedup xs
+
+theorem mem_dedup (xs : List String) (y : String) : y ∈ dedup xs ↔ y ∈ xs := by
+  induction xs with
+  | nil => simp [dedup]
+  | cons x xs ih =>
+    unfold dedup; split
+    · rename_i h; rw [ih]; simp only [List.mem_cons]
+      constructor
+      · exact Or.inr
+      · rintro (rfl | hy); exact ih.1 h; exact hy
+    · simp [ih]
+
+/-- [S6] Every source directory is listed once. -/
+theorem dedup_nodup (xs : List String) : (dedup xs).Nodup := by
+  induction xs with
+  | nil => exact List.nodup_nil
+  | cons x xs ih =>
+    unfold dedup; split
+    · exact ih
+    · rename_i h; exact List.nodup_cons.2 ⟨h, ih⟩
+
+/-- [S6] No directory is lost by deduplication. -/
+theorem dedup_complete (xs : List String) : ∀ y ∈ xs, y ∈ dedup xs :=
+  fun y hy => (mem_dedup xs y).2 hy
+
+-- § goals
+
+def definedTargets : List String :=
+  ["ParticipantTest", "checkParticipantTestDirectories", "all", "clean"]
+
+def participantTestPrereqs (t : String) : List (List String) :=
+  [["checkParticipantTestDirectories"], binary t .debug, binary t .release]
+
+def checkDirs (out t : String) : List (List String) :=
+  [[out], [out, "ParticipantTest"], [out, "ParticipantTest", "debug"],
+   [out, "ParticipantTest", "release"], ["bin"], ["bin", t]]
+
+def allPrereqs : List String := ["Participant"]
+
+/-- [S7] ParticipantTest depends on the directory check and both binaries. -/
+theorem participantTest_prereqs (t : String) :
+    ["checkParticipantTestDirectories"] ∈ participantTestPrereqs t ∧
+    binary t .debug ∈ participantTestPrereqs t ∧ binary t .release ∈ participantTestPrereqs t := by
+  simp [participantTestPrereqs]
+
+/-- [S7] The directory check creates six directories. -/
+theorem checkDirs_count (o t : String) : (checkDirs o t).length = 6 := rfl
+
+/-- [S8] `all` names a target the file never defines. -/
+theorem all_broken : ∃ p ∈ allPrereqs, p ∉ definedTargets :=
+  ⟨"Participant", by decide, by decide⟩
+
+-- § clean
+
+def clean (objs deps files : List String) : List String :=
+  files.filter (fun f => !(objs.contains f) && !(deps.contains f))
+
+def includeDeps (goals : List String) : Bool := !(goals.contains "clean")
+
+/-- [S9] After `clean`, no object or dependency file remains. -/
+theorem clean_removes (objs deps files : List String) :
+    ∀ f ∈ clean objs deps files, f ∉ objs ∧ f ∉ deps := by
+  intro f hf
+  simp [clean] at hf
+  exact ⟨hf.2.1, hf.2.2⟩
+
+/-- [S9] `clean` keeps every other file. -/
+theorem clean_keeps (objs deps files : List String) (f : String) (hf : f ∈ files)
+    (ho : f ∉ objs) (hd : f ∉ deps) : f ∈ clean objs deps files := by
+  simp [clean, hf, ho, hd]
+
+/-- [S9] Dependency files are included unless the goal is `clean`. -/
+theorem includeDeps_spec : includeDeps ["clean"] = false ∧ includeDeps ["ParticipantTest"] = true := by
+  decide
+
+end ParticipantTestBuild
+
+
+## FILE: /mnt/user-data/outputs/ParticipantTestChecks.lean
+/-!
+# MODULE: participant_test_checks
+SOURCES: utils/pcTests/ParticipantTest/ParticipantTest.cpp
+The smoke test builds a participant, checks its protocol version and vendor id, and
+creates three stateless writers (one with default locators, two sharing one UDPv4 locator).
+
+## Source semantics
+[S1] The protocol-version check passes exactly when the version is 2.1.
+[S2] The vendor-id check passes exactly when both vendor-id bytes are 0x2A.
+[S3] `checkParticipant` returns true whatever the checks find, so the test cannot fail on them (the port's test must return the accumulated result instead).
+[S4] The accumulated result (hres) is true exactly when both checks pass.
+[S5] The writer parameters are history size 2, push mode on, and all four periods 1 s with fraction 0.
+[S6] The shared locator is UDPv4 (kind 1), port 2222, address 192.168.1.74 stored in the last four of the 16 address bytes, the first twelve zero.
+[S7] The default endianness is chosen from the platform macro; with neither macro defined there is no choice (the file does not compile), so the port must derive it from the compiler.
+[S8] The second and third writers share one locator list, so they need one listen thread between them.
+
+## Form template identifiers
+checkParticipant → checkParticipant; hres → hres; result_print → (output only, not modelled);
+WriterParams_t → Params; Duration_t → Duration; Locator_t → Locator; set_IP4_address → setIP4;
+LOCATOR_KIND_UDPv4 → kindUDPv4; DEFAULT_ENDIAN → defaultEndian.
+-/
+
+namespace ParticipantTestChecks
+
+structure PState where
+  major : Nat
+  minor : Nat
+  vendor0 : Nat
+  vendor1 : Nat
+
+def versionOk (p : PState) : Bool := p.major == 2 && p.minor == 1
+def vendorOk (p : PState) : Bool := p.vendor0 == 0x2A && p.vendor1 == 0x2A
+
+/-- The source's accumulated result. -/
+def hres (p : PState) : Bool := versionOk p && vendorOk p
+
+/-- The source's return value: the literal `true`. -/
+def checkParticipant (_p : PState) : Bool := true
+
+-- § checks
+
+/-- [S1] The version check passes iff the version is 2.1. -/
+theorem versionOk_iff (p : PState) : versionOk p = true ↔ p.major = 2 ∧ p.minor = 1 := by
+  simp [versionOk]
+
+/-- [S2] The vendor check passes iff both bytes are 0x2A. -/
+theorem vendorOk_iff (p : PState) : vendorOk p = true ↔ p.vendor0 = 0x2A ∧ p.vendor1 = 0x2A := by
+  simp [vendorOk]
+
+/-- [S3] `checkParticipant` returns true even when every check fails. -/
+theorem checkParticipant_always (p : PState) : checkParticipant p = true := rfl
+
+/-- [S3] Concretely, a wrong version and vendor still "pass". -/
+theorem checkParticipant_ignores_failure :
+    hres ⟨1, 0, 0, 0⟩ = false ∧ checkParticipant ⟨1, 0, 0, 0⟩ = true := ⟨rfl, rfl⟩
+
+/-- [S4] hres is true iff both checks pass. -/
+theorem hres_iff (p : PState) :
+    hres p = true ↔ (p.major = 2 ∧ p.minor = 1) ∧ (p.vendor0 = 0x2A ∧ p.vendor1 = 0x2A) := by
+  simp [hres, versionOk, vendorOk, and_assoc]
+
+-- § fixtures
+
+structure Duration where
+  seconds : Nat
+  fraction : Nat
+  deriving DecidableEq
+
+structure Params where
+  historySize : Nat
+  pushMode : Bool
+  resend : Duration
+  heartbeat : Duration
+  nackResponse : Duration
+  nackSuppression : Duration
+
+def oneSec : Duration := ⟨1, 0⟩
+def testParams : Params := ⟨2, true, oneSec, oneSec, oneSec, oneSec⟩
+
+/-- [S5] The writer parameters used by the test. -/
+theorem testParams_spec :
+    testParams.historySize = 2 ∧ testParams.pushMode = true ∧
+    testParams.resend = ⟨1, 0⟩ ∧ testParams.heartbeat = ⟨1, 0⟩ ∧
+    testParams.nackResponse = ⟨1, 0⟩ ∧ testParams.nackSuppression = ⟨1, 0⟩ := by decide
+
+structure Locator where
+  kind : Nat
+  port : Nat
+  address : List Nat
+  deriving DecidableEq
+
+def kindUDPv4 : Nat := 1
+
+def setIP4 (l : Locator) (a b c d : Nat) : Locator :=
+  { l with address := List.replicate 12 0 ++ [a, b, c, d] }
+
+def testLocator : Locator := setIP4 ⟨kindUDPv4, 2222, List.replicate 16 0⟩ 192 168 1 74
+
+/-- [S6] The test locator: kind 1, port 2222, 16 bytes, twelve zeros then 192.168.1.74. -/
+theorem testLocator_spec :
+    testLocator.kind = 1 ∧ testLocator.port = 2222 ∧ testLocator.address.length = 16 ∧
+    testLocator.address.take 12 = List.replicate 12 0 ∧
+    testLocator.address.drop 12 = [192, 168, 1, 74] := by decide
+
+/-- [S6] `setIP4` always yields a 16-byte address ending in the four given bytes. -/
+theorem setIP4_spec (l : Locator) (a b c d : Nat) :
+    (setIP4 l a b c d).address.length = 16 ∧ (setIP4 l a b c d).address.drop 12 = [a, b, c, d] := by
+  simp [setIP4]
+
+-- § endianness
+
+inductive Endianness | little | big
+  deriving DecidableEq
+
+/-- The source's preprocessor choice; `none` means `DEFAULT_ENDIAN` is left undefined. -/
+def defaultEndian (littleMacro bigMacro : Bool) : Option Endianness :=
+  if littleMacro then some .little else if bigMacro then some .big else none
+
+/-- [S7] The choice follows the macros, and is missing when neither is defined. -/
+theorem defaultEndian_spec :
+    defaultEndian true false = some .little ∧ defaultEndian false true = some .big ∧
+    defaultEndian false false = none := ⟨rfl, rfl, rfl⟩
+
+/-- [S7] A choice exists iff at least one macro is defined. -/
+theorem defaultEndian_defined (l b : Bool) : (defaultEndian l b).isSome = (l || b) := by
+  cases l <;> cases b <;> rfl
+
+-- § shared listen thread
+
+def distinct : List Nat → List Nat
+  | [] => []
+  | x :: xs => if x ∈ distinct xs then distinct xs else x :: distinct xs
+
+/-- [S8] The locator ports of writers 2 and 3 need one listen thread between them. -/
+theorem writers_share_thread : (distinct [testLocator.port, testLocator.port]).length = 1 := by
+  decide
+
+end ParticipantTestChecks
+
+
 ## FILE: /mnt/user-data/outputs/ReaderLocator.lean
 /-!
 # MODULE: reader_locator
@@ -3055,177 +3768,6 @@ theorem heartbeat_count (first last : Nat) (h : heartbeatWellFormed first last) 
 end MoonDDS.RtpsWire
 
 
-
-
-## FILE: /mnt/user-data/outputs/DomainParticipantSingleton.lean
-/-!
-# MODULE: domain_participant_singleton
-SOURCES: include/eprosimartps/DomainParticipant.hpp
-A process-wide lazily created singleton that hands out entity ids from a per-instance
-counter. This module models the singleton's flag/pointer state machine and the counter.
-
-## Source semantics
-[S1] Before any call, the instance flag is false and the stored pointer is NULL.
-[S2] The first `getInstance` allocates a new object whose id counter starts at 0, sets the flag, and returns that object.
-[S3] While the flag is set, `getInstance` returns the stored object and changes nothing.
-[S4] Two consecutive `getInstance` calls return the same object.
-[S5] `getNewId` pre-increments the counter and returns the new value.
-[S6] Ids returned by `getNewId` are never 0.
-[S7] Successive `getNewId` calls on one instance return 1, 2, …, n: strictly increasing and pairwise distinct.
-[S8] The destructor only clears the flag; the stored pointer is left dangling.
-[S9] After destruction, `getInstance` allocates a fresh object whose counter restarts at 0, so ids repeat (hazard the C++ port must avoid).
-[S10] The invariant "flag set ⇒ pointer non-NULL" holds in every reachable state.
-
-## Form template identifiers
-DomainParticipant → Obj; instanceFlag → St.flag; single → St.single; id → Obj.id;
-getInstance → getInstance; getNewId → getNewId; ~DomainParticipant → destroy;
-allocation counter (new) → St.allocs / Obj.handle.
--/
-
-namespace DomainParticipantSingleton
-
-structure Obj where
-  handle : Nat
-  id : Nat
-  deriving DecidableEq, Repr
-
-structure St where
-  flag : Bool
-  single : Option Obj
-  allocs : Nat
-  deriving DecidableEq, Repr
-
-def init : St := ⟨false, none, 0⟩
-
-def getInstance (s : St) : Option Obj × St :=
-  if s.flag then (s.single, s)
-  else
-    let o : Obj := ⟨s.allocs, 0⟩
-    (some o, ⟨true, some o, s.allocs + 1⟩)
-
-/-- `getNewId` on the singleton; `none` models a NULL dereference (UB in C++). -/
-def getNewId (s : St) : Option Nat × St :=
-  match s.single with
-  | some o => (some (o.id + 1), { s with single := some { o with id := o.id + 1 } })
-  | none => (none, s)
-
-def destroy (s : St) : St := { s with flag := false }
-
-def Inv (s : St) : Prop := s.flag = true → s.single.isSome = true
-
-/-- `n` successive `getNewId` calls: returned ids, final state. -/
-def getIds : Nat → St → List (Option Nat) × St
-  | 0, s => ([], s)
-  | n + 1, s =>
-    let (r, s1) := getNewId s
-    let (rs, s2) := getIds n s1
-    (r :: rs, s2)
-
--- § initial state
-
-/-- [S1] Initially the flag is false and the pointer is NULL. -/
-theorem init_empty : init.flag = false ∧ init.single = none := ⟨rfl, rfl⟩
-
--- § getInstance
-
-/-- [S2] The first `getInstance` creates an object with counter 0 and sets the flag. -/
-theorem first_getInstance :
-    getInstance init = (some ⟨0, 0⟩, ⟨true, some ⟨0, 0⟩, 1⟩) := rfl
-
-/-- [S2] In general, with the flag clear, `getInstance` allocates a fresh handle with id 0. -/
-theorem getInstance_unset (s : St) (h : s.flag = false) :
-    (getInstance s).1 = some ⟨s.allocs, 0⟩ ∧ (getInstance s).2.flag = true ∧
-    (getInstance s).2.single = some ⟨s.allocs, 0⟩ := by
-  simp [getInstance, h]
-
-/-- [S3] With the flag set, `getInstance` returns the stored object and leaves the state unchanged. -/
-theorem getInstance_set (s : St) (h : s.flag = true) :
-    getInstance s = (s.single, s) := by
-  simp [getInstance, h]
-
-/-- [S4] Two consecutive calls return the same object. -/
-theorem getInstance_twice (s : St) :
-    (getInstance (getInstance s).2).1 = (getInstance s).1 := by
-  cases h : s.flag <;> simp [getInstance, h]
-
--- § getNewId
-
-/-- [S5] `getNewId` returns the incremented counter and stores it. -/
-theorem getNewId_pre_increment (s : St) (o : Obj) (h : s.single = some o) :
-    getNewId s = (some (o.id + 1), { s with single := some { o with id := o.id + 1 } }) := by
-  simp [getNewId, h]
-
-/-- [S6] An id returned by `getNewId` is never 0. -/
-theorem getNewId_ne_zero (s : St) (n : Nat) (h : (getNewId s).1 = some n) : n ≠ 0 := by
-  unfold getNewId at h
-  cases hs : s.single with
-  | none => simp [hs] at h
-  | some o => simp [hs] at h; omega
-
-theorem getIds_from (o : Obj) (s : St) (h : s.single = some o) (n : Nat) :
-    (getIds n s).1 = (List.range n).map (fun i => some (o.id + i + 1)) := by
-  induction n generalizing o s with
-  | zero => rfl
-  | succ n ih =>
-    simp only [getIds, getNewId, h]
-    rw [ih { o with id := o.id + 1 } _ rfl, List.range_succ_eq_map]
-    simp [Function.comp_def]
-    intro i _; omega
-
-/-- [S7] From a fresh instance, `n` calls return exactly `1, 2, …, n`. -/
-theorem getIds_fresh (s : St) (h : s.flag = false) (n : Nat) :
-    (getIds n (getInstance s).2).1 = (List.range n).map (fun i => some (i + 1)) := by
-  rw [getIds_from ⟨s.allocs, 0⟩ _ (getInstance_unset s h).2.2]
-  simp
-
-/-- [S7] The i-th and j-th ids (i < j) of a run are strictly increasing, hence distinct. -/
-theorem getIds_strict (o : Obj) (s : St) (h : s.single = some o) (n i j : Nat)
-    (hi : i < j) (hj : j < n) :
-    ∃ a b, (getIds n s).1[i]? = some (some a) ∧ (getIds n s).1[j]? = some (some b) ∧ a < b := by
-  rw [getIds_from o s h]
-  refine ⟨o.id + i + 1, o.id + j + 1, ?_, ?_, by omega⟩ <;>
-    simp [show i < n by omega, hj]
-
--- § destruction
-
-/-- [S8] The destructor clears the flag and keeps the (dangling) pointer. -/
-theorem destroy_spec (s : St) : (destroy s).flag = false ∧ (destroy s).single = s.single :=
-  ⟨rfl, rfl⟩
-
-/-- [S9] Destroy-then-reacquire restarts the counter: the next id equals the very first id. -/
-theorem ids_repeat_after_destroy :
-    let s1 := (getInstance init).2
-    let (id1, s2) := getNewId s1
-    let s3 := (getInstance (destroy s2)).2
-    (getNewId s3).1 = id1 := rfl
-
-/-- [S9] For any state with the flag clear, the first id after acquisition is 1. -/
-theorem first_id_after_acquire (s : St) (h : s.flag = false) :
-    (getNewId (getInstance s).2).1 = some 1 := by
-  simp [getInstance, getNewId, h]
-
--- § invariant
-
-/-- [S10] The initial state satisfies the invariant. -/
-theorem inv_init : Inv init := by simp [Inv, init]
-
-/-- [S10] `getInstance` preserves the invariant. -/
-theorem inv_getInstance (s : St) (h : Inv s) : Inv (getInstance s).2 := by
-  unfold Inv getInstance at *
-  cases hf : s.flag <;> simp_all
-
-/-- [S10] `getNewId` preserves the invariant. -/
-theorem inv_getNewId (s : St) (h : Inv s) : Inv (getNewId s).2 := by
-  unfold Inv getNewId at *
-  cases hs : s.single <;> simp_all
-
-/-- [S10] `destroy` preserves the invariant. -/
-theorem inv_destroy (s : St) : Inv (destroy s) := by simp [Inv, destroy]
-
-end DomainParticipantSingleton
-
-
-
 ## FILE: /mnt/user-data/outputs/StatelessWriterReaderLocators.lean
 /-!
 # MODULE: stateless_writer_reader_locators
@@ -3471,555 +4013,6 @@ theorem mkData_spec (e : EntityId) (sn : SN) :
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end StatelessWriterReaderLocators
-
-
-
-## FILE: /mnt/user-data/outputs/ParticipantEntityRegistry.lean
-/-!
-# MODULE: participant_entity_registry
-SOURCES: include/eprosimartps/Participant.h
-The RTPS participant owns its writers, readers and listen threads, assigns endpoint ids
-from a counter, and shares one listen thread per locator. Only the header is in scope, so
-this module models the contract its declarations fix (the .cpp is not among the sources).
-
-## Source semantics
-[S1] A new participant has no writers, no readers, no listen threads and id counter 0.
-[S2] Creating a stateless writer assigns it the next counter value, appends it to the writer list, and returns true.
-[S3] Endpoint ids handed out by one participant are pairwise distinct.
-[S4] Assigning an endpoint to listen threads gives every one of its locators a listen thread, creating one (`addNewListenThread`) only for a locator that has none yet.
-[S5] Listen threads stay one per locator, and existing threads are never dropped by endpoint creation.
-[S6] `removeEndpoint` removes a registered writer or reader and returns true; for an unknown endpoint it returns false and changes nothing.
-[S7] Writers sharing a locator list share its listen threads: creating several with the same locators leaves exactly one thread per distinct locator.
-
-## Form template identifiers
-Participant → P; writerList → P.writers; readerList → P.readers;
-threadListenList (keyed by Locator_t) → P.threads; IdCounter → P.idCounter;
-createStatelessWriter → createWriter; assignEnpointToListenThreads → assignThreads;
-addNewListenThread → addThread; removeEndpoint → removeEndpoint.
--/
-
-namespace ParticipantEntityRegistry
-
-abbrev Loc := Nat
-
-structure P where
-  writers : List Nat
-  readers : List Nat
-  threads : List Loc
-  idCounter : Nat
-  deriving DecidableEq, Repr
-
-def newP : P := ⟨[], [], [], 0⟩
-
-def addThread (ts : List Loc) (l : Loc) : List Loc := if l ∈ ts then ts else ts ++ [l]
-
-def assignThreads (ts : List Loc) (ls : List Loc) : List Loc := ls.foldl addThread ts
-
-def createWriter (p : P) (ls : List Loc) : Bool × Nat × P :=
-  let id := p.idCounter + 1
-  (true, id, { p with writers := p.writers ++ [id], threads := assignThreads p.threads ls,
-                      idCounter := id })
-
-def removeEndpoint (p : P) (e : Nat) : Bool × P :=
-  if e ∈ p.writers then (true, { p with writers := p.writers.erase e })
-  else if e ∈ p.readers then (true, { p with readers := p.readers.erase e })
-  else (false, p)
-
--- § construction
-
-/-- [S1] A new participant is empty with counter 0. -/
-theorem newP_empty : newP.writers = [] ∧ newP.readers = [] ∧ newP.threads = [] ∧ newP.idCounter = 0 :=
-  ⟨rfl, rfl, rfl, rfl⟩
-
--- § createStatelessWriter
-
-/-- [S2] Creating a writer returns true, assigns the next id and appends it. -/
-theorem createWriter_spec (p : P) (ls : List Loc) :
-    (createWriter p ls).1 = true ∧ (createWriter p ls).2.1 = p.idCounter + 1 ∧
-    (createWriter p ls).2.2.writers = p.writers ++ [p.idCounter + 1] := ⟨rfl, rfl, rfl⟩
-
-/-- Every registered writer id is at most the counter. -/
-def IdsBounded (p : P) : Prop := ∀ x ∈ p.writers, x ≤ p.idCounter
-
-theorem createWriter_bounded (p : P) (ls : List Loc) (h : IdsBounded p) :
-    IdsBounded (createWriter p ls).2.2 := by
-  intro x hx
-  simp only [createWriter, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
-  rcases hx with hx | hx
-  · have := h x hx; simp only [createWriter]; omega
-  · simp [createWriter, hx]
-
-/-- [S3] The new id differs from every id already registered. -/
-theorem createWriter_fresh (p : P) (ls : List Loc) (h : IdsBounded p) :
-    (createWriter p ls).2.1 ∉ p.writers := by
-  intro hm
-  have hle := h _ hm
-  change p.idCounter + 1 ≤ p.idCounter at hle
-  omega
-
-/-- [S3] Writer ids stay pairwise distinct. -/
-theorem createWriter_nodup (p : P) (ls : List Loc) (h : IdsBounded p) (hn : p.writers.Nodup) :
-    (createWriter p ls).2.2.writers.Nodup := by
-  simp only [createWriter]
-  rw [List.nodup_append]
-  refine ⟨hn, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, ?_⟩
-  intro x hx y hy he
-  have := h x hx; simp at hy; omega
-
--- § listen threads
-
-theorem addThread_mem (ts : List Loc) (l x : Loc) : x ∈ addThread ts l ↔ x ∈ ts ∨ x = l := by
-  unfold addThread; split <;> simp_all
-
-theorem assignThreads_mem (ts ls : List Loc) (x : Loc) :
-    x ∈ assignThreads ts ls ↔ x ∈ ts ∨ x ∈ ls := by
-  induction ls generalizing ts with
-  | nil => simp [assignThreads]
-  | cons l ls ih =>
-    simp only [assignThreads, List.foldl_cons] at *
-    rw [ih, addThread_mem]; simp [or_assoc, or_comm (a := x = l)]
-
-/-- [S4] After assignment every locator of the endpoint has a listen thread. -/
-theorem assign_covers (ts ls : List Loc) : ∀ l ∈ ls, l ∈ assignThreads ts ls :=
-  fun l hl => (assignThreads_mem ts ls l).2 (Or.inr hl)
-
-/-- [S4] A new thread is created only for a locator that has none. -/
-theorem addThread_existing (ts : List Loc) (l : Loc) (h : l ∈ ts) : addThread ts l = ts := by
-  simp [addThread, h]
-
-/-- [S4] For a locator without a thread, exactly one thread is added. -/
-theorem addThread_new (ts : List Loc) (l : Loc) (h : l ∉ ts) : addThread ts l = ts ++ [l] := by
-  simp [addThread, h]
-
-theorem addThread_nodup (ts : List Loc) (l : Loc) (h : ts.Nodup) : (addThread ts l).Nodup := by
-  unfold addThread; split
-  · exact h
-  · rename_i hl
-    rw [List.nodup_append]
-    exact ⟨h, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, by
-      intro x hx y hy; simp at hy; subst hy; intro he; subst he; exact hl hx⟩
-
-/-- [S5] Listen threads stay one per locator. -/
-theorem assign_nodup (ts ls : List Loc) (h : ts.Nodup) : (assignThreads ts ls).Nodup := by
-  induction ls generalizing ts with
-  | nil => exact h
-  | cons l ls ih => exact ih _ (addThread_nodup ts l h)
-
-/-- [S5] Creating a writer never drops an existing listen thread. -/
-theorem createWriter_keeps_threads (p : P) (ls : List Loc) :
-    ∀ t ∈ p.threads, t ∈ (createWriter p ls).2.2.threads :=
-  fun t ht => (assignThreads_mem _ _ t).2 (Or.inl ht)
-
--- § removeEndpoint
-
-/-- [S6] Removing a registered writer returns true and erases it. -/
-theorem remove_writer (p : P) (e : Nat) (h : e ∈ p.writers) :
-    removeEndpoint p e = (true, { p with writers := p.writers.erase e }) := by
-  simp [removeEndpoint, h]
-
-/-- [S6] Removing a registered reader (not a writer) returns true and erases it. -/
-theorem remove_reader (p : P) (e : Nat) (hw : e ∉ p.writers) (h : e ∈ p.readers) :
-    removeEndpoint p e = (true, { p with readers := p.readers.erase e }) := by
-  simp [removeEndpoint, hw, h]
-
-/-- [S6] Removing an unknown endpoint returns false and changes nothing. -/
-theorem remove_unknown (p : P) (e : Nat) (hw : e ∉ p.writers) (hr : e ∉ p.readers) :
-    removeEndpoint p e = (false, p) := by
-  simp [removeEndpoint, hw, hr]
-
--- § shared locators
-
-/-- [S7] Three writers (no locators, then twice the same one) leave exactly one thread. -/
-theorem three_writers_one_thread :
-    let p1 := (createWriter newP []).2.2
-    let p2 := (createWriter p1 [2222]).2.2
-    let p3 := (createWriter p2 [2222]).2.2
-    p3.threads = [2222] ∧ p3.writers = [1, 2, 3] := by decide
-
-/-- [S7] Re-assigning the same locators adds no thread. -/
-theorem assign_again (ts ls : List Loc) :
-    assignThreads (assignThreads ts ls) ls = assignThreads ts ls := by
-  suffices ∀ us, (∀ l ∈ ls, l ∈ us) → assignThreads us ls = us from
-    this _ (assign_covers ts ls)
-  intro us hus
-  induction ls with
-  | nil => rfl
-  | cons l ls ih =>
-    simp only [assignThreads, List.foldl_cons] at *
-    rw [addThread_existing _ _ (hus l (by simp))]
-    exact ih (fun x hx => hus x (by simp [hx]))
-
-end ParticipantEntityRegistry
-
-
-
-## FILE: /mnt/user-data/outputs/ParticipantTestChecks.lean
-/-!
-# MODULE: participant_test_checks
-SOURCES: utils/pcTests/ParticipantTest/ParticipantTest.cpp
-The smoke test builds a participant, checks its protocol version and vendor id, and
-creates three stateless writers (one with default locators, two sharing one UDPv4 locator).
-
-## Source semantics
-[S1] The protocol-version check passes exactly when the version is 2.1.
-[S2] The vendor-id check passes exactly when both vendor-id bytes are 0x2A.
-[S3] `checkParticipant` returns true whatever the checks find, so the test cannot fail on them (the port's test must return the accumulated result instead).
-[S4] The accumulated result (hres) is true exactly when both checks pass.
-[S5] The writer parameters are history size 2, push mode on, and all four periods 1 s with fraction 0.
-[S6] The shared locator is UDPv4 (kind 1), port 2222, address 192.168.1.74 stored in the last four of the 16 address bytes, the first twelve zero.
-[S7] The default endianness is chosen from the platform macro; with neither macro defined there is no choice (the file does not compile), so the port must derive it from the compiler.
-[S8] The second and third writers share one locator list, so they need one listen thread between them.
-
-## Form template identifiers
-checkParticipant → checkParticipant; hres → hres; result_print → (output only, not modelled);
-WriterParams_t → Params; Duration_t → Duration; Locator_t → Locator; set_IP4_address → setIP4;
-LOCATOR_KIND_UDPv4 → kindUDPv4; DEFAULT_ENDIAN → defaultEndian.
--/
-
-namespace ParticipantTestChecks
-
-structure PState where
-  major : Nat
-  minor : Nat
-  vendor0 : Nat
-  vendor1 : Nat
-
-def versionOk (p : PState) : Bool := p.major == 2 && p.minor == 1
-def vendorOk (p : PState) : Bool := p.vendor0 == 0x2A && p.vendor1 == 0x2A
-
-/-- The source's accumulated result. -/
-def hres (p : PState) : Bool := versionOk p && vendorOk p
-
-/-- The source's return value: the literal `true`. -/
-def checkParticipant (_p : PState) : Bool := true
-
--- § checks
-
-/-- [S1] The version check passes iff the version is 2.1. -/
-theorem versionOk_iff (p : PState) : versionOk p = true ↔ p.major = 2 ∧ p.minor = 1 := by
-  simp [versionOk]
-
-/-- [S2] The vendor check passes iff both bytes are 0x2A. -/
-theorem vendorOk_iff (p : PState) : vendorOk p = true ↔ p.vendor0 = 0x2A ∧ p.vendor1 = 0x2A := by
-  simp [vendorOk]
-
-/-- [S3] `checkParticipant` returns true even when every check fails. -/
-theorem checkParticipant_always (p : PState) : checkParticipant p = true := rfl
-
-/-- [S3] Concretely, a wrong version and vendor still "pass". -/
-theorem checkParticipant_ignores_failure :
-    hres ⟨1, 0, 0, 0⟩ = false ∧ checkParticipant ⟨1, 0, 0, 0⟩ = true := ⟨rfl, rfl⟩
-
-/-- [S4] hres is true iff both checks pass. -/
-theorem hres_iff (p : PState) :
-    hres p = true ↔ (p.major = 2 ∧ p.minor = 1) ∧ (p.vendor0 = 0x2A ∧ p.vendor1 = 0x2A) := by
-  simp [hres, versionOk, vendorOk, and_assoc]
-
--- § fixtures
-
-structure Duration where
-  seconds : Nat
-  fraction : Nat
-  deriving DecidableEq
-
-structure Params where
-  historySize : Nat
-  pushMode : Bool
-  resend : Duration
-  heartbeat : Duration
-  nackResponse : Duration
-  nackSuppression : Duration
-
-def oneSec : Duration := ⟨1, 0⟩
-def testParams : Params := ⟨2, true, oneSec, oneSec, oneSec, oneSec⟩
-
-/-- [S5] The writer parameters used by the test. -/
-theorem testParams_spec :
-    testParams.historySize = 2 ∧ testParams.pushMode = true ∧
-    testParams.resend = ⟨1, 0⟩ ∧ testParams.heartbeat = ⟨1, 0⟩ ∧
-    testParams.nackResponse = ⟨1, 0⟩ ∧ testParams.nackSuppression = ⟨1, 0⟩ := by decide
-
-structure Locator where
-  kind : Nat
-  port : Nat
-  address : List Nat
-  deriving DecidableEq
-
-def kindUDPv4 : Nat := 1
-
-def setIP4 (l : Locator) (a b c d : Nat) : Locator :=
-  { l with address := List.replicate 12 0 ++ [a, b, c, d] }
-
-def testLocator : Locator := setIP4 ⟨kindUDPv4, 2222, List.replicate 16 0⟩ 192 168 1 74
-
-/-- [S6] The test locator: kind 1, port 2222, 16 bytes, twelve zeros then 192.168.1.74. -/
-theorem testLocator_spec :
-    testLocator.kind = 1 ∧ testLocator.port = 2222 ∧ testLocator.address.length = 16 ∧
-    testLocator.address.take 12 = List.replicate 12 0 ∧
-    testLocator.address.drop 12 = [192, 168, 1, 74] := by decide
-
-/-- [S6] `setIP4` always yields a 16-byte address ending in the four given bytes. -/
-theorem setIP4_spec (l : Locator) (a b c d : Nat) :
-    (setIP4 l a b c d).address.length = 16 ∧ (setIP4 l a b c d).address.drop 12 = [a, b, c, d] := by
-  simp [setIP4]
-
--- § endianness
-
-inductive Endianness | little | big
-  deriving DecidableEq
-
-/-- The source's preprocessor choice; `none` means `DEFAULT_ENDIAN` is left undefined. -/
-def defaultEndian (littleMacro bigMacro : Bool) : Option Endianness :=
-  if littleMacro then some .little else if bigMacro then some .big else none
-
-/-- [S7] The choice follows the macros, and is missing when neither is defined. -/
-theorem defaultEndian_spec :
-    defaultEndian true false = some .little ∧ defaultEndian false true = some .big ∧
-    defaultEndian false false = none := ⟨rfl, rfl, rfl⟩
-
-/-- [S7] A choice exists iff at least one macro is defined. -/
-theorem defaultEndian_defined (l b : Bool) : (defaultEndian l b).isSome = (l || b) := by
-  cases l <;> cases b <;> rfl
-
--- § shared listen thread
-
-def distinct : List Nat → List Nat
-  | [] => []
-  | x :: xs => if x ∈ distinct xs then distinct xs else x :: distinct xs
-
-/-- [S8] The locator ports of writers 2 and 3 need one listen thread between them. -/
-theorem writers_share_thread : (distinct [testLocator.port, testLocator.port]).length = 1 := by
-  decide
-
-end ParticipantTestChecks
-
-
-
-## FILE: /mnt/user-data/outputs/ParticipantTestBuild.lean
-/-!
-# MODULE: participant_test_build
-SOURCES: utils/pcTests/ParticipantTest/Makefile
-The test's build: one source compiled in debug and release variants, each linked into its
-own binary against the matching RTPS library. This module fixes the contract a CMake port
-must reproduce (names, link libraries, object paths, goals).
-
-## Source semantics
-[S1] The debug binary is bin/<target>/ParticipantTestd and the release binary is bin/<target>/ParticipantTest.
-[S2] The debug binary links the debug library (eprosimartpsd), the release binary the release library (eprosimartps), and both link boost_system and boost_thread.
-[S3] Both variants compile with -std=c++0x.
-[S4] Each source maps to one object per variant, at <outdir>/ParticipantTest/<variant>/<file name>.o, and debug and release objects never collide.
-[S5] The output-directory path is sed-escaped by turning every '/' into '\/', so no unescaped '/' remains.
-[S6] Each source directory is listed once (sort | uniq).
-[S7] The ParticipantTest goal depends on the directory check and both binaries, and the directory check creates six directories.
-[S8] The `all` goal names `Participant`, a target the file never defines, so `make all` fails (the port must point it at ParticipantTest).
-[S9] `clean` removes every object and dependency file, and dependency files are included only when the goal is not `clean`.
-
-## Form template identifiers
-PARTICIPANTTEST_TARGET(_DEBUG) → binary; PARTICIPANTTEST_LIBS_* → libs; *_CFLAGS → cflags;
-*_OBJS_* → objPath; PARTICIPANTTEST_SED_OUTPUT_DIR_* → sedEscape; *_SOURCES_DIRS → dedup;
-checkParticipantTestDirectories → checkDirs; all → allPrereqs; clean → clean.
--/
-
-namespace ParticipantTestBuild
-
-inductive Variant | debug | release
-  deriving DecidableEq, Repr
-
-def binary (target : String) : Variant → List String
-  | .debug => ["bin", target, "ParticipantTestd"]
-  | .release => ["bin", target, "ParticipantTest"]
-
-def libs : Variant → List String
-  | .debug => ["eprosimartpsd", "boost_system", "boost_thread"]
-  | .release => ["eprosimartps", "boost_system", "boost_thread"]
-
-def cflags (base : List String) (_v : Variant) : List String := base ++ ["-std=c++0x"]
-
-def variantDir : Variant → String
-  | .debug => "debug"
-  | .release => "release"
-
-/-- Object path as components: `<outdir>/ParticipantTest/<variant>/<file>.o`. -/
-def objPath (outdir : String) (v : Variant) (file : String) : List String :=
-  [outdir, "ParticipantTest", variantDir v, file ++ ".o"]
-
--- § binaries and linking
-
-/-- [S1] The two binaries' paths. -/
-theorem binary_spec (t : String) :
-    binary t .debug = ["bin", t, "ParticipantTestd"] ∧
-    binary t .release = ["bin", t, "ParticipantTest"] := ⟨rfl, rfl⟩
-
-/-- [S1] The two variants produce different binaries. -/
-theorem binary_distinct (t : String) : binary t .debug ≠ binary t .release := by
-  simp [binary]
-
-/-- [S2] Each variant links its own RTPS library plus both boost libraries. -/
-theorem libs_spec :
-    libs .debug = ["eprosimartpsd", "boost_system", "boost_thread"] ∧
-    libs .release = ["eprosimartps", "boost_system", "boost_thread"] := ⟨rfl, rfl⟩
-
-/-- [S2] Both variants link boost_system and boost_thread. -/
-theorem libs_boost (v : Variant) : "boost_system" ∈ libs v ∧ "boost_thread" ∈ libs v := by
-  cases v <;> simp [libs]
-
-/-- [S3] Both variants compile with -std=c++0x. -/
-theorem cflags_std (base : List String) (v : Variant) : "-std=c++0x" ∈ cflags base v := by
-  simp [cflags]
-
--- § objects
-
-/-- [S4] The object path of the test source. -/
-theorem objPath_example :
-    objPath "./output" .debug "ParticipantTest.cpp" =
-      ["./output", "ParticipantTest", "debug", "ParticipantTest.cpp.o"] := rfl
-
-/-- [S4] Debug and release objects of the same source never collide. -/
-theorem objPath_no_collision (o f : String) : objPath o .debug f ≠ objPath o .release f := by
-  simp [objPath, variantDir]
-
-/-- [S4] Distinct file names give distinct objects within a variant. -/
-theorem objPath_injective (o : String) (v : Variant) (f g : String)
-    (h : objPath o v f = objPath o v g) : f = g := by
-  simp [objPath] at h; exact h
-
--- § sed escaping
-
-def sedEscape : List Char → List Char
-  | [] => []
-  | c :: cs => if c = '/' then '\\' :: '/' :: sedEscape cs else c :: sedEscape cs
-
-/-- Every '/' after the first character is immediately preceded by a backslash. -/
-def Pre : List Char → Prop
-  | [] => True
-  | [_] => True
-  | c :: d :: cs => (d = '/' → c = '\\') ∧ Pre (d :: cs)
-
-/-- Escaped: no leading '/', and every other '/' follows a backslash. -/
-def Escaped (xs : List Char) : Prop := xs.head? ≠ some '/' ∧ Pre xs
-
-theorem sedEscape_head (cs : List Char) :
-    ∀ d ds, sedEscape cs = d :: ds → d ≠ '/' := by
-  intro d ds h
-  cases cs with
-  | nil => simp [sedEscape] at h
-  | cons c cs =>
-    unfold sedEscape at h
-    split at h
-    · simp at h; rw [← h.1]; decide
-    · rename_i hc; simp at h; rw [← h.1]; exact hc
-
-theorem pre_cons (c : Char) (xs : List Char) (hx : Pre xs)
-    (hb : ∀ d ds, xs = d :: ds → d = '/' → c = '\\') : Pre (c :: xs) := by
-  cases xs with
-  | nil => trivial
-  | cons d ds => exact ⟨hb d ds rfl, hx⟩
-
-theorem sedEscape_pre (cs : List Char) : Pre (sedEscape cs) := by
-  induction cs with
-  | nil => trivial
-  | cons c cs ih =>
-    unfold sedEscape
-    split
-    · refine pre_cons _ _ (pre_cons _ _ ih ?_) (fun _ _ _ _ => rfl)
-      intro d ds h hd; exact absurd hd (sedEscape_head cs d ds h)
-    · refine pre_cons _ _ ih ?_
-      intro d ds h hd; exact absurd hd (sedEscape_head cs d ds h)
-
-/-- [S5] After escaping, no '/' is left unescaped. -/
-theorem sedEscape_escaped (cs : List Char) : Escaped (sedEscape cs) := by
-  refine ⟨?_, sedEscape_pre cs⟩
-  cases h : sedEscape cs with
-  | nil => simp
-  | cons d ds => simp only [List.head?_cons, ne_eq, Option.some.injEq]; exact sedEscape_head cs d ds h
-
-/-- [S5] The escaped form of the debug output directory. -/
-theorem sedEscape_example :
-    sedEscape "./output/ParticipantTest/debug".toList =
-      ".\\/output\\/ParticipantTest\\/debug".toList := by decide
-
--- § source directories
-
-def dedup : List String → List String
-  | [] => []
-  | x :: xs => if x ∈ dedup xs then dedup xs else x :: dedup xs
-
-theorem mem_dedup (xs : List String) (y : String) : y ∈ dedup xs ↔ y ∈ xs := by
-  induction xs with
-  | nil => simp [dedup]
-  | cons x xs ih =>
-    unfold dedup; split
-    · rename_i h; rw [ih]; simp only [List.mem_cons]
-      constructor
-      · exact Or.inr
-      · rintro (rfl | hy); exact ih.1 h; exact hy
-    · simp [ih]
-
-/-- [S6] Every source directory is listed once. -/
-theorem dedup_nodup (xs : List String) : (dedup xs).Nodup := by
-  induction xs with
-  | nil => exact List.nodup_nil
-  | cons x xs ih =>
-    unfold dedup; split
-    · exact ih
-    · rename_i h; exact List.nodup_cons.2 ⟨h, ih⟩
-
-/-- [S6] No directory is lost by deduplication. -/
-theorem dedup_complete (xs : List String) : ∀ y ∈ xs, y ∈ dedup xs :=
-  fun y hy => (mem_dedup xs y).2 hy
-
--- § goals
-
-def definedTargets : List String :=
-  ["ParticipantTest", "checkParticipantTestDirectories", "all", "clean"]
-
-def participantTestPrereqs (t : String) : List (List String) :=
-  [["checkParticipantTestDirectories"], binary t .debug, binary t .release]
-
-def checkDirs (out t : String) : List (List String) :=
-  [[out], [out, "ParticipantTest"], [out, "ParticipantTest", "debug"],
-   [out, "ParticipantTest", "release"], ["bin"], ["bin", t]]
-
-def allPrereqs : List String := ["Participant"]
-
-/-- [S7] ParticipantTest depends on the directory check and both binaries. -/
-theorem participantTest_prereqs (t : String) :
-    ["checkParticipantTestDirectories"] ∈ participantTestPrereqs t ∧
-    binary t .debug ∈ participantTestPrereqs t ∧ binary t .release ∈ participantTestPrereqs t := by
-  simp [participantTestPrereqs]
-
-/-- [S7] The directory check creates six directories. -/
-theorem checkDirs_count (o t : String) : (checkDirs o t).length = 6 := rfl
-
-/-- [S8] `all` names a target the file never defines. -/
-theorem all_broken : ∃ p ∈ allPrereqs, p ∉ definedTargets :=
-  ⟨"Participant", by decide, by decide⟩
-
--- § clean
-
-def clean (objs deps files : List String) : List String :=
-  files.filter (fun f => !(objs.contains f) && !(deps.contains f))
-
-def includeDeps (goals : List String) : Bool := !(goals.contains "clean")
-
-/-- [S9] After `clean`, no object or dependency file remains. -/
-theorem clean_removes (objs deps files : List String) :
-    ∀ f ∈ clean objs deps files, f ∉ objs ∧ f ∉ deps := by
-  intro f hf
-  simp [clean] at hf
-  exact ⟨hf.2.1, hf.2.2⟩
-
-/-- [S9] `clean` keeps every other file. -/
-theorem clean_keeps (objs deps files : List String) (f : String) (hf : f ∈ files)
-    (ho : f ∉ objs) (hd : f ∉ deps) : f ∈ clean objs deps files := by
-  simp [clean, hf, ho, hd]
-
-/-- [S9] Dependency files are included unless the goal is `clean`. -/
-theorem includeDeps_spec : includeDeps ["clean"] = false ∧ includeDeps ["ParticipantTest"] = true := by
-  decide
-
-end ParticipantTestBuild
-
 
 
 
