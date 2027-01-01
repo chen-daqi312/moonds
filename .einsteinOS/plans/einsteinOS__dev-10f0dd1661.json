@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T02:22:37.640258553Z"
+    "renewed": "2027-01-01T02:31:32.220430522Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -228,6 +228,14 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "in_progress": {
+    "u67e296bcc4": {
+      "kind": "port_incomplete",
+      "text": "port_incomplete: 2 of the 10 definitions of the unit's reference files have no counterpart, and the gate passes when every one has:\n  include/eprosimartps/DomainParticipant.hpp instanceFlag → include/moonds/rtps/DomainParticipant.hpp:instanceFlag: not defined in that file\n  include/eprosimartps/DomainParticipant.hpp single → include/moonds/rtps/DomainParticipant.hpp:single: not defined in that file",
+      "base_ref": "einsteinOS/dev-10f0dd1661-wip-u67e296bcc4",
+      "base_sha": "9d7d418100d7c8799df4c49bcf8131ea93529b0f"
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
