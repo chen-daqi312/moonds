@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T01:54:57.02329294Z"
+    "renewed": "2027-01-01T01:55:08.767307576Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -175,6 +175,14 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "in_progress": {
+    "u038ed50d19": {
+      "kind": "compile_fail",
+      "text": "-- Configuring done (0.0s)\n-- Generating done (0.6s)\n-- Build files have been written to: /tmp/einsteinos_verify_u038ed50d19/build/u038ed50d19\n[  0%] Building CXX object CMakeFiles/moonds_rtps.dir/src/rtps/Participant.cpp.o\n[  0%] Linking CXX static library libmoonds_rtps.a\n[  4%] Built target moonds_rtps\n[  4%] Linking CXX executable test_gap_submessage\n[  4%] Linking CXX executable test_data_submessage\n[  4%] Linking CXX executable test_acknack_submessage\n[  5%] Linking CXX executable test_cdr_message_buffer\n[  5%] Built target test_data_submessage\n[  5%] Built target test_acknack_submessage\n[  5%] Built target test_gap_submessage\n[  5%] Built target test_cdr_message_buffer\n[  6%] Building CXX object CMakeFiles/test_port_headers.dir/tests/test_port_headers.cpp.o\n[  6%] Linking CXX executable test_heartbeat_submessage\n[  6%] Linking CXX executable test_u19c0805d6a_sentences\n[  7%] Linking CXX executable test_ucf599c74c6_data_sentences\n[  8%] Built target test_heartbeat_submessage\n[  8%] Built target test_u19c0805d6a_sentences\n[  8%] Linking CXX executable test_ub03743258c_heartbeat_sentences\n[  8%] Linking CXX executable test_ucf599c74c6_gap_sentences\n[  8%] Built target test_ucf599c74c6_data_sentences\n[  8%] Linking CXX executable test_u84ba2789bf_types_sentences\n[  8%] Built target test_ucf599c74c6_gap_sentences\n/tmp/einsteinos_verify_u038ed50d19/tests/test_port_headers.cpp:16:29: error: static assertion failed: VERSION_RELEA\n   16 | static_assert(VERSION_RELEA == 1, \"VERSION_RELEA\");\n/tmp/einsteinos_verify_u038ed50d19/tests/test_port_headers.cpp:16:29: note: the comparison reduces to ‘(2 == 1)’\n[  9%] Built target test_ub03743258c_heartbeat_sentences\n[ 10%] Linking CXX executable test_u84ba2789bf_data_sentences\n[ 10%] Linking CXX executable test_u16b21b206a_reader_sentences\ngmake[2]: *** [CMakeFiles/test_port_headers.dir/build.make:76: CMakeFiles/test_port_headers.dir/tests/test_port_headers.cpp.o] Error 1\ngmake[1]: *** [CMakeFiles/Makefile2:699: CMakeFiles/test_port_headers.dir/all] Error 2\ngmake[1]: *** Waiting for unfinished jobs....\n[ 10%] Built target test_u84ba2789bf_types_sentences\n[ 10%] Built target test_u84ba2789bf_data_sentences\n[ 10%] Built target test_u16b21b206a_reader_sentences\ngmake: *** [Makefile:101: all] Error 2",
+      "base_ref": "einsteinOS/dev-10f0dd1661-wip-u038ed50d19",
+      "base_sha": "f5ef2f2de43b8f59fec078ae02017eb11f136ce6"
+    }
+  },
   "passed_pushed": {
     "pee4a72ad1b": {
       "pushed": "einsteinOS/dev-10f0dd1661",
