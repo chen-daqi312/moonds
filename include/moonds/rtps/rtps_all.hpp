@@ -10,6 +10,7 @@
 #include "moonds/rtps/Endpoint.hpp"
 #include "moonds/rtps/RTPSWriter.hpp"
 #include "moonds/rtps/RTPSReader.hpp"
+#include "moonds/rtps/StatelessReader.hpp"
 #include "moonds/rtps/ReaderLocator.hpp"
 #include "moonds/rtps/StatelessWriter.hpp"
 #include "moonds/rtps/MessageReceiver.hpp"

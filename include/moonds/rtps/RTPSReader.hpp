@@ -8,6 +8,18 @@
 namespace moonds {
 namespace rtps {
 
+/// Everything a reader is configured with besides its GUID. Defaults: no key, best effort,
+/// stateless, no inline QoS, the HistoryCache default depth, empty locator lists.
+struct ReaderParams {
+    TopicKind_t topicKind = NO_KEY;
+    ReliabilityKind_t reliabilityKind = BEST_EFFORT;
+    StateKind_t stateKind = STATELESS;
+    bool expectsInlineQos = false;
+    std::size_t historySize = HISTORYCACHE_DEFAULT_CAPACITY;
+    LocatorList_t unicastLocatorList;
+    LocatorList_t multicastLocatorList;
+};
+
 /// A reader endpoint: whether it wants inline QoS with each sample, and the history it fills.
 class RTPSReader : public Endpoint {
 public:
