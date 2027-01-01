@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T00:29:41.034800529Z"
+    "renewed": "2027-01-01T00:36:46.943432282Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -163,6 +163,50 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "u8eae1d3b63": {
+      "pushed": "einsteinOS/dev-f440a63a67",
+      "sha": "c5e356b137f82ab31b850cc496ab1216e9f4d569",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2027-01-01T00:35:48.573144647Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "e7eb5954-10fb-4606-9449-c6ff6759efdf",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u8eae1d3b63.tsv",
+        ".einsteinOS/verify/u8eae1d3b63/build.sh",
+        ".einsteinOS/verify/u8eae1d3b63/test.sh",
+        "CMakeLists.txt",
+        "tests/u8eae1d3b63/01_HistoryCache.cpp",
+        "tests/u8eae1d3b63/02_RTPSWriter.cpp",
+        "tests/u8eae1d3b63/03_MessageReceiver.cpp",
+        "tests/u8eae1d3b63/04_Endpoint.cpp",
+        "tests/u8eae1d3b63/05_Participant.cpp",
+        "tests/u8eae1d3b63/06_RTPSReader.cpp",
+        "tests/u8eae1d3b63/07_RTPSWriter.cpp",
+        "tests/u8eae1d3b63/08_StatelessWriter.cpp",
+        "tests/u8eae1d3b63/09_HistoryCache__HistoryCache.cpp",
+        "tests/u8eae1d3b63/10_HistoryCache__add_change.cpp",
+        "tests/u8eae1d3b63/11_HistoryCache__get_change.cpp",
+        "tests/u8eae1d3b63/12_HistoryCache__get_seq_num_max.cpp",
+        "tests/u8eae1d3b63/13_HistoryCache__get_seq_num_min.cpp",
+        "tests/u8eae1d3b63/14_HistoryCache__remove_change.cpp",
+        "tests/u8eae1d3b63/15_HistoryCache__updateMaxMinSeqNum.cpp",
+        "tests/u8eae1d3b63/16_HistoryCache__dtor_HistoryCache.cpp",
+        "tests/u8eae1d3b63/17_Participant__Participant.cpp",
+        "tests/u8eae1d3b63/18_Participant__addNewListenThread.cpp",
+        "tests/u8eae1d3b63/19_Participant__assignEnpointToListenThreads.cpp",
+        "tests/u8eae1d3b63/20_Participant__createStatelessWriter.cpp",
+        "tests/u8eae1d3b63/21_Participant__removeEndpoint.cpp",
+        "tests/u8eae1d3b63/22_Participant__dtor_Participant.cpp",
+        "tests/u8eae1d3b63/23_addEndpoint.cpp",
+        "tests/u8eae1d3b63/common.hpp"
+      ]
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
