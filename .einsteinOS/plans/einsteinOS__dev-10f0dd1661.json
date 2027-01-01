@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T02:02:27.688533601Z"
+    "renewed": "2027-01-01T02:07:39.910339462Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -181,12 +181,59 @@
       "text": "-- Configuring done (0.0s)\n-- Generating done (0.6s)\n-- Build files have been written to: /tmp/einsteinos_verify_u038ed50d19/build/u038ed50d19\n[  0%] Building CXX object CMakeFiles/moonds_rtps.dir/src/rtps/Participant.cpp.o\n[  0%] Linking CXX static library libmoonds_rtps.a\n[  4%] Built target moonds_rtps\n[  4%] Linking CXX executable test_gap_submessage\n[  4%] Linking CXX executable test_data_submessage\n[  4%] Linking CXX executable test_acknack_submessage\n[  5%] Linking CXX executable test_cdr_message_buffer\n[  5%] Built target test_data_submessage\n[  5%] Built target test_acknack_submessage\n[  5%] Built target test_gap_submessage\n[  5%] Built target test_cdr_message_buffer\n[  6%] Building CXX object CMakeFiles/test_port_headers.dir/tests/test_port_headers.cpp.o\n[  6%] Linking CXX executable test_heartbeat_submessage\n[  6%] Linking CXX executable test_u19c0805d6a_sentences\n[  7%] Linking CXX executable test_ucf599c74c6_data_sentences\n[  8%] Built target test_heartbeat_submessage\n[  8%] Built target test_u19c0805d6a_sentences\n[  8%] Linking CXX executable test_ub03743258c_heartbeat_sentences\n[  8%] Linking CXX executable test_ucf599c74c6_gap_sentences\n[  8%] Built target test_ucf599c74c6_data_sentences\n[  8%] Linking CXX executable test_u84ba2789bf_types_sentences\n[  8%] Built target test_ucf599c74c6_gap_sentences\n/tmp/einsteinos_verify_u038ed50d19/tests/test_port_headers.cpp:16:29: error: static assertion failed: VERSION_RELEA\n   16 | static_assert(VERSION_RELEA == 1, \"VERSION_RELEA\");\n/tmp/einsteinos_verify_u038ed50d19/tests/test_port_headers.cpp:16:29: note: the comparison reduces to ‘(2 == 1)’\n[  9%] Built target test_ub03743258c_heartbeat_sentences\n[ 10%] Linking CXX executable test_u84ba2789bf_data_sentences\n[ 10%] Linking CXX executable test_u16b21b206a_reader_sentences\ngmake[2]: *** [CMakeFiles/test_port_headers.dir/build.make:76: CMakeFiles/test_port_headers.dir/tests/test_port_headers.cpp.o] Error 1\ngmake[1]: *** [CMakeFiles/Makefile2:699: CMakeFiles/test_port_headers.dir/all] Error 2\ngmake[1]: *** Waiting for unfinished jobs....\n[ 10%] Built target test_u84ba2789bf_types_sentences\n[ 10%] Built target test_u84ba2789bf_data_sentences\n[ 10%] Built target test_u16b21b206a_reader_sentences\ngmake: *** [Makefile:101: all] Error 2",
       "base_ref": "einsteinOS/dev-10f0dd1661-wip-u038ed50d19",
       "base_sha": "f5ef2f2de43b8f59fec078ae02017eb11f136ce6"
-    },
+    }
+  },
+  "passed_pushed": {
     "u4f6a463312": {
-      "kind": "port_count_in_script",
-      "text": "port_count_in_script: .einsteinOS/verify/u4f6a463312/test.sh (line 5) read the port map — the kernel checks .einsteinOS/port/u4f6a463312.tsv against the 28 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
-      "base_ref": "einsteinOS/dev-10f0dd1661-wip-u4f6a463312",
-      "base_sha": "8c379de76562cab3f3430063cbcd9d93898f87bf"
+      "pushed": "einsteinOS/dev-10f0dd1661",
+      "sha": "41c437dfecf95097d4e3fcb23035cdf8310581ea",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2027-01-01T02:06:17.324990622Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "06303726-0cd6-4910-8bf1-8ffdc33a4b47",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u4f6a463312.tsv",
+        ".einsteinOS/verify/u4f6a463312/build.sh",
+        ".einsteinOS/verify/u4f6a463312/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/rtps/MessageReceiver.hpp",
+        "include/moonds/rtps/StatelessWriter.hpp",
+        "src/rtps/MessageReceiver.cpp",
+        "src/rtps/StatelessWriter.cpp",
+        "tests/u4f6a463312/01_HistoryCache.cpp",
+        "tests/u4f6a463312/02_RTPSWriter.cpp",
+        "tests/u4f6a463312/03_MessageReceiver.cpp",
+        "tests/u4f6a463312/04_ReaderLocator.cpp",
+        "tests/u4f6a463312/05_StatelessWriter.cpp",
+        "tests/u4f6a463312/06_HistoryCache__HistoryCache.cpp",
+        "tests/u4f6a463312/07_HistoryCache__add_change.cpp",
+        "tests/u4f6a463312/08_HistoryCache__get_change.cpp",
+        "tests/u4f6a463312/09_HistoryCache__get_seq_num_max.cpp",
+        "tests/u4f6a463312/10_HistoryCache__get_seq_num_min.cpp",
+        "tests/u4f6a463312/11_HistoryCache__remove_change.cpp",
+        "tests/u4f6a463312/12_HistoryCache__updateMaxMinSeqNum.cpp",
+        "tests/u4f6a463312/13_HistoryCache__dtor_HistoryCache.cpp",
+        "tests/u4f6a463312/14_ReaderLocator__ReaderLocator.cpp",
+        "tests/u4f6a463312/15_ReaderLocator__next_requested_change.cpp",
+        "tests/u4f6a463312/16_ReaderLocator__next_unsent_change.cpp",
+        "tests/u4f6a463312/17_ReaderLocator__remove_requested_change.cpp",
+        "tests/u4f6a463312/18_ReaderLocator__remove_unsent_change.cpp",
+        "tests/u4f6a463312/19_ReaderLocator__requested_changes_set.cpp",
+        "tests/u4f6a463312/20_ReaderLocator__dtor_ReaderLocator.cpp",
+        "tests/u4f6a463312/21_StatelessWriter__StatelessWriter.cpp",
+        "tests/u4f6a463312/22_StatelessWriter__init.cpp",
+        "tests/u4f6a463312/23_StatelessWriter__reader_locator_add.cpp",
+        "tests/u4f6a463312/24_StatelessWriter__reader_locator_remove.cpp",
+        "tests/u4f6a463312/25_StatelessWriter__unsent_change_add.cpp",
+        "tests/u4f6a463312/26_StatelessWriter__unsent_changes_not_empty.cpp",
+        "tests/u4f6a463312/27_StatelessWriter__unsent_changes_reset.cpp",
+        "tests/u4f6a463312/28_StatelessWriter__dtor_StatelessWriter.cpp",
+        "tests/u4f6a463312/common.hpp"
+      ]
     }
   },
   "infra_fails": 0,
