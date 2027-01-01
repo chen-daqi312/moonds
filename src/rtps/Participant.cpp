@@ -123,6 +123,18 @@ StatelessWriter* Participant::createStatelessWriter(const GUID_t& guid, const Wr
     ownedEndpoints.push_back(std::move(w));
     return raw;
 }
+StatelessWriter* Participant::createStatelessWriter(const WriterParams& params) {
+    const uint32_t id = idCounterValue + 1;
+    GUID_t guid;
+    guid.guidPrefix = guidPrefix;
+    guid.entityId.value[0] = static_cast<octet>((id >> 16) & 0xFF);
+    guid.entityId.value[1] = static_cast<octet>((id >> 8) & 0xFF);
+    guid.entityId.value[2] = static_cast<octet>(id & 0xFF);
+    guid.entityId.value[3] = 0x03;  // entityKind: writer with key
+    StatelessWriter* w = createStatelessWriter(guid, params);
+    if (w != nullptr) idCounterValue = id;  // only a registered writer consumes an id
+    return w;
+}
 bool Participant::isServed(const Endpoint* e, char type, const Locator_t& loc) const {
     if (e == nullptr || (type != 'W' && type != 'R')) return false;
     for (const auto& t : threadListenList) {

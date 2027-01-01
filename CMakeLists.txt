@@ -17,6 +17,7 @@ add_library(moonds_rtps
   src/rtps/GapMsg.cpp
   src/rtps/MessageReceiver.cpp
   src/rtps/Participant.cpp
+  src/rtps/DomainParticipant.cpp
   src/rtps/Endpoint.cpp
   src/rtps/RTPSWriter.cpp
   src/rtps/RTPSReader.cpp
@@ -275,5 +276,17 @@ foreach(src ${U4F6A463312_TESTS})
   add_executable(${t} ${src})
   target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   target_link_libraries(${t} moonds_rtps)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# unit u67e296bcc4: one test per theory sentence (tests/u67e296bcc4/NN_<sentence>.cpp -> test_u67e296bcc4_NN_<sentence>)
+file(GLOB U67E296BCC4_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/u67e296bcc4/[0-9]*.cpp)
+foreach(src ${U67E296BCC4_TESTS})
+  get_filename_component(stem ${src} NAME_WE)
+  set(t test_u67e296bcc4_${stem})
+  add_executable(${t} ${src})
+  target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  target_link_libraries(${t} moonds_rtps)
+  target_compile_definitions(${t} PRIVATE MOONDS_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
