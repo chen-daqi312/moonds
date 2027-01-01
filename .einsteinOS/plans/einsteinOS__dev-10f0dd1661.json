@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T01:36:53.795197075Z"
+    "renewed": "2027-01-01T01:43:27.295006169Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -146,45 +146,36 @@
       "reason": "initial plan"
     }
   ],
-  "state": {},
+  "state": {
+    "AckNackSubmessage.lean": {
+      "hash": "d19cd9e1a227",
+      "pass": true,
+      "unit_id": "u9281ff1ed4"
+    },
+    "CdrMessageCreatorImpl.lean": {
+      "hash": "f7a24e8b0d50",
+      "pass": true,
+      "unit_id": "u9281ff1ed4"
+    },
+    "GapSubmessage.lean": {
+      "hash": "777468ab2054",
+      "pass": true,
+      "unit_id": "u9281ff1ed4"
+    },
+    "HeartbeatSubmessage.lean": {
+      "hash": "12097b3b25a3",
+      "pass": true,
+      "unit_id": "u9281ff1ed4"
+    },
+    "RtpsMessageWireFormat.lean": {
+      "hash": "586ea4fbd8f0",
+      "pass": true,
+      "unit_id": "u9281ff1ed4"
+    }
+  },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "u9281ff1ed4": {
-      "pushed": "einsteinOS/dev-10f0dd1661",
-      "sha": "381b5f4dec991e9ab7c64d6f39c9d9a136ead341",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2027-01-01T01:35:04.360175969Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "c72bac3a-27fe-405d-881a-4619ba428ce1",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u9281ff1ed4.tsv",
-        "CMakeLists.txt",
-        "include/moonds/rtps/Participant.hpp",
-        "tests/test_u9281ff1ed4_pctest_checkparticipant.cpp",
-        "tests/test_u9281ff1ed4_pctest_default_endian.cpp",
-        "tests/test_u9281ff1ed4_pctest_fixtures.cpp",
-        "tests/test_u9281ff1ed4_pctest_print_detail.cpp",
-        "tests/test_u9281ff1ed4_pctest_result_print.cpp",
-        "tests/test_u9281ff1ed4_pctest_result_print_part.cpp",
-        "tests/test_u9281ff1ed4_pctest_teststrlength.cpp",
-        "utils/pcTests/ParticipantTest/ParticipantTest.cpp",
-        "utils/pcTests/ParticipantTest/ParticipantTest.hpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u9281ff1ed4": {
-      "compile": "pass",
-      "dev_conv": "c72bac3a-27fe-405d-881a-4619ba428ce1",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p31b375833d",
