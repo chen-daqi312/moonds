@@ -22,7 +22,7 @@ public:
     ~StatelessWriter() override;
 
     /// SWriter.init: copies push mode, heartbeat period, NACK response delay, NACK suppression duration and
-    /// resend period from params, reserves room for params.historySize, sets the last change sequence
+    /// resend period and both locator lists from params, reserves room for params.historySize, sets the last change sequence
     /// number to 0, marks the writer STATELESS and makes it the owner of its cache.
     void init(const WriterParams& params);
 
@@ -36,6 +36,9 @@ public:
     /// Queues the cached change with this sequence number last in every locator's unsent list, then sends.
     /// A sequence number the cache does not hold queues nothing (the send still runs for what was queued).
     void unsent_change_add(const SequenceNumber_t& seqNum);
+    /// [S10] The DATA submessage a change is sent as: data and endianness flags set, inline-QoS and key flags
+    /// clear, reader ENTITYID_UNKNOWN, writer this writer's entity id, the change's sequence number and payload.
+    SubmsgData_t data_submessage(const CacheChange_t& change) const;
     /// Under sendMutex, sends one Data message per unsent change of every locator.
     void unsent_changes_not_empty();
 
