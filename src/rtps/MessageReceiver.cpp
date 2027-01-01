@@ -149,6 +149,7 @@ bool MessageReceiver::processMsg(const GuidPrefix_t& participantguidprefix, cons
     reset();
     dispatchedList.clear();
     deliveryList.clear();
+    haveReplyLocators = false;  // RxState.reset me: no reply locators until an INFO_REPLY
     // beginMsg_sets_state: destination is the local participant, the sender address is the
     // first unicast reply locator.
     participantGuidPrefix = participantguidprefix;
@@ -251,7 +252,10 @@ void MessageReceiver::applySubmessage(const DispatchedSubmessage& d) {
             };
             size_t off = 0;
             if (!readList(&off, &unicastReplyLocatorList)) return;
+            // INFO_REPLY replaces the reply lists: without the multicast flag the multicast list is empty.
             if (d.header.flags & 2u) readList(&off, &multicastReplyLocatorList);
+            else multicastReplyLocatorList.clear();
+            haveReplyLocators = true;
             break;
         }
         default:  // DATA, GAP, ACKNACK, HEARTBEAT, PAD, INFO_REPLY_IP4: consumed by their length only
@@ -265,8 +269,11 @@ ReceiverState MessageReceiver::currentState() const {
     st.sourceVendorId = sourceVendorId;
     st.sourceGuidPrefix = sourceGuidPrefix;
     st.destGuidPrefix = destGuidPrefix;
-    st.unicastReplyLocatorList = unicastReplyLocatorList;
-    st.multicastReplyLocatorList = multicastReplyLocatorList;
+    // Reply lists count only once an INFO_REPLY of this message set them; before that they are empty.
+    if (haveReplyLocators) {
+        st.unicastReplyLocatorList = unicastReplyLocatorList;
+        st.multicastReplyLocatorList = multicastReplyLocatorList;
+    }
     st.haveTimestamp = haveTimestamp;
     st.timestamp = getTimestamp();
     return st;

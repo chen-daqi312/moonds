@@ -225,6 +225,9 @@ private:
     GuidPrefix_t participantGuidPrefix;  // the receiving participant, what an unknown INFO_DST prefix means
     LocatorList_t unicastReplyLocatorList;
     LocatorList_t multicastReplyLocatorList;
+    /// True once an INFO_REPLY of the current message replaced the reply locator lists. Until then the
+    /// interpreter state a submessage is delivered with has empty reply lists (RxState.reset me).
+    bool haveReplyLocators = false;
     bool haveTimestamp;
     Time_t timestamp;
     ReceiverError lastErr = ReceiverError::None;
