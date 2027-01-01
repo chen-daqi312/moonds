@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T05:32:00.247360181Z"
+    "renewed": "2027-01-01T05:33:50.627281496Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -168,6 +168,29 @@
   "fix_attempts": {},
   "last_failure": {},
   "passed_pushed": {
+    "p2641064979": {
+      "pushed": "einsteinOS/dev-79dc9c51d4",
+      "sha": "68fa52d8b48db9cfd2fe43555f3a24b268909e6d",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2027-01-01T05:31:18.684513964Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "2626ba57-31f8-498b-9737-1d0cb164d070",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/p2641064979.tsv",
+        ".einsteinOS/verify/p2641064979/build.sh",
+        ".einsteinOS/verify/p2641064979/test.sh",
+        "CMakeLists.txt",
+        "include/moonds/rtps/RTPSReader.hpp",
+        "include/moonds/rtps/StatelessReader.hpp",
+        "include/moonds/rtps/rtps_all.hpp",
+        "src/rtps/StatelessReader.cpp",
+        "tests/test_p2641064979_port.cpp"
+      ]
+    },
     "u038ed50d19": {
       "pushed": "einsteinOS/dev-79dc9c51d4",
       "sha": "90dcb5e944f1e1958fad459cc4f5c2a746a2ff59",
@@ -183,14 +206,6 @@
     }
   },
   "infra_fails": 0,
-  "review_pending": {
-    "u038ed50d19": {
-      "compile": "pass",
-      "dev_conv": "229a2e54-a680-401a-a2cb-08d28a5e5802",
-      "existing_code": "true",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p203180e1c0",
