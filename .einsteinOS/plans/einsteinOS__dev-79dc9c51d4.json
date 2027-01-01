@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T06:45:14.085120003Z"
+    "renewed": "2027-01-01T06:48:59.264022935Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -221,6 +221,14 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "in_progress": {
+    "u471fb7840c": {
+      "kind": "compile_fail",
+      "text": "…target \"test_u471fb7840c_31_checkparticipant\"\n  because another target with the same name already exists.  The existing\n  target is an executable created in source directory\n  \"/tmp/einsteinos_verify_u471fb7840c\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:365 (add_test):\n  add_test given test NAME \"test_u471fb7840c_31_checkparticipant\" which\n  already exists in this directory.\n\n\nCMake Error at CMakeLists.txt:363 (add_executable):\n  add_executable cannot create target \"test_u471fb7840c_32_main\" because\n  another target with the same name already exists.  The existing target is\n  an executable created in source directory\n  \"/tmp/einsteinos_verify_u471fb7840c\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:365 (add_test):\n  add_test given test NAME \"test_u471fb7840c_32_main\" which already exists in\n  this directory.\n\n\nCMake Error at CMakeLists.txt:363 (add_executable):\n  add_executable cannot create target \"test_u471fb7840c_33_print_detail_1\"\n  because another target with the same name already exists.  The existing\n  target is an executable created in source directory\n  \"/tmp/einsteinos_verify_u471fb7840c\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:365 (add_test):\n  add_test given test NAME \"test_u471fb7840c_33_print_detail_1\" which already\n  exists in this directory.\n\n\nCMake Error at CMakeLists.txt:363 (add_executable):\n  add_executable cannot create target \"test_u471fb7840c_34_print_detail_2\"\n  because another target with the same name already exists.  The existing\n  target is an executable created in source directory\n  \"/tmp/einsteinos_verify_u471fb7840c\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:365 (add_test):\n  add_test given test NAME \"test_u471fb7840c_34_print_detail_2\" which already\n  exists in this directory.\n\n\nCMake Error at CMakeLists.txt:363 (add_executable):\n  add_executable cannot create target \"test_u471fb7840c_35_result_print\"\n  because another target with the same name already exists.  The existing\n  target is an executable created in source directory\n  \"/tmp/einsteinos_verify_u471fb7840c\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:365 (add_test):\n  add_test given test NAME \"test_u471fb7840c_35_result_print\" which already\n  exists in this directory.\n\n\nCMake Error at CMakeLists.txt:363 (add_executable):\n  add_executable cannot create target \"test_u471fb7840c_36_result_print_part\"\n  because another target with the same name already exists.  The existing\n  target is an executable created in source directory\n  \"/tmp/einsteinos_verify_u471fb7840c\".  See documentation for policy CMP0002\n  for more details.\n\n\nCMake Error at CMakeLists.txt:365 (add_test):\n  add_test given test NAME \"test_u471fb7840c_36_result_print_part\" which\n  already exists in this directory.\n\n\n-- Configuring incomplete, errors occurred!",
+      "base_ref": "einsteinOS/dev-79dc9c51d4-wip-u471fb7840c",
+      "base_sha": "5d5585f5342fc12be5cd435ae4e3dbf3338e05bf"
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
