@@ -151,6 +151,12 @@ public:
     /// One pass of the gap flag loop: bit 0 and BIGEND when endiannessFlag (LITTLEEND otherwise).
     /// No other flag bit exists. Idempotent: one pass gives the same as eight.
     static void gapFlagStep(SubmsgGap_t* SubM, Endianness_t* tmpEndian);
+    /// GapSubmessage sentences 1-2: readerId ++ writerId ++ gapStart ++ gapList (24 + tail octets),
+    /// written into a fresh BIGEND buffer before any flag is examined.
+    static bool serializeGapBody(CDRMessage_t* body, const SubmsgGap_t* SubM);
+    /// GapSubmessage sentences 3-4: flags reset, 8 passes OR-ing BIT(0) when endiannessFlag;
+    /// returns the declared endianness (BIGEND when endiannessFlag, else LITTLEEND).
+    static Endianness_t computeGapFlags(SubmsgGap_t* SubM);
 };
 
 // ───────────── CdrMessageCreatorImpl: the byte layouts the two header builders write ─────────────

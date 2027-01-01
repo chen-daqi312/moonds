@@ -10,21 +10,29 @@ void CDRMessageCreator::gapFlagStep(SubmsgGap_t* SubM, Endianness_t* tmpEndian) 
     else *tmpEndian = LITTLEEND;
 }
 
+// Sentences 1-2: the body is readerId (4) ++ writerId (4) ++ gapStart (8) ++ gapList (8-octet base,
+// then the bitmap tail) = 24 + tail octets, written into a fresh BIGEND buffer before the flags are
+// examined, so its octets do not depend on endiannessFlag. There is no count field.
+bool CDRMessageCreator::serializeGapBody(CDRMessage_t* body, const SubmsgGap_t* SubM) {
+    body->msg_endian = BIGEND;
+    return addEntityId(body, &SubM->readerId) && addEntityId(body, &SubM->writerId) &&
+           addSequenceNumber(body, &SubM->gapStart) && addSequenceNumberSet(body, &SubM->gapList);
+}
+// Sentence 3: flags reset to 0 (the caller's previous flags are ignored), then 8 passes OR-ing BIT(0)
+// when endiannessFlag; Gap has no other flag, so the flags are 0 or 1 and 8 passes equal one.
+// Sentence 4: endiannessFlag declares BIGEND, otherwise LITTLEEND (the receiver reads bit 0 = 1 as
+// little-endian).
+Endianness_t CDRMessageCreator::computeGapFlags(SubmsgGap_t* SubM) {
+    for (bool& f : SubM->SubmessageHeader.flags) f = false;
+    Endianness_t declared = BIGEND;
+    for (int pass = 0; pass < 8; ++pass) gapFlagStep(SubM, &declared);
+    return declared;
+}
 bool CDRMessageCreator::createSubmessageGap(CDRMessage_t* msg, SubmsgGap_t* SubM) {
-    // The body goes into a fresh temporary, in its initial byte order, before any flag is looked
-    // at: readerId (4), writerId (4), gapStart (8), gapList (base 8, numBits 4, 4 per bitmap
-    // word). There is no count field; the flag never changes these bytes.
     CDRMessage_t body;
-    addEntityId(&body, &SubM->readerId);
-    addEntityId(&body, &SubM->writerId);
-    addSequenceNumber(&body, &SubM->gapStart);
-    addSequenceNumberSet(&body, &SubM->gapList);
-
-    // Flags octet reset to 0, then the 8-pass loop: bit 0 / BIGEND when endiannessFlag (LITTLEEND
-    // otherwise). One pass equals eight. Computed in the caller's header, so stored back there.
+    serializeGapBody(&body, SubM);                      // sentences 1-2
+    body.msg_endian = computeGapFlags(SubM);            // sentences 3-4 (declared after the body)
     SubmessageHeader_t& sh = SubM->SubmessageHeader;
-    for (bool& f : sh.flags) f = false;
-    for (int i = 7; i >= 0; --i) gapFlagStep(SubM, &body.msg_endian);
 
     // Submessage header: the id as the caller gave it (not forced to GAP), the computed flags, the
     // body length in the output's byte order; then the body. The output length is set to its
