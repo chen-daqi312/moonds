@@ -2082,316 +2082,6 @@ theorem process_starts_from_reset (me : Prefix) (b : List Nat) (subs : List Subm
 end MoonDDS.Receiver
 
 
-## FILE: /mnt/user-data/outputs/ParticipantListenRegistry.lean
-/-!
-# MODULE: participant_listen_registry
-SOURCES: include/eprosimartps/Participant.h, src/cpp/Participant.cpp
-The participant owns its writers, its readers and one listen thread per receive locator.
-Creating an endpoint attaches it to every listen thread already bound to one of its
-locators and opens a new listen thread for each locator nobody listens on yet; removing an
-endpoint detaches it everywhere and closes listen threads left with no endpoint.
-
-## Source semantics
-* An endpoint has a type, writer ('W') or reader ('R'); any other type is rejected with
-  ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE.
-* For every unicast and every multicast locator of the endpoint: if some listen threads already
-  listen on that locator, the endpoint is attached to each of them; otherwise a new listen thread
-  is created for that locator and the endpoint is attached to it.
-* Hence after creation every locator of the endpoint is served by a listen thread the endpoint is
-  attached to, existing threads keep their locators and endpoints, and no thread is created for
-  a locator that already had one.
-* In the source, the new thread is handed back through a pointer parameter passed by value, so
-  the caller's pointer stays NULL and the endpoint is not attached; moonds returns the new thread
-  and attaches the endpoint (the specified behaviour above).
-* `removeEndpoint` looks the endpoint up among writers, then readers, by GUID; if absent it
-  returns false and changes nothing; otherwise it erases it from its list and from every listen
-  thread, and closes a listen thread whose writer and reader sets become empty. (The source erases
-  from vectors while iterating them; moonds filters instead, with the same intended result.)
-* A writer created stateless is initialised from its parameters before being attached.
-
-## Form template identifiers
-Participant → Part; writerList / readerList → Part.writers / Part.readers; threadListenList →
-Part.threads; ThreadListen (locList, assoc_writers, assoc_readers) → LThread (locs, writers,
-readers); assignEnpointToListenThreads → assignAll; per-locator step → assignLoc;
-addNewListenThread → newThread; addEndpoint → attach; removeEndpoint → removeEp;
-ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE → EpType.parse returning none.
--/
-
-namespace MoonDDS.Participant
-
--- § Model
-
-/-- Endpoint type: writer or reader. -/
-inductive EpType | writer | reader
-  deriving DecidableEq, Repr
-
-/-- Parsing the source's type character; anything else is the incorrect-endpoint-type error. -/
-def EpType.parse : Char → Option EpType
-  | 'W' => some .writer
-  | 'R' => some .reader
-  | _ => none
-
-/-- A listen thread: the locators it listens on and the endpoints attached to it. -/
-structure LThread where
-  locs : List Nat
-  writers : List Nat
-  readers : List Nat
-  deriving DecidableEq, Repr
-
-/-- `addEndpoint`: attach an endpoint GUID to a thread according to its type. -/
-def attach (t : LThread) (ty : EpType) (g : Nat) : LThread :=
-  match ty with
-  | .writer => { t with writers := g :: t.writers }
-  | .reader => { t with readers := g :: t.readers }
-
-/-- Endpoints attached to a thread of a given type. -/
-def eps (t : LThread) : EpType → List Nat
-  | .writer => t.writers
-  | .reader => t.readers
-
-/-- `addNewListenThread` (as moonds does it): a thread on one locator with the endpoint attached. -/
-def newThread (loc : Nat) (ty : EpType) (g : Nat) : LThread := attach ⟨[loc], [], []⟩ ty g
-
-/-- One locator: attach to every thread on it, or open a new thread if there is none. -/
-def assignLoc (ts : List LThread) (ty : EpType) (g loc : Nat) : List LThread :=
-  if ts.any (fun t => loc ∈ t.locs) then ts.map (fun t => if loc ∈ t.locs then attach t ty g else t)
-  else ts ++ [newThread loc ty g]
-
-/-- `assignEnpointToListenThreads` over all unicast then multicast locators. -/
-def assignAll (ts : List LThread) (ty : EpType) (g : Nat) (locs : List Nat) : List LThread :=
-  locs.foldl (fun acc l => assignLoc acc ty g l) ts
-
-/-- A locator is served for an endpoint when some thread listens on it with the endpoint attached. -/
-def Served (ts : List LThread) (ty : EpType) (g loc : Nat) : Prop :=
-  ∃ t ∈ ts, loc ∈ t.locs ∧ g ∈ eps t ty
-
--- § Endpoint type
-
-/-- 'W' and 'R' are the only accepted endpoint types. -/
-theorem parse_spec : EpType.parse 'W' = some .writer ∧ EpType.parse 'R' = some .reader ∧
-    EpType.parse 'X' = none := ⟨rfl, rfl, rfl⟩
-
-/-- Any character other than 'W' and 'R' is rejected. -/
-theorem parse_reject (c : Char) (hw : c ≠ 'W') (hr : c ≠ 'R') : EpType.parse c = none := by
-  unfold EpType.parse; split <;> simp_all
-
--- § Attaching
-
-/-- Attaching keeps the thread's locators. -/
-theorem attach_locs (t : LThread) (ty : EpType) (g : Nat) : (attach t ty g).locs = t.locs := by
-  cases ty <;> rfl
-
-/-- Attaching adds the endpoint to the set of its own type. -/
-theorem attach_mem (t : LThread) (ty : EpType) (g : Nat) : g ∈ eps (attach t ty g) ty := by
-  cases ty <;> simp [attach, eps]
-
-/-- Attaching keeps every endpoint already attached, of either type. -/
-theorem attach_keeps (t : LThread) (ty ty' : EpType) (g g' : Nat) (h : g' ∈ eps t ty') :
-    g' ∈ eps (attach t ty g) ty' := by
-  cases ty <;> cases ty' <;> simp_all [attach, eps]
-
-/-- A new thread listens on exactly its locator and has the endpoint attached. -/
-theorem newThread_spec (loc : Nat) (ty : EpType) (g : Nat) :
-    (newThread loc ty g).locs = [loc] ∧ g ∈ eps (newThread loc ty g) ty :=
-  ⟨attach_locs _ _ _, attach_mem _ _ _⟩
-
--- § The pointer-by-value defect
-
-/-- A function that only receives a copy of the caller's pointer cannot change the caller's. -/
-def byValueUpdate {α : Type} (_callerPtr : Option α) (_newObj : α) : Unit := ()
-
-/-- The caller's pointer after `addNewListenThread(loc, ptr)`: still what it was (NULL). -/
-def callerAfter {α : Type} (callerPtr : Option α) (newObj : α) : Option α :=
-  let _ := byValueUpdate callerPtr newObj
-  callerPtr
-
-/-- In the source the caller still holds NULL after creating the thread. -/
-theorem source_ptr_stays_null {α : Type} (o : α) : callerAfter (none : Option α) o = none := rfl
-
-/-- moonds returns the new thread, so the endpoint is attached to it. -/
-theorem port_new_thread_attached (loc : Nat) (ty : EpType) (g : Nat) :
-    Served [newThread loc ty g] ty g loc := by
-  refine ⟨newThread loc ty g, by simp, ?_, attach_mem _ _ _⟩
-  simp [newThread, attach_locs]
-
--- § Assignment
-
-/-- After handling one locator, that locator is served for the endpoint. -/
-theorem assignLoc_serves (ts : List LThread) (ty : EpType) (g loc : Nat) :
-    Served (assignLoc ts ty g loc) ty g loc := by
-  unfold assignLoc
-  split
-  · rename_i h
-    simp only [List.any_eq_true, decide_eq_true_eq] at h
-    obtain ⟨t, ht, hl⟩ := h
-    refine ⟨attach t ty g, ?_, by rw [attach_locs]; exact hl, attach_mem _ _ _⟩
-    exact List.mem_map.mpr ⟨t, ht, by simp [hl]⟩
-  · exact ⟨newThread loc ty g, by simp, by simp [newThread, attach_locs], attach_mem _ _ _⟩
-
-/-- Handling a locator never un-serves anything served before. -/
-theorem assignLoc_mono (ts : List LThread) (ty ty' : EpType) (g g' loc loc' : Nat)
-    (h : Served ts ty' g' loc') : Served (assignLoc ts ty g loc) ty' g' loc' := by
-  obtain ⟨t, ht, hl, hg⟩ := h
-  unfold assignLoc
-  split
-  · by_cases hc : loc ∈ t.locs
-    · refine ⟨attach t ty g, List.mem_map.mpr ⟨t, ht, by simp [hc]⟩, ?_, attach_keeps _ _ _ _ _ hg⟩
-      rw [attach_locs]; exact hl
-    · exact ⟨t, List.mem_map.mpr ⟨t, ht, by simp [hc]⟩, hl, hg⟩
-  · exact ⟨t, by simp [ht], hl, hg⟩
-
-/-- After assignment every locator of the endpoint is served for it. -/
-theorem assignAll_serves : ∀ (locs : List Nat) (ts : List LThread) (ty : EpType) (g : Nat),
-    ∀ l ∈ locs, Served (assignAll ts ty g locs) ty g l := by
-  intro locs; induction locs with
-  | nil => intro ts ty g l hl; cases hl
-  | cons a rest ih =>
-    intro ts ty g l hl
-    simp only [assignAll, List.foldl_cons]
-    have key : ∀ (r : List Nat) (us : List LThread), Served us ty g l →
-        Served (r.foldl (fun acc x => assignLoc acc ty g x) us) ty g l := by
-      intro r; induction r with
-      | nil => intro us h; exact h
-      | cons b r' ihr => intro us h; exact ihr _ (assignLoc_mono _ _ _ _ _ _ _ h)
-    cases hl with
-    | head => exact key rest _ (assignLoc_serves _ _ _ _)
-    | tail _ hm => exact ih _ ty g l hm
-
-/-- Assignment preserves what other endpoints were already served on. -/
-theorem assignAll_mono : ∀ (locs : List Nat) (ts : List LThread) (ty ty' : EpType) (g g' l : Nat),
-    Served ts ty' g' l → Served (assignAll ts ty g locs) ty' g' l := by
-  intro locs; induction locs with
-  | nil => intro ts ty ty' g g' l h; exact h
-  | cons a rest ih =>
-    intro ts ty ty' g g' l h
-    exact ih _ ty ty' g g' l (assignLoc_mono _ _ _ _ _ _ _ h)
-
-/-- No thread is opened for a locator that already had one: the thread count is unchanged. -/
-theorem assignLoc_existing_no_new (ts : List LThread) (ty : EpType) (g loc : Nat)
-    (h : ∃ t ∈ ts, loc ∈ t.locs) : (assignLoc ts ty g loc).length = ts.length := by
-  unfold assignLoc
-  have : ts.any (fun t => loc ∈ t.locs) = true := by
-    obtain ⟨t, ht, hl⟩ := h; exact List.any_eq_true.mpr ⟨t, ht, by simp [hl]⟩
-  simp [this]
-
-/-- A locator nobody listened on opens exactly one new thread. -/
-theorem assignLoc_fresh_one_new (ts : List LThread) (ty : EpType) (g loc : Nat)
-    (h : ∀ t ∈ ts, loc ∉ t.locs) : (assignLoc ts ty g loc).length = ts.length + 1 := by
-  unfold assignLoc
-  have : ts.any (fun t => loc ∈ t.locs) = false := by
-    rw [Bool.eq_false_iff]; intro hc
-    obtain ⟨t, ht, hl⟩ := List.any_eq_true.mp hc
-    exact h t ht (by simpa using hl)
-  simp [this]
-
-/-- Existing threads keep their locators (the locator lists are never edited). -/
-theorem assignLoc_locs_preserved (ts : List LThread) (ty : EpType) (g loc : Nat) :
-    (ts.map (·.locs)).isPrefixOf ((assignLoc ts ty g loc).map (·.locs)) = true := by
-  unfold assignLoc
-  split
-  · have : (ts.map fun t => if loc ∈ t.locs then attach t ty g else t).map (·.locs) = ts.map (·.locs) := by
-      rw [List.map_map]; apply List.map_congr_left; intro t _
-      by_cases hc : loc ∈ t.locs <;> simp [hc, attach_locs]
-    rw [this]; exact List.isPrefixOf_iff_prefix.mpr (List.prefix_refl _)
-  · simp only [List.map_append]
-    exact List.isPrefixOf_iff_prefix.mpr (List.prefix_append _ _)
-
--- § Participant and removal
-
-/-- The participant's registries. -/
-structure Part where
-  writers : List Nat
-  readers : List Nat
-  threads : List LThread
-
-/-- Detach a GUID from a thread, from both sets. -/
-def detach (t : LThread) (g : Nat) : LThread :=
-  { t with writers := t.writers.filter (· != g), readers := t.readers.filter (· != g) }
-
-/-- Whether a thread still serves any endpoint. -/
-def LThread.live (t : LThread) : Bool := !t.writers.isEmpty || !t.readers.isEmpty
-
-/-- `removeEndpoint` as moonds does it. -/
-def removeEp (p : Part) (g : Nat) : Bool × Part :=
-  if g ∈ p.writers ∨ g ∈ p.readers then
-    (true, ⟨p.writers.filter (· != g), p.readers.filter (· != g),
-            (p.threads.map (detach · g)).filter LThread.live⟩)
-  else (false, p)
-
-/-- Removing an unknown endpoint fails and changes nothing. -/
-theorem removeEp_absent (p : Part) (g : Nat) (hw : g ∉ p.writers) (hr : g ∉ p.readers) :
-    removeEp p g = (false, p) := by
-  unfold removeEp; simp [hw, hr]
-
-/-- Removing a known endpoint succeeds. -/
-theorem removeEp_present (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
-    (removeEp p g).1 = true := by
-  unfold removeEp; simp [h]
-
-/-- After removal the endpoint is in neither the writer nor the reader list. -/
-theorem removeEp_gone (p : Part) (g : Nat) :
-    g ∉ (removeEp p g).2.writers ∧ g ∉ (removeEp p g).2.readers := by
-  unfold removeEp; split
-  · simp
-  · rename_i h; simp at h; exact ⟨h.1, h.2⟩
-
-/-- After removal no listen thread has the endpoint attached. -/
-theorem removeEp_detached (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
-    ∀ t ∈ (removeEp p g).2.threads, g ∉ t.writers ∧ g ∉ t.readers := by
-  unfold removeEp; simp only [h, if_true]
-  intro t ht
-  simp only [List.mem_filter, List.mem_map] at ht
-  obtain ⟨⟨u, _, rfl⟩, _⟩ := ht
-  simp [detach]
-
-/-- After removal every remaining listen thread still serves some endpoint. -/
-theorem removeEp_threads_live (p : Part) (g : Nat) (h : g ∈ p.writers ∨ g ∈ p.readers) :
-    ∀ t ∈ (removeEp p g).2.threads, t.live = true := by
-  unfold removeEp; simp only [h, if_true]
-  intro t ht; exact (List.mem_filter.mp ht).2
-
-/-- Other endpoints stay registered after a removal. -/
-theorem removeEp_keeps_others (p : Part) (g g' : Nat) (hne : g' ≠ g) :
-    (g' ∈ p.writers → g' ∈ (removeEp p g).2.writers) ∧
-    (g' ∈ p.readers → g' ∈ (removeEp p g).2.readers) := by
-  unfold removeEp; split <;> simp_all
-
-/-- A thread that also served another endpoint survives, still listening on its locators. -/
-theorem removeEp_keeps_shared_thread (p : Part) (g g' : Nat) (hne : g' ≠ g)
-    (h : g ∈ p.writers ∨ g ∈ p.readers) (t : LThread) (ht : t ∈ p.threads) (hg : g' ∈ t.writers) :
-    ∃ t' ∈ (removeEp p g).2.threads, t'.locs = t.locs ∧ g' ∈ t'.writers := by
-  unfold removeEp; simp only [h, if_true]
-  refine ⟨detach t g, ?_, rfl, by simp [detach, hg, hne]⟩
-  apply List.mem_filter.mpr
-  refine ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, ?_⟩
-  have : g' ∈ (detach t g).writers := by simp [detach, hg, hne]
-  have hne' : (detach t g).writers ≠ [] := List.ne_nil_of_mem this
-  simp [LThread.live, List.isEmpty_iff, hne']
-
--- § Stateless writer creation
-
-/-- Writer parameters copied into a stateless writer on creation. -/
-structure WriterParams where
-  pushMode : Bool
-  heartbeatPeriod : Nat
-  nackResponseDelay : Nat
-  nackSupressionDuration : Nat
-  resendDataPeriod : Nat
-  historySize : Nat
-
-/-- `createStatelessWriter`: initialise from the parameters, then assign to listen threads. -/
-def createStatelessWriter (ts : List LThread) (g : Nat) (locs : List Nat) (wp : WriterParams) :
-    WriterParams × List LThread := (wp, assignAll ts .writer g locs)
-
-/-- Creation keeps the parameters and serves every locator of the new writer. -/
-theorem createStatelessWriter_spec (ts : List LThread) (g : Nat) (locs : List Nat) (wp : WriterParams) :
-    (createStatelessWriter ts g locs wp).1 = wp ∧
-    ∀ l ∈ locs, Served (createStatelessWriter ts g locs wp).2 .writer g l :=
-  ⟨rfl, assignAll_serves locs ts .writer g⟩
-
-end MoonDDS.Participant
-
-
 ## FILE: /mnt/user-data/outputs/ReaderLocator.lean
 /-!
 # MODULE: reader_locator
@@ -3365,322 +3055,971 @@ theorem heartbeat_count (first last : Nat) (h : heartbeatWellFormed first last) 
 end MoonDDS.RtpsWire
 
 
+
+
+## FILE: /mnt/user-data/outputs/DomainParticipantSingleton.lean
+/-!
+# MODULE: domain_participant_singleton
+SOURCES: include/eprosimartps/DomainParticipant.hpp
+A process-wide lazily created singleton that hands out entity ids from a per-instance
+counter. This module models the singleton's flag/pointer state machine and the counter.
+
+## Source semantics
+[S1] Before any call, the instance flag is false and the stored pointer is NULL.
+[S2] The first `getInstance` allocates a new object whose id counter starts at 0, sets the flag, and returns that object.
+[S3] While the flag is set, `getInstance` returns the stored object and changes nothing.
+[S4] Two consecutive `getInstance` calls return the same object.
+[S5] `getNewId` pre-increments the counter and returns the new value.
+[S6] Ids returned by `getNewId` are never 0.
+[S7] Successive `getNewId` calls on one instance return 1, 2, …, n: strictly increasing and pairwise distinct.
+[S8] The destructor only clears the flag; the stored pointer is left dangling.
+[S9] After destruction, `getInstance` allocates a fresh object whose counter restarts at 0, so ids repeat (hazard the C++ port must avoid).
+[S10] The invariant "flag set ⇒ pointer non-NULL" holds in every reachable state.
+
+## Form template identifiers
+DomainParticipant → Obj; instanceFlag → St.flag; single → St.single; id → Obj.id;
+getInstance → getInstance; getNewId → getNewId; ~DomainParticipant → destroy;
+allocation counter (new) → St.allocs / Obj.handle.
+-/
+
+namespace DomainParticipantSingleton
+
+structure Obj where
+  handle : Nat
+  id : Nat
+  deriving DecidableEq, Repr
+
+structure St where
+  flag : Bool
+  single : Option Obj
+  allocs : Nat
+  deriving DecidableEq, Repr
+
+def init : St := ⟨false, none, 0⟩
+
+def getInstance (s : St) : Option Obj × St :=
+  if s.flag then (s.single, s)
+  else
+    let o : Obj := ⟨s.allocs, 0⟩
+    (some o, ⟨true, some o, s.allocs + 1⟩)
+
+/-- `getNewId` on the singleton; `none` models a NULL dereference (UB in C++). -/
+def getNewId (s : St) : Option Nat × St :=
+  match s.single with
+  | some o => (some (o.id + 1), { s with single := some { o with id := o.id + 1 } })
+  | none => (none, s)
+
+def destroy (s : St) : St := { s with flag := false }
+
+def Inv (s : St) : Prop := s.flag = true → s.single.isSome = true
+
+/-- `n` successive `getNewId` calls: returned ids, final state. -/
+def getIds : Nat → St → List (Option Nat) × St
+  | 0, s => ([], s)
+  | n + 1, s =>
+    let (r, s1) := getNewId s
+    let (rs, s2) := getIds n s1
+    (r :: rs, s2)
+
+-- § initial state
+
+/-- [S1] Initially the flag is false and the pointer is NULL. -/
+theorem init_empty : init.flag = false ∧ init.single = none := ⟨rfl, rfl⟩
+
+-- § getInstance
+
+/-- [S2] The first `getInstance` creates an object with counter 0 and sets the flag. -/
+theorem first_getInstance :
+    getInstance init = (some ⟨0, 0⟩, ⟨true, some ⟨0, 0⟩, 1⟩) := rfl
+
+/-- [S2] In general, with the flag clear, `getInstance` allocates a fresh handle with id 0. -/
+theorem getInstance_unset (s : St) (h : s.flag = false) :
+    (getInstance s).1 = some ⟨s.allocs, 0⟩ ∧ (getInstance s).2.flag = true ∧
+    (getInstance s).2.single = some ⟨s.allocs, 0⟩ := by
+  simp [getInstance, h]
+
+/-- [S3] With the flag set, `getInstance` returns the stored object and leaves the state unchanged. -/
+theorem getInstance_set (s : St) (h : s.flag = true) :
+    getInstance s = (s.single, s) := by
+  simp [getInstance, h]
+
+/-- [S4] Two consecutive calls return the same object. -/
+theorem getInstance_twice (s : St) :
+    (getInstance (getInstance s).2).1 = (getInstance s).1 := by
+  cases h : s.flag <;> simp [getInstance, h]
+
+-- § getNewId
+
+/-- [S5] `getNewId` returns the incremented counter and stores it. -/
+theorem getNewId_pre_increment (s : St) (o : Obj) (h : s.single = some o) :
+    getNewId s = (some (o.id + 1), { s with single := some { o with id := o.id + 1 } }) := by
+  simp [getNewId, h]
+
+/-- [S6] An id returned by `getNewId` is never 0. -/
+theorem getNewId_ne_zero (s : St) (n : Nat) (h : (getNewId s).1 = some n) : n ≠ 0 := by
+  unfold getNewId at h
+  cases hs : s.single with
+  | none => simp [hs] at h
+  | some o => simp [hs] at h; omega
+
+theorem getIds_from (o : Obj) (s : St) (h : s.single = some o) (n : Nat) :
+    (getIds n s).1 = (List.range n).map (fun i => some (o.id + i + 1)) := by
+  induction n generalizing o s with
+  | zero => rfl
+  | succ n ih =>
+    simp only [getIds, getNewId, h]
+    rw [ih { o with id := o.id + 1 } _ rfl, List.range_succ_eq_map]
+    simp [Function.comp_def]
+    intro i _; omega
+
+/-- [S7] From a fresh instance, `n` calls return exactly `1, 2, …, n`. -/
+theorem getIds_fresh (s : St) (h : s.flag = false) (n : Nat) :
+    (getIds n (getInstance s).2).1 = (List.range n).map (fun i => some (i + 1)) := by
+  rw [getIds_from ⟨s.allocs, 0⟩ _ (getInstance_unset s h).2.2]
+  simp
+
+/-- [S7] The i-th and j-th ids (i < j) of a run are strictly increasing, hence distinct. -/
+theorem getIds_strict (o : Obj) (s : St) (h : s.single = some o) (n i j : Nat)
+    (hi : i < j) (hj : j < n) :
+    ∃ a b, (getIds n s).1[i]? = some (some a) ∧ (getIds n s).1[j]? = some (some b) ∧ a < b := by
+  rw [getIds_from o s h]
+  refine ⟨o.id + i + 1, o.id + j + 1, ?_, ?_, by omega⟩ <;>
+    simp [show i < n by omega, hj]
+
+-- § destruction
+
+/-- [S8] The destructor clears the flag and keeps the (dangling) pointer. -/
+theorem destroy_spec (s : St) : (destroy s).flag = false ∧ (destroy s).single = s.single :=
+  ⟨rfl, rfl⟩
+
+/-- [S9] Destroy-then-reacquire restarts the counter: the next id equals the very first id. -/
+theorem ids_repeat_after_destroy :
+    let s1 := (getInstance init).2
+    let (id1, s2) := getNewId s1
+    let s3 := (getInstance (destroy s2)).2
+    (getNewId s3).1 = id1 := rfl
+
+/-- [S9] For any state with the flag clear, the first id after acquisition is 1. -/
+theorem first_id_after_acquire (s : St) (h : s.flag = false) :
+    (getNewId (getInstance s).2).1 = some 1 := by
+  simp [getInstance, getNewId, h]
+
+-- § invariant
+
+/-- [S10] The initial state satisfies the invariant. -/
+theorem inv_init : Inv init := by simp [Inv, init]
+
+/-- [S10] `getInstance` preserves the invariant. -/
+theorem inv_getInstance (s : St) (h : Inv s) : Inv (getInstance s).2 := by
+  unfold Inv getInstance at *
+  cases hf : s.flag <;> simp_all
+
+/-- [S10] `getNewId` preserves the invariant. -/
+theorem inv_getNewId (s : St) (h : Inv s) : Inv (getNewId s).2 := by
+  unfold Inv getNewId at *
+  cases hs : s.single <;> simp_all
+
+/-- [S10] `destroy` preserves the invariant. -/
+theorem inv_destroy (s : St) : Inv (destroy s) := by simp [Inv, destroy]
+
+end DomainParticipantSingleton
+
+
+
 ## FILE: /mnt/user-data/outputs/StatelessWriterReaderLocators.lean
 /-!
 # MODULE: stateless_writer_reader_locators
 SOURCES: src/cpp/StatelessWriter.cpp
-A best-effort (stateless) RTPS writer: it keeps a list of reader locators, each with the
-cache changes not yet sent to it, and pushes every unsent change to every locator as a
-DATA message.
+A best-effort RTPS writer that keeps a list of reader locators, each with a queue of
+unsent cache changes, and flushes every queue as DATA submessages under the send mutex.
 
 ## Source semantics
-* `init` copies push mode, heartbeat period, NACK response delay, NACK suppression duration and
-  resend period from the parameters, reserves room for the history size, sets the last change
-  sequence number to 0, marks the writer stateless and makes the writer the owner of its cache.
-* `reader_locator_add` refuses a locator equal to one already registered (returns false, nothing
-  changes); otherwise it registers the locator with every change in the cache queued as unsent,
-  after whatever it already had queued, and returns true. Locators therefore stay unique.
-* `reader_locator_remove` removes the locator equal to the given one and returns true, or returns
-  false if there is none.
-* `unsent_changes_reset` re-queues every cache change for every locator, then sends.
-* `unsent_change_add(sn)` queues the cache change with that sequence number for every locator,
-  then sends. (The source passes an uninitialised pointer to the lookup; moonds queues only a
-  change that is actually in the cache and otherwise queues nothing.)
-* Sending (`unsent_changes_not_empty`), done under the send mutex, drains each locator's queue in
-  order: for every queued change it builds a DATA submessage with the data flag and endianness
-  flag set, no inline QoS, no key, reader id ENTITYID_UNKNOWN, writer id the writer's entity id,
-  the change's sequence number and payload, and sends it to that locator. Afterwards no locator
-  has unsent changes, and exactly one message per (locator, queued change) was sent.
+[S1] `init` copies the push mode, the four timing parameters, and both locator lists from the parameters, sets the last sequence number to 0, marks the writer STATELESS, and starts with an empty cache.
+[S2] `reader_locator_add` refuses (returns false, no change) a locator already present.
+[S3] Otherwise it appends every cache change to the new locator's unsent queue (after what it already held), appends the locator, and returns true.
+[S4] Locators stay unique: no two reader locators share a locator address.
+[S5] `reader_locator_remove` erases the matching locator and returns true; if none matches it returns false and changes nothing.
+[S6] Flushing (`unsent_changes_not_empty`) sends, for each reader locator in order, each of its unsent changes in queue order, to that locator.
+[S7] After a flush every unsent queue is empty, the set of locators is unchanged, and a second flush sends nothing.
+[S8] `unsent_changes_reset` refills every queue with the whole cache and flushes, so every locator receives every cached change.
+[S9] `unsent_change_add(sn)` looks the change up in the cache, queues it on every locator and flushes, so every locator receives it; if the change is absent nothing is queued (the C++ source reads an uninitialized pointer there; the port must check).
+[S10] Each DATA submessage has data flag and endianness flag set, inline-QoS and key flags clear, reader id ENTITYID_UNKNOWN, writer id equal to the writer's entity id, and sequence number equal to the change's.
 
 ## Form template identifiers
-StatelessWriter → SWriter (cache, locators, entityId); ReaderLocator (locator, unsent_changes) →
-RL (loc, unsent); init → SWriter.init; reader_locator_add → addLocator; reader_locator_remove →
-removeLocator; unsent_changes_reset → resetUnsent; unsent_change_add → addUnsent;
-unsent_changes_not_empty → drain; SubmsgData_t built per change → DataMsg; threadSend.sendSync →
-the sent list.
+StatelessWriter → W; ReaderLocator → RL; ReaderLocator::locator → RL.loc;
+unsent_changes → RL.unsent; writer_cache.changes → W.cache; sendSync(msg, loc) → entry of W.sent;
+reader_locator_add → rlAdd; reader_locator_remove → rlRemove; unsent_changes_not_empty → flush;
+unsent_changes_reset → reset; unsent_change_add → changeAdd; SubmsgData_t → DataSubmsg;
+WriterParams_t → Params; init → initW.
 -/
 
-namespace MoonDDS.StatelessWriter
+namespace StatelessWriterReaderLocators
 
--- § Model
+abbrev Loc := Nat
+abbrev SN := Nat
 
-/-- A reader locator: the address and the sequence numbers still to send to it. -/
 structure RL where
-  loc : Nat
-  unsent : List Nat
+  loc : Loc
+  unsent : List SN
   deriving DecidableEq, Repr
 
-/-- A stateless writer: cache (sequence numbers), reader locators and its entity id. -/
-structure SWriter where
-  cache : List Nat
-  locators : List RL
-  entityId : Nat
+structure W where
+  cache : List SN
+  rls : List RL
+  sent : List (Loc × SN)
+  deriving Repr
 
-/-- The DATA submessage built for one change. -/
-structure DataMsg where
-  dest : Nat
+structure Params where
+  pushMode : Bool
+  heartbeat : Nat
+  nackResponse : Nat
+  nackSuppression : Nat
+  resend : Nat
+  historySize : Nat
+  ucast : List Loc
+  mcast : List Loc
+
+inductive StateType | stateless | stateful
+  deriving DecidableEq
+
+structure Cfg where
+  pushMode : Bool
+  heartbeat : Nat
+  nackResponse : Nat
+  nackSuppression : Nat
+  resend : Nat
+  lastSN : Nat
+  stateType : StateType
+  ucast : List Loc
+  mcast : List Loc
+
+def initW (p : Params) : Cfg × W :=
+  (⟨p.pushMode, p.heartbeat, p.nackResponse, p.nackSuppression, p.resend, 0,
+    .stateless, p.ucast, p.mcast⟩, ⟨[], [], []⟩)
+
+def rlAdd (w : W) (a : RL) : Bool × W :=
+  if w.rls.any (fun r => r.loc == a.loc) then (false, w)
+  else (true, { w with rls := w.rls ++ [{ a with unsent := a.unsent ++ w.cache }] })
+
+def eraseLoc : List RL → Loc → List RL
+  | [], _ => []
+  | r :: rs, l => if r.loc = l then rs else r :: eraseLoc rs l
+
+def rlRemove (w : W) (l : Loc) : Bool × W :=
+  if w.rls.any (fun r => r.loc == l) then (true, { w with rls := eraseLoc w.rls l })
+  else (false, w)
+
+/-- Messages produced by draining every queue, locator by locator, in queue order. -/
+def drain (rls : List RL) : List (Loc × SN) :=
+  rls.flatMap (fun r => r.unsent.map (fun sn => (r.loc, sn)))
+
+def flush (w : W) : W :=
+  { w with rls := w.rls.map (fun r => { r with unsent := [] }), sent := w.sent ++ drain w.rls }
+
+def reset (w : W) : W :=
+  flush { w with rls := w.rls.map (fun r => { r with unsent := w.cache }) }
+
+def changeAdd (w : W) (sn : SN) : W :=
+  if sn ∈ w.cache then flush { w with rls := w.rls.map (fun r => { r with unsent := r.unsent ++ [sn] }) }
+  else flush w
+
+def locs (w : W) : List Loc := w.rls.map (·.loc)
+
+-- § init
+
+/-- [S1] `init` copies the parameters, zeroes the sequence number, is STATELESS and empty. -/
+theorem init_spec (p : Params) :
+    let (c, w) := initW p
+    c.pushMode = p.pushMode ∧ c.heartbeat = p.heartbeat ∧ c.nackResponse = p.nackResponse ∧
+    c.nackSuppression = p.nackSuppression ∧ c.resend = p.resend ∧ c.ucast = p.ucast ∧
+    c.mcast = p.mcast ∧ c.lastSN = 0 ∧ c.stateType = .stateless ∧ w.cache = [] ∧ w.rls = [] :=
+  by simp [initW]
+
+-- § reader_locator_add
+
+/-- [S2] Adding a locator already present returns false and changes nothing. -/
+theorem rlAdd_dup (w : W) (a : RL) (h : a.loc ∈ locs w) : rlAdd w a = (false, w) := by
+  simp only [locs, List.mem_map] at h
+  obtain ⟨r, hr, he⟩ := h
+  have : w.rls.any (fun r => r.loc == a.loc) = true := List.any_eq_true.2 ⟨r, hr, by simp [he]⟩
+  simp [rlAdd, this]
+
+/-- [S3] Adding a fresh locator returns true and appends it with queue `a.unsent ++ cache`. -/
+theorem rlAdd_fresh (w : W) (a : RL) (h : a.loc ∉ locs w) :
+    rlAdd w a = (true, { w with rls := w.rls ++ [⟨a.loc, a.unsent ++ w.cache⟩] }) := by
+  have : w.rls.any (fun r => r.loc == a.loc) = false := by
+    rw [Bool.eq_false_iff]; intro hc
+    obtain ⟨r, hr, he⟩ := List.any_eq_true.1 hc
+    exact h (List.mem_map.2 ⟨r, hr, by simpa using he⟩)
+  simp [rlAdd, this]
+
+/-- [S4] `rlAdd` preserves uniqueness of locator addresses. -/
+theorem rlAdd_nodup (w : W) (a : RL) (h : (locs w).Nodup) : (locs (rlAdd w a).2).Nodup := by
+  by_cases hm : a.loc ∈ locs w
+  · rw [rlAdd_dup w a hm]; exact h
+  · rw [rlAdd_fresh w a hm]
+    simp only [locs, List.map_append, List.map_cons, List.map_nil] at *
+    rw [List.nodup_append]
+    exact ⟨h, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, by
+      intro x hx y hy; simp at hy; subst hy; intro he; subst he; exact hm hx⟩
+
+-- § reader_locator_remove
+
+theorem eraseLoc_not_mem (rs : List RL) (l : Loc) (h : (rs.map (·.loc)).Nodup) :
+    l ∉ (eraseLoc rs l).map (·.loc) := by
+  induction rs with
+  | nil => simp [eraseLoc]
+  | cons r rs ih =>
+    simp only [List.map_cons, List.nodup_cons] at h
+    by_cases hr : r.loc = l
+    · simp only [eraseLoc, hr, ite_true]; rw [← hr]; exact h.1
+    · simp only [eraseLoc, hr, ite_false, List.map_cons, List.mem_cons, not_or]
+      exact ⟨Ne.symm hr, ih h.2⟩
+
+/-- [S5] Removing a present locator returns true and (with unique locators) it is gone. -/
+theorem rlRemove_present (w : W) (l : Loc) (hm : l ∈ locs w) (hn : (locs w).Nodup) :
+    (rlRemove w l).1 = true ∧ l ∉ locs (rlRemove w l).2 := by
+  simp only [locs, List.mem_map] at hm
+  obtain ⟨r, hr, he⟩ := hm
+  have : w.rls.any (fun r => r.loc == l) = true := List.any_eq_true.2 ⟨r, hr, by simp [he]⟩
+  simp only [rlRemove, this, ite_true, locs]
+  exact ⟨trivial, eraseLoc_not_mem _ _ hn⟩
+
+/-- [S5] Removing an absent locator returns false and changes nothing. -/
+theorem rlRemove_absent (w : W) (l : Loc) (h : l ∉ locs w) : rlRemove w l = (false, w) := by
+  have : w.rls.any (fun r => r.loc == l) = false := by
+    rw [Bool.eq_false_iff]; intro hc
+    obtain ⟨r, hr, he⟩ := List.any_eq_true.1 hc
+    exact h (List.mem_map.2 ⟨r, hr, by simpa using he⟩)
+  simp [rlRemove, this]
+
+-- § flush
+
+/-- [S6] A flush appends exactly the drained messages, locator by locator, in queue order. -/
+theorem flush_sent (w : W) : (flush w).sent = w.sent ++ drain w.rls := rfl
+
+/-- [S6] Each queued change is sent to its own locator. -/
+theorem flush_delivers (w : W) (r : RL) (hr : r ∈ w.rls) (sn : SN) (hs : sn ∈ r.unsent) :
+    (r.loc, sn) ∈ (flush w).sent := by
+  simp only [flush, drain, List.mem_append, List.mem_flatMap, List.mem_map]
+  exact Or.inr ⟨r, hr, sn, hs, rfl⟩
+
+/-- [S7] After a flush every queue is empty. -/
+theorem flush_empties (w : W) : ∀ r ∈ (flush w).rls, r.unsent = [] := by
+  simp [flush]
+
+/-- [S7] A flush does not change the locators. -/
+theorem flush_locs (w : W) : locs (flush w) = locs w := by
+  simp [flush, locs, Function.comp_def]
+
+/-- [S7] A second flush sends nothing. -/
+theorem flush_idem_sent (w : W) : (flush (flush w)).sent = (flush w).sent := by
+  simp [flush, drain]
+
+-- § unsent_changes_reset
+
+/-- [S8] After `reset`, every locator has received every cached change. -/
+theorem reset_delivers_all (w : W) (r : RL) (hr : r ∈ w.rls) (sn : SN) (hs : sn ∈ w.cache) :
+    (r.loc, sn) ∈ (reset w).sent := by
+  unfold reset
+  exact flush_delivers _ ⟨r.loc, w.cache⟩ (List.mem_map.2 ⟨r, hr, rfl⟩) sn hs
+
+/-- [S8] After `reset`, every queue is empty. -/
+theorem reset_empties (w : W) : ∀ r ∈ (reset w).rls, r.unsent = [] := flush_empties _
+
+-- § unsent_change_add
+
+/-- [S9] A cached change added with `changeAdd` reaches every locator. -/
+theorem changeAdd_delivers (w : W) (sn : SN) (hc : sn ∈ w.cache) (r : RL) (hr : r ∈ w.rls) :
+    (r.loc, sn) ∈ (changeAdd w sn).sent := by
+  simp only [changeAdd, hc, ite_true]
+  exact flush_delivers _ ⟨r.loc, r.unsent ++ [sn]⟩ (List.mem_map.2 ⟨r, hr, rfl⟩) sn (by simp)
+
+/-- [S9] An absent change is not queued: `changeAdd` is then just a flush. -/
+theorem changeAdd_absent (w : W) (sn : SN) (hc : sn ∉ w.cache) : changeAdd w sn = flush w := by
+  simp [changeAdd, hc]
+
+/-- [S9] `changeAdd` leaves every queue empty. -/
+theorem changeAdd_empties (w : W) (sn : SN) : ∀ r ∈ (changeAdd w sn).rls, r.unsent = [] := by
+  unfold changeAdd; split <;> exact flush_empties _
+
+-- § DATA submessage
+
+structure EntityId where
+  value : List Nat
+  deriving DecidableEq
+
+def ENTITYID_UNKNOWN : EntityId := ⟨[0, 0, 0, 0]⟩
+
+structure DataSubmsg where
   dataFlag : Bool
   endiannessFlag : Bool
   inlineQosFlag : Bool
   keyFlag : Bool
-  readerId : Nat
-  writerId : Nat
-  seq : Nat
+  readerId : EntityId
+  writerId : EntityId
+  writerSN : SN
+
+def mkData (writerEntity : EntityId) (sn : SN) : DataSubmsg :=
+  ⟨true, true, false, false, ENTITYID_UNKNOWN, writerEntity, sn⟩
+
+/-- [S10] The DATA submessage's flags, ids and sequence number are as the source sets them. -/
+theorem mkData_spec (e : EntityId) (sn : SN) :
+    let d := mkData e sn
+    d.dataFlag = true ∧ d.endiannessFlag = true ∧ d.inlineQosFlag = false ∧ d.keyFlag = false ∧
+    d.readerId = ENTITYID_UNKNOWN ∧ d.writerId = e ∧ d.writerSN = sn :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+end StatelessWriterReaderLocators
+
+
+
+## FILE: /mnt/user-data/outputs/ParticipantEntityRegistry.lean
+/-!
+# MODULE: participant_entity_registry
+SOURCES: include/eprosimartps/Participant.h
+The RTPS participant owns its writers, readers and listen threads, assigns endpoint ids
+from a counter, and shares one listen thread per locator. Only the header is in scope, so
+this module models the contract its declarations fix (the .cpp is not among the sources).
+
+## Source semantics
+[S1] A new participant has no writers, no readers, no listen threads and id counter 0.
+[S2] Creating a stateless writer assigns it the next counter value, appends it to the writer list, and returns true.
+[S3] Endpoint ids handed out by one participant are pairwise distinct.
+[S4] Assigning an endpoint to listen threads gives every one of its locators a listen thread, creating one (`addNewListenThread`) only for a locator that has none yet.
+[S5] Listen threads stay one per locator, and existing threads are never dropped by endpoint creation.
+[S6] `removeEndpoint` removes a registered writer or reader and returns true; for an unknown endpoint it returns false and changes nothing.
+[S7] Writers sharing a locator list share its listen threads: creating several with the same locators leaves exactly one thread per distinct locator.
+
+## Form template identifiers
+Participant → P; writerList → P.writers; readerList → P.readers;
+threadListenList (keyed by Locator_t) → P.threads; IdCounter → P.idCounter;
+createStatelessWriter → createWriter; assignEnpointToListenThreads → assignThreads;
+addNewListenThread → addThread; removeEndpoint → removeEndpoint.
+-/
+
+namespace ParticipantEntityRegistry
+
+abbrev Loc := Nat
+
+structure P where
+  writers : List Nat
+  readers : List Nat
+  threads : List Loc
+  idCounter : Nat
   deriving DecidableEq, Repr
 
-/-- ENTITYID_UNKNOWN. -/
-def entityIdUnknown : Nat := 0
+def newP : P := ⟨[], [], [], 0⟩
 
-/-- The DATA message for change `sn` to locator `loc`. -/
-def mkData (w : SWriter) (loc sn : Nat) : DataMsg :=
-  ⟨loc, true, true, false, false, entityIdUnknown, w.entityId, sn⟩
+def addThread (ts : List Loc) (l : Loc) : List Loc := if l ∈ ts then ts else ts ++ [l]
 
-/-- `reader_locator_add`. -/
-def addLocator (w : SWriter) (a : RL) : Bool × SWriter :=
-  if w.locators.any (·.loc == a.loc) then (false, w)
-  else (true, { w with locators := w.locators ++ [{ a with unsent := a.unsent ++ w.cache }] })
+def assignThreads (ts : List Loc) (ls : List Loc) : List Loc := ls.foldl addThread ts
 
-/-- `reader_locator_remove`. -/
-def removeLocator (w : SWriter) (l : Nat) : Bool × SWriter :=
-  if w.locators.any (·.loc == l) then (true, { w with locators := w.locators.filter (·.loc != l) })
-  else (false, w)
+def createWriter (p : P) (ls : List Loc) : Bool × Nat × P :=
+  let id := p.idCounter + 1
+  (true, id, { p with writers := p.writers ++ [id], threads := assignThreads p.threads ls,
+                      idCounter := id })
 
-/-- Sending: drain every queue in order, producing one DATA per queued change. -/
-def drain (w : SWriter) : List DataMsg × SWriter :=
-  (w.locators.flatMap (fun r => r.unsent.map (mkData w r.loc)),
-   { w with locators := w.locators.map (fun r => { r with unsent := [] }) })
+def removeEndpoint (p : P) (e : Nat) : Bool × P :=
+  if e ∈ p.writers then (true, { p with writers := p.writers.erase e })
+  else if e ∈ p.readers then (true, { p with readers := p.readers.erase e })
+  else (false, p)
 
-/-- `unsent_changes_reset`: requeue the whole cache everywhere, then send. -/
-def resetUnsent (w : SWriter) : List DataMsg × SWriter :=
-  drain { w with locators := w.locators.map (fun r => { r with unsent := w.cache }) }
+-- § construction
 
-/-- `unsent_change_add(sn)`: queue `sn` everywhere if it is in the cache, then send. -/
-def addUnsent (w : SWriter) (sn : Nat) : List DataMsg × SWriter :=
-  if sn ∈ w.cache then drain { w with locators := w.locators.map (fun r => { r with unsent := r.unsent ++ [sn] }) }
-  else drain w
+/-- [S1] A new participant is empty with counter 0. -/
+theorem newP_empty : newP.writers = [] ∧ newP.readers = [] ∧ newP.threads = [] ∧ newP.idCounter = 0 :=
+  ⟨rfl, rfl, rfl, rfl⟩
 
-/-- Locators are unique by address. -/
-def Unique (w : SWriter) : Prop := (w.locators.map (·.loc)).Nodup
+-- § createStatelessWriter
 
--- § Initialisation
+/-- [S2] Creating a writer returns true, assigns the next id and appends it. -/
+theorem createWriter_spec (p : P) (ls : List Loc) :
+    (createWriter p ls).1 = true ∧ (createWriter p ls).2.1 = p.idCounter + 1 ∧
+    (createWriter p ls).2.2.writers = p.writers ++ [p.idCounter + 1] := ⟨rfl, rfl, rfl⟩
 
-/-- Writer parameters. -/
-structure WriterParams where
-  pushMode : Bool
-  heartbeatPeriod : Nat
-  nackResponseDelay : Nat
-  nackSupressionDuration : Nat
-  resendDataPeriod : Nat
-  historySize : Nat
+/-- Every registered writer id is at most the counter. -/
+def IdsBounded (p : P) : Prop := ∀ x ∈ p.writers, x ≤ p.idCounter
 
-/-- State kind of a writer. -/
-inductive StateKind | stateless | stateful
-  deriving DecidableEq
+theorem createWriter_bounded (p : P) (ls : List Loc) (h : IdsBounded p) :
+    IdsBounded (createWriter p ls).2.2 := by
+  intro x hx
+  simp only [createWriter, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with hx | hx
+  · have := h x hx; simp only [createWriter]; omega
+  · simp [createWriter, hx]
 
-/-- Configuration fixed by `init`. -/
-structure WriterConfig where
-  params : WriterParams
-  lastChangeSequenceNumber : Nat
-  stateType : StateKind
-  cacheCapacity : Nat
-  cacheOwnedBySelf : Bool
+/-- [S3] The new id differs from every id already registered. -/
+theorem createWriter_fresh (p : P) (ls : List Loc) (h : IdsBounded p) :
+    (createWriter p ls).2.1 ∉ p.writers := by
+  intro hm
+  have hle := h _ hm
+  change p.idCounter + 1 ≤ p.idCounter at hle
+  omega
 
-/-- `init`. -/
-def SWriter.init (p : WriterParams) : WriterConfig := ⟨p, 0, .stateless, p.historySize, true⟩
+/-- [S3] Writer ids stay pairwise distinct. -/
+theorem createWriter_nodup (p : P) (ls : List Loc) (h : IdsBounded p) (hn : p.writers.Nodup) :
+    (createWriter p ls).2.2.writers.Nodup := by
+  simp only [createWriter]
+  rw [List.nodup_append]
+  refine ⟨hn, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, ?_⟩
+  intro x hx y hy he
+  have := h x hx; simp at hy; omega
 
-/-- `init` copies the parameters, starts at sequence number 0, is stateless and owns its cache. -/
-theorem init_spec (p : WriterParams) :
-    (SWriter.init p).params = p ∧ (SWriter.init p).lastChangeSequenceNumber = 0 ∧
-    (SWriter.init p).stateType = .stateless ∧ (SWriter.init p).cacheCapacity = p.historySize ∧
-    (SWriter.init p).cacheOwnedBySelf = true := ⟨rfl, rfl, rfl, rfl, rfl⟩
+-- § listen threads
 
--- § Adding and removing reader locators
+theorem addThread_mem (ts : List Loc) (l x : Loc) : x ∈ addThread ts l ↔ x ∈ ts ∨ x = l := by
+  unfold addThread; split <;> simp_all
 
-/-- Adding a locator already registered is refused and changes nothing. -/
-theorem addLocator_dup (w : SWriter) (a : RL) (h : ∃ r ∈ w.locators, r.loc = a.loc) :
-    addLocator w a = (false, w) := by
-  unfold addLocator
-  have : w.locators.any (·.loc == a.loc) = true := by
-    obtain ⟨r, hr, he⟩ := h; exact List.any_eq_true.mpr ⟨r, hr, by simp [he]⟩
-  simp [this]
+theorem assignThreads_mem (ts ls : List Loc) (x : Loc) :
+    x ∈ assignThreads ts ls ↔ x ∈ ts ∨ x ∈ ls := by
+  induction ls generalizing ts with
+  | nil => simp [assignThreads]
+  | cons l ls ih =>
+    simp only [assignThreads, List.foldl_cons] at *
+    rw [ih, addThread_mem]; simp [or_assoc, or_comm (a := x = l)]
 
-/-- Adding a new locator succeeds and registers exactly one more locator. -/
-theorem addLocator_new (w : SWriter) (a : RL) (h : ∀ r ∈ w.locators, r.loc ≠ a.loc) :
-    (addLocator w a).1 = true ∧ (addLocator w a).2.locators.length = w.locators.length + 1 := by
-  unfold addLocator
-  have : w.locators.any (·.loc == a.loc) = false := by
-    rw [Bool.eq_false_iff]; intro hc
-    obtain ⟨r, hr, he⟩ := List.any_eq_true.mp hc
-    exact h r hr (by simpa using he)
-  simp [this]
+/-- [S4] After assignment every locator of the endpoint has a listen thread. -/
+theorem assign_covers (ts ls : List Loc) : ∀ l ∈ ls, l ∈ assignThreads ts ls :=
+  fun l hl => (assignThreads_mem ts ls l).2 (Or.inr hl)
 
-/-- A newly added locator has every cache change queued after what it already had. -/
-theorem addLocator_queues_cache (w : SWriter) (a : RL) (h : ∀ r ∈ w.locators, r.loc ≠ a.loc) :
-    ⟨a.loc, a.unsent ++ w.cache⟩ ∈ (addLocator w a).2.locators := by
-  unfold addLocator
-  have : w.locators.any (·.loc == a.loc) = false := by
-    rw [Bool.eq_false_iff]; intro hc
-    obtain ⟨r, hr, he⟩ := List.any_eq_true.mp hc
-    exact h r hr (by simpa using he)
-  simp [this]
+/-- [S4] A new thread is created only for a locator that has none. -/
+theorem addThread_existing (ts : List Loc) (l : Loc) (h : l ∈ ts) : addThread ts l = ts := by
+  simp [addThread, h]
 
-/-- Adding keeps locator addresses unique. -/
-theorem addLocator_unique (w : SWriter) (a : RL) (hu : Unique w) : Unique (addLocator w a).2 := by
-  unfold addLocator; split
-  · exact hu
-  · rename_i hn
-    unfold Unique at *
-    simp only [List.map_append, List.map_cons, List.map_nil, List.nodup_append]
-    refine ⟨hu, by simp, ?_⟩
-    intro x hx y hy
-    simp at hy; subst hy
-    simp only [List.mem_map] at hx
-    obtain ⟨r, hr, rfl⟩ := hx
-    intro he
-    exact hn (List.any_eq_true.mpr ⟨r, hr, by simp [he]⟩)
+/-- [S4] For a locator without a thread, exactly one thread is added. -/
+theorem addThread_new (ts : List Loc) (l : Loc) (h : l ∉ ts) : addThread ts l = ts ++ [l] := by
+  simp [addThread, h]
 
-/-- Adding keeps the locators already registered. -/
-theorem addLocator_keeps (w : SWriter) (a r : RL) (hr : r ∈ w.locators) : r ∈ (addLocator w a).2.locators := by
-  unfold addLocator; split <;> simp [hr]
+theorem addThread_nodup (ts : List Loc) (l : Loc) (h : ts.Nodup) : (addThread ts l).Nodup := by
+  unfold addThread; split
+  · exact h
+  · rename_i hl
+    rw [List.nodup_append]
+    exact ⟨h, List.nodup_cons.2 ⟨by simp, List.nodup_nil⟩, by
+      intro x hx y hy; simp at hy; subst hy; intro he; subst he; exact hl hx⟩
 
-/-- Removal succeeds exactly when a locator with that address is registered. -/
-theorem removeLocator_ok_iff (w : SWriter) (l : Nat) :
-    (removeLocator w l).1 = true ↔ ∃ r ∈ w.locators, r.loc = l := by
-  unfold removeLocator; split
-  · rename_i h; simp only [true_iff]
-    obtain ⟨r, hr, he⟩ := List.any_eq_true.mp h; exact ⟨r, hr, by simpa using he⟩
-  · rename_i h; simp only [Bool.false_eq_true, false_iff]
-    intro ⟨r, hr, he⟩; exact h (List.any_eq_true.mpr ⟨r, hr, by simp [he]⟩)
+/-- [S5] Listen threads stay one per locator. -/
+theorem assign_nodup (ts ls : List Loc) (h : ts.Nodup) : (assignThreads ts ls).Nodup := by
+  induction ls generalizing ts with
+  | nil => exact h
+  | cons l ls ih => exact ih _ (addThread_nodup ts l h)
 
-/-- After removal no locator with that address remains. -/
-theorem removeLocator_gone (w : SWriter) (l : Nat) : ∀ r ∈ (removeLocator w l).2.locators, r.loc ≠ l := by
-  unfold removeLocator; split
-  · intro r hr; simp at hr; exact hr.2
-  · rename_i h; intro r hr he; exact h (List.any_eq_true.mpr ⟨r, hr, by simp [he]⟩)
+/-- [S5] Creating a writer never drops an existing listen thread. -/
+theorem createWriter_keeps_threads (p : P) (ls : List Loc) :
+    ∀ t ∈ p.threads, t ∈ (createWriter p ls).2.2.threads :=
+  fun t ht => (assignThreads_mem _ _ t).2 (Or.inl ht)
 
-/-- Removal keeps every other locator. -/
-theorem removeLocator_keeps (w : SWriter) (l : Nat) (r : RL) (hr : r ∈ w.locators) (hl : r.loc ≠ l) :
-    r ∈ (removeLocator w l).2.locators := by
-  unfold removeLocator; split <;> simp [hr, hl]
+-- § removeEndpoint
 
-/-- A failed removal changes nothing. -/
-theorem removeLocator_absent (w : SWriter) (l : Nat) (h : ∀ r ∈ w.locators, r.loc ≠ l) :
-    removeLocator w l = (false, w) := by
-  unfold removeLocator
-  have : w.locators.any (·.loc == l) = false := by
-    rw [Bool.eq_false_iff]; intro hc
-    obtain ⟨r, hr, he⟩ := List.any_eq_true.mp hc
-    exact h r hr (by simpa using he)
-  simp [this]
+/-- [S6] Removing a registered writer returns true and erases it. -/
+theorem remove_writer (p : P) (e : Nat) (h : e ∈ p.writers) :
+    removeEndpoint p e = (true, { p with writers := p.writers.erase e }) := by
+  simp [removeEndpoint, h]
 
--- § Sending
+/-- [S6] Removing a registered reader (not a writer) returns true and erases it. -/
+theorem remove_reader (p : P) (e : Nat) (hw : e ∉ p.writers) (h : e ∈ p.readers) :
+    removeEndpoint p e = (true, { p with readers := p.readers.erase e }) := by
+  simp [removeEndpoint, hw, h]
 
-/-- After sending, no locator has unsent changes. -/
-theorem drain_empties (w : SWriter) : ∀ r ∈ (drain w).2.locators, r.unsent = [] := by
-  intro r hr; simp [drain] at hr; obtain ⟨_, _, rfl⟩ := hr; rfl
+/-- [S6] Removing an unknown endpoint returns false and changes nothing. -/
+theorem remove_unknown (p : P) (e : Nat) (hw : e ∉ p.writers) (hr : e ∉ p.readers) :
+    removeEndpoint p e = (false, p) := by
+  simp [removeEndpoint, hw, hr]
 
-/-- Sending keeps the locator addresses, the cache and the entity id. -/
-theorem drain_keeps (w : SWriter) :
-    (drain w).2.locators.map (·.loc) = w.locators.map (·.loc) ∧ (drain w).2.cache = w.cache ∧
-    (drain w).2.entityId = w.entityId := by
-  simp [drain, List.map_map, Function.comp_def]
+-- § shared locators
 
-/-- Exactly one message is sent per queued change, summed over locators. -/
-theorem drain_count (w : SWriter) :
-    (drain w).1.length = (w.locators.map (fun r => r.unsent.length)).sum := by
-  simp [drain, List.length_flatMap]
+/-- [S7] Three writers (no locators, then twice the same one) leave exactly one thread. -/
+theorem three_writers_one_thread :
+    let p1 := (createWriter newP []).2.2
+    let p2 := (createWriter p1 [2222]).2.2
+    let p3 := (createWriter p2 [2222]).2.2
+    p3.threads = [2222] ∧ p3.writers = [1, 2, 3] := by decide
 
-/-- Every queued change is sent to its locator. -/
-theorem drain_sends (w : SWriter) (r : RL) (hr : r ∈ w.locators) (sn : Nat) (hs : sn ∈ r.unsent) :
-    mkData w r.loc sn ∈ (drain w).1 := by
-  simp only [drain, List.mem_flatMap, List.mem_map]
-  exact ⟨r, hr, sn, hs, rfl⟩
-
-/-- Every sent message is a correctly formed DATA from this writer to a registered locator. -/
-theorem drain_wellformed (w : SWriter) (m : DataMsg) (hm : m ∈ (drain w).1) :
-    m.dataFlag = true ∧ m.endiannessFlag = true ∧ m.inlineQosFlag = false ∧ m.keyFlag = false ∧
-    m.readerId = entityIdUnknown ∧ m.writerId = w.entityId ∧ m.dest ∈ w.locators.map (·.loc) := by
-  simp only [drain, List.mem_flatMap, List.mem_map] at hm
-  obtain ⟨r, hr, sn, _, rfl⟩ := hm
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, List.mem_map.mpr ⟨r, hr, rfl⟩⟩
-
-/-- Changes go out to a locator in the order they were queued. -/
-theorem drain_order (w : SWriter) (r : RL) :
-    (r.unsent.map (mkData w r.loc)) = ((drain { w with locators := [r] }).1) := by
-  simp [drain, mkData]
-
-/-- Sending twice sends nothing the second time. -/
-theorem drain_idempotent (w : SWriter) : ((drain (drain w).2).1) = [] := by
-  simp [drain]
-
--- § Reset and add
-
-/-- After `unsent_changes_reset` every cache change has been sent to every locator. -/
-theorem resetUnsent_sends_all (w : SWriter) (r : RL) (hr : r ∈ w.locators) (sn : Nat) (hs : sn ∈ w.cache) :
-    mkData w r.loc sn ∈ (resetUnsent w).1 := by
-  unfold resetUnsent
-  have := drain_sends { w with locators := w.locators.map (fun r => { r with unsent := w.cache }) }
-    { r with unsent := w.cache } (List.mem_map.mpr ⟨r, hr, rfl⟩) sn hs
-  simpa [mkData] using this
-
-/-- `unsent_changes_reset` sends (locators × cache size) messages. -/
-theorem resetUnsent_count (w : SWriter) :
-    (resetUnsent w).1.length = w.locators.length * w.cache.length := by
-  simp only [resetUnsent, drain, List.length_flatMap, List.map_map, Function.comp_def, List.length_map]
-  generalize w.locators = ls
+/-- [S7] Re-assigning the same locators adds no thread. -/
+theorem assign_again (ts ls : List Loc) :
+    assignThreads (assignThreads ts ls) ls = assignThreads ts ls := by
+  suffices ∀ us, (∀ l ∈ ls, l ∈ us) → assignThreads us ls = us from
+    this _ (assign_covers ts ls)
+  intro us hus
   induction ls with
-  | nil => simp
-  | cons a t ih => simp [ih, Nat.succ_mul]; omega
+  | nil => rfl
+  | cons l ls ih =>
+    simp only [assignThreads, List.foldl_cons] at *
+    rw [addThread_existing _ _ (hus l (by simp))]
+    exact ih (fun x hx => hus x (by simp [hx]))
 
-/-- After `unsent_change_add(sn)` with `sn` cached, every locator has been sent `sn`. -/
-theorem addUnsent_sends (w : SWriter) (sn : Nat) (hc : sn ∈ w.cache) (r : RL) (hr : r ∈ w.locators) :
-    mkData w r.loc sn ∈ (addUnsent w sn).1 := by
-  unfold addUnsent; rw [if_pos hc]
-  have := drain_sends { w with locators := w.locators.map (fun r => { r with unsent := r.unsent ++ [sn] }) }
-    { r with unsent := r.unsent ++ [sn] } (List.mem_map.mpr ⟨r, hr, rfl⟩) sn (by simp)
-  simpa [mkData] using this
+end ParticipantEntityRegistry
 
-/-- `unsent_change_add` of a sequence number not in the cache sends only what was already queued. -/
-theorem addUnsent_absent (w : SWriter) (sn : Nat) (hc : sn ∉ w.cache) : addUnsent w sn = drain w := by
-  unfold addUnsent; rw [if_neg hc]
 
-/-- Both reset and add leave all queues empty. -/
-theorem reset_add_empty (w : SWriter) (sn : Nat) :
-    (∀ r ∈ (resetUnsent w).2.locators, r.unsent = []) ∧ (∀ r ∈ (addUnsent w sn).2.locators, r.unsent = []) := by
-  constructor
-  · exact drain_empties _
-  · unfold addUnsent; split <;> exact drain_empties _
 
--- § Send mutex
+## FILE: /mnt/user-data/outputs/ParticipantTestChecks.lean
+/-!
+# MODULE: participant_test_checks
+SOURCES: utils/pcTests/ParticipantTest/ParticipantTest.cpp
+The smoke test builds a participant, checks its protocol version and vendor id, and
+creates three stateless writers (one with default locators, two sharing one UDPv4 locator).
 
-/-- Events of one send pass: lock, one send per message, unlock. -/
-inductive Ev | lock | send (m : DataMsg) | unlock
+## Source semantics
+[S1] The protocol-version check passes exactly when the version is 2.1.
+[S2] The vendor-id check passes exactly when both vendor-id bytes are 0x2A.
+[S3] `checkParticipant` returns true whatever the checks find, so the test cannot fail on them (the port's test must return the accumulated result instead).
+[S4] The accumulated result (hres) is true exactly when both checks pass.
+[S5] The writer parameters are history size 2, push mode on, and all four periods 1 s with fraction 0.
+[S6] The shared locator is UDPv4 (kind 1), port 2222, address 192.168.1.74 stored in the last four of the 16 address bytes, the first twelve zero.
+[S7] The default endianness is chosen from the platform macro; with neither macro defined there is no choice (the file does not compile), so the port must derive it from the compiler.
+[S8] The second and third writers share one locator list, so they need one listen thread between them.
+
+## Form template identifiers
+checkParticipant → checkParticipant; hres → hres; result_print → (output only, not modelled);
+WriterParams_t → Params; Duration_t → Duration; Locator_t → Locator; set_IP4_address → setIP4;
+LOCATOR_KIND_UDPv4 → kindUDPv4; DEFAULT_ENDIAN → defaultEndian.
+-/
+
+namespace ParticipantTestChecks
+
+structure PState where
+  major : Nat
+  minor : Nat
+  vendor0 : Nat
+  vendor1 : Nat
+
+def versionOk (p : PState) : Bool := p.major == 2 && p.minor == 1
+def vendorOk (p : PState) : Bool := p.vendor0 == 0x2A && p.vendor1 == 0x2A
+
+/-- The source's accumulated result. -/
+def hres (p : PState) : Bool := versionOk p && vendorOk p
+
+/-- The source's return value: the literal `true`. -/
+def checkParticipant (_p : PState) : Bool := true
+
+-- § checks
+
+/-- [S1] The version check passes iff the version is 2.1. -/
+theorem versionOk_iff (p : PState) : versionOk p = true ↔ p.major = 2 ∧ p.minor = 1 := by
+  simp [versionOk]
+
+/-- [S2] The vendor check passes iff both bytes are 0x2A. -/
+theorem vendorOk_iff (p : PState) : vendorOk p = true ↔ p.vendor0 = 0x2A ∧ p.vendor1 = 0x2A := by
+  simp [vendorOk]
+
+/-- [S3] `checkParticipant` returns true even when every check fails. -/
+theorem checkParticipant_always (p : PState) : checkParticipant p = true := rfl
+
+/-- [S3] Concretely, a wrong version and vendor still "pass". -/
+theorem checkParticipant_ignores_failure :
+    hres ⟨1, 0, 0, 0⟩ = false ∧ checkParticipant ⟨1, 0, 0, 0⟩ = true := ⟨rfl, rfl⟩
+
+/-- [S4] hres is true iff both checks pass. -/
+theorem hres_iff (p : PState) :
+    hres p = true ↔ (p.major = 2 ∧ p.minor = 1) ∧ (p.vendor0 = 0x2A ∧ p.vendor1 = 0x2A) := by
+  simp [hres, versionOk, vendorOk, and_assoc]
+
+-- § fixtures
+
+structure Duration where
+  seconds : Nat
+  fraction : Nat
   deriving DecidableEq
 
-/-- The event trace of `unsent_changes_not_empty`. -/
-def sendTrace (w : SWriter) : List Ev := (Ev.lock :: (drain w).1.map Ev.send) ++ [Ev.unlock]
+structure Params where
+  historySize : Nat
+  pushMode : Bool
+  resend : Duration
+  heartbeat : Duration
+  nackResponse : Duration
+  nackSuppression : Duration
 
-/-- Every send happens with the mutex held: the trace begins with lock and ends with unlock. -/
-theorem sendTrace_bracketed (w : SWriter) :
-    (sendTrace w).head? = some Ev.lock ∧ (sendTrace w).getLast? = some Ev.unlock := by
-  constructor
-  · simp [sendTrace]
-  · rw [sendTrace, List.getLast?_append]; simp
+def oneSec : Duration := ⟨1, 0⟩
+def testParams : Params := ⟨2, true, oneSec, oneSec, oneSec, oneSec⟩
 
-/-- The trace holds exactly one lock and one unlock, around all the sends. -/
-theorem sendTrace_one_lock (w : SWriter) :
-    (sendTrace w).count Ev.lock = 1 ∧ (sendTrace w).count Ev.unlock = 1 := by
-  have h1 : ∀ l : List DataMsg, (l.map Ev.send).count Ev.lock = 0 := by
-    intro l; induction l with
-    | nil => rfl
-    | cons a t ih => simp [List.count_cons, ih]
-  have h2 : ∀ l : List DataMsg, (l.map Ev.send).count Ev.unlock = 0 := by
-    intro l; induction l with
-    | nil => rfl
-    | cons a t ih => simp [List.count_cons, ih]
-  simp [sendTrace, List.count_cons, List.count_append, h1, h2]
+/-- [S5] The writer parameters used by the test. -/
+theorem testParams_spec :
+    testParams.historySize = 2 ∧ testParams.pushMode = true ∧
+    testParams.resend = ⟨1, 0⟩ ∧ testParams.heartbeat = ⟨1, 0⟩ ∧
+    testParams.nackResponse = ⟨1, 0⟩ ∧ testParams.nackSuppression = ⟨1, 0⟩ := by decide
 
-end MoonDDS.StatelessWriter
+structure Locator where
+  kind : Nat
+  port : Nat
+  address : List Nat
+  deriving DecidableEq
+
+def kindUDPv4 : Nat := 1
+
+def setIP4 (l : Locator) (a b c d : Nat) : Locator :=
+  { l with address := List.replicate 12 0 ++ [a, b, c, d] }
+
+def testLocator : Locator := setIP4 ⟨kindUDPv4, 2222, List.replicate 16 0⟩ 192 168 1 74
+
+/-- [S6] The test locator: kind 1, port 2222, 16 bytes, twelve zeros then 192.168.1.74. -/
+theorem testLocator_spec :
+    testLocator.kind = 1 ∧ testLocator.port = 2222 ∧ testLocator.address.length = 16 ∧
+    testLocator.address.take 12 = List.replicate 12 0 ∧
+    testLocator.address.drop 12 = [192, 168, 1, 74] := by decide
+
+/-- [S6] `setIP4` always yields a 16-byte address ending in the four given bytes. -/
+theorem setIP4_spec (l : Locator) (a b c d : Nat) :
+    (setIP4 l a b c d).address.length = 16 ∧ (setIP4 l a b c d).address.drop 12 = [a, b, c, d] := by
+  simp [setIP4]
+
+-- § endianness
+
+inductive Endianness | little | big
+  deriving DecidableEq
+
+/-- The source's preprocessor choice; `none` means `DEFAULT_ENDIAN` is left undefined. -/
+def defaultEndian (littleMacro bigMacro : Bool) : Option Endianness :=
+  if littleMacro then some .little else if bigMacro then some .big else none
+
+/-- [S7] The choice follows the macros, and is missing when neither is defined. -/
+theorem defaultEndian_spec :
+    defaultEndian true false = some .little ∧ defaultEndian false true = some .big ∧
+    defaultEndian false false = none := ⟨rfl, rfl, rfl⟩
+
+/-- [S7] A choice exists iff at least one macro is defined. -/
+theorem defaultEndian_defined (l b : Bool) : (defaultEndian l b).isSome = (l || b) := by
+  cases l <;> cases b <;> rfl
+
+-- § shared listen thread
+
+def distinct : List Nat → List Nat
+  | [] => []
+  | x :: xs => if x ∈ distinct xs then distinct xs else x :: distinct xs
+
+/-- [S8] The locator ports of writers 2 and 3 need one listen thread between them. -/
+theorem writers_share_thread : (distinct [testLocator.port, testLocator.port]).length = 1 := by
+  decide
+
+end ParticipantTestChecks
+
+
+
+## FILE: /mnt/user-data/outputs/ParticipantTestBuild.lean
+/-!
+# MODULE: participant_test_build
+SOURCES: utils/pcTests/ParticipantTest/Makefile
+The test's build: one source compiled in debug and release variants, each linked into its
+own binary against the matching RTPS library. This module fixes the contract a CMake port
+must reproduce (names, link libraries, object paths, goals).
+
+## Source semantics
+[S1] The debug binary is bin/<target>/ParticipantTestd and the release binary is bin/<target>/ParticipantTest.
+[S2] The debug binary links the debug library (eprosimartpsd), the release binary the release library (eprosimartps), and both link boost_system and boost_thread.
+[S3] Both variants compile with -std=c++0x.
+[S4] Each source maps to one object per variant, at <outdir>/ParticipantTest/<variant>/<file name>.o, and debug and release objects never collide.
+[S5] The output-directory path is sed-escaped by turning every '/' into '\/', so no unescaped '/' remains.
+[S6] Each source directory is listed once (sort | uniq).
+[S7] The ParticipantTest goal depends on the directory check and both binaries, and the directory check creates six directories.
+[S8] The `all` goal names `Participant`, a target the file never defines, so `make all` fails (the port must point it at ParticipantTest).
+[S9] `clean` removes every object and dependency file, and dependency files are included only when the goal is not `clean`.
+
+## Form template identifiers
+PARTICIPANTTEST_TARGET(_DEBUG) → binary; PARTICIPANTTEST_LIBS_* → libs; *_CFLAGS → cflags;
+*_OBJS_* → objPath; PARTICIPANTTEST_SED_OUTPUT_DIR_* → sedEscape; *_SOURCES_DIRS → dedup;
+checkParticipantTestDirectories → checkDirs; all → allPrereqs; clean → clean.
+-/
+
+namespace ParticipantTestBuild
+
+inductive Variant | debug | release
+  deriving DecidableEq, Repr
+
+def binary (target : String) : Variant → List String
+  | .debug => ["bin", target, "ParticipantTestd"]
+  | .release => ["bin", target, "ParticipantTest"]
+
+def libs : Variant → List String
+  | .debug => ["eprosimartpsd", "boost_system", "boost_thread"]
+  | .release => ["eprosimartps", "boost_system", "boost_thread"]
+
+def cflags (base : List String) (_v : Variant) : List String := base ++ ["-std=c++0x"]
+
+def variantDir : Variant → String
+  | .debug => "debug"
+  | .release => "release"
+
+/-- Object path as components: `<outdir>/ParticipantTest/<variant>/<file>.o`. -/
+def objPath (outdir : String) (v : Variant) (file : String) : List String :=
+  [outdir, "ParticipantTest", variantDir v, file ++ ".o"]
+
+-- § binaries and linking
+
+/-- [S1] The two binaries' paths. -/
+theorem binary_spec (t : String) :
+    binary t .debug = ["bin", t, "ParticipantTestd"] ∧
+    binary t .release = ["bin", t, "ParticipantTest"] := ⟨rfl, rfl⟩
+
+/-- [S1] The two variants produce different binaries. -/
+theorem binary_distinct (t : String) : binary t .debug ≠ binary t .release := by
+  simp [binary]
+
+/-- [S2] Each variant links its own RTPS library plus both boost libraries. -/
+theorem libs_spec :
+    libs .debug = ["eprosimartpsd", "boost_system", "boost_thread"] ∧
+    libs .release = ["eprosimartps", "boost_system", "boost_thread"] := ⟨rfl, rfl⟩
+
+/-- [S2] Both variants link boost_system and boost_thread. -/
+theorem libs_boost (v : Variant) : "boost_system" ∈ libs v ∧ "boost_thread" ∈ libs v := by
+  cases v <;> simp [libs]
+
+/-- [S3] Both variants compile with -std=c++0x. -/
+theorem cflags_std (base : List String) (v : Variant) : "-std=c++0x" ∈ cflags base v := by
+  simp [cflags]
+
+-- § objects
+
+/-- [S4] The object path of the test source. -/
+theorem objPath_example :
+    objPath "./output" .debug "ParticipantTest.cpp" =
+      ["./output", "ParticipantTest", "debug", "ParticipantTest.cpp.o"] := rfl
+
+/-- [S4] Debug and release objects of the same source never collide. -/
+theorem objPath_no_collision (o f : String) : objPath o .debug f ≠ objPath o .release f := by
+  simp [objPath, variantDir]
+
+/-- [S4] Distinct file names give distinct objects within a variant. -/
+theorem objPath_injective (o : String) (v : Variant) (f g : String)
+    (h : objPath o v f = objPath o v g) : f = g := by
+  simp [objPath] at h; exact h
+
+-- § sed escaping
+
+def sedEscape : List Char → List Char
+  | [] => []
+  | c :: cs => if c = '/' then '\\' :: '/' :: sedEscape cs else c :: sedEscape cs
+
+/-- Every '/' after the first character is immediately preceded by a backslash. -/
+def Pre : List Char → Prop
+  | [] => True
+  | [_] => True
+  | c :: d :: cs => (d = '/' → c = '\\') ∧ Pre (d :: cs)
+
+/-- Escaped: no leading '/', and every other '/' follows a backslash. -/
+def Escaped (xs : List Char) : Prop := xs.head? ≠ some '/' ∧ Pre xs
+
+theorem sedEscape_head (cs : List Char) :
+    ∀ d ds, sedEscape cs = d :: ds → d ≠ '/' := by
+  intro d ds h
+  cases cs with
+  | nil => simp [sedEscape] at h
+  | cons c cs =>
+    unfold sedEscape at h
+    split at h
+    · simp at h; rw [← h.1]; decide
+    · rename_i hc; simp at h; rw [← h.1]; exact hc
+
+theorem pre_cons (c : Char) (xs : List Char) (hx : Pre xs)
+    (hb : ∀ d ds, xs = d :: ds → d = '/' → c = '\\') : Pre (c :: xs) := by
+  cases xs with
+  | nil => trivial
+  | cons d ds => exact ⟨hb d ds rfl, hx⟩
+
+theorem sedEscape_pre (cs : List Char) : Pre (sedEscape cs) := by
+  induction cs with
+  | nil => trivial
+  | cons c cs ih =>
+    unfold sedEscape
+    split
+    · refine pre_cons _ _ (pre_cons _ _ ih ?_) (fun _ _ _ _ => rfl)
+      intro d ds h hd; exact absurd hd (sedEscape_head cs d ds h)
+    · refine pre_cons _ _ ih ?_
+      intro d ds h hd; exact absurd hd (sedEscape_head cs d ds h)
+
+/-- [S5] After escaping, no '/' is left unescaped. -/
+theorem sedEscape_escaped (cs : List Char) : Escaped (sedEscape cs) := by
+  refine ⟨?_, sedEscape_pre cs⟩
+  cases h : sedEscape cs with
+  | nil => simp
+  | cons d ds => simp only [List.head?_cons, ne_eq, Option.some.injEq]; exact sedEscape_head cs d ds h
+
+/-- [S5] The escaped form of the debug output directory. -/
+theorem sedEscape_example :
+    sedEscape "./output/ParticipantTest/debug".toList =
+      ".\\/output\\/ParticipantTest\\/debug".toList := by decide
+
+-- § source directories
+
+def dedup : List String → List String
+  | [] => []
+  | x :: xs => if x ∈ dedup xs then dedup xs else x :: dedup xs
+
+theorem mem_dedup (xs : List String) (y : String) : y ∈ dedup xs ↔ y ∈ xs := by
+  induction xs with
+  | nil => simp [dedup]
+  | cons x xs ih =>
+    unfold dedup; split
+    · rename_i h; rw [ih]; simp only [List.mem_cons]
+      constructor
+      · exact Or.inr
+      · rintro (rfl | hy); exact ih.1 h; exact hy
+    · simp [ih]
+
+/-- [S6] Every source directory is listed once. -/
+theorem dedup_nodup (xs : List String) : (dedup xs).Nodup := by
+  induction xs with
+  | nil => exact List.nodup_nil
+  | cons x xs ih =>
+    unfold dedup; split
+    · exact ih
+    · rename_i h; exact List.nodup_cons.2 ⟨h, ih⟩
+
+/-- [S6] No directory is lost by deduplication. -/
+theorem dedup_complete (xs : List String) : ∀ y ∈ xs, y ∈ dedup xs :=
+  fun y hy => (mem_dedup xs y).2 hy
+
+-- § goals
+
+def definedTargets : List String :=
+  ["ParticipantTest", "checkParticipantTestDirectories", "all", "clean"]
+
+def participantTestPrereqs (t : String) : List (List String) :=
+  [["checkParticipantTestDirectories"], binary t .debug, binary t .release]
+
+def checkDirs (out t : String) : List (List String) :=
+  [[out], [out, "ParticipantTest"], [out, "ParticipantTest", "debug"],
+   [out, "ParticipantTest", "release"], ["bin"], ["bin", t]]
+
+def allPrereqs : List String := ["Participant"]
+
+/-- [S7] ParticipantTest depends on the directory check and both binaries. -/
+theorem participantTest_prereqs (t : String) :
+    ["checkParticipantTestDirectories"] ∈ participantTestPrereqs t ∧
+    binary t .debug ∈ participantTestPrereqs t ∧ binary t .release ∈ participantTestPrereqs t := by
+  simp [participantTestPrereqs]
+
+/-- [S7] The directory check creates six directories. -/
+theorem checkDirs_count (o t : String) : (checkDirs o t).length = 6 := rfl
+
+/-- [S8] `all` names a target the file never defines. -/
+theorem all_broken : ∃ p ∈ allPrereqs, p ∉ definedTargets :=
+  ⟨"Participant", by decide, by decide⟩
+
+-- § clean
+
+def clean (objs deps files : List String) : List String :=
+  files.filter (fun f => !(objs.contains f) && !(deps.contains f))
+
+def includeDeps (goals : List String) : Bool := !(goals.contains "clean")
+
+/-- [S9] After `clean`, no object or dependency file remains. -/
+theorem clean_removes (objs deps files : List String) :
+    ∀ f ∈ clean objs deps files, f ∉ objs ∧ f ∉ deps := by
+  intro f hf
+  simp [clean] at hf
+  exact ⟨hf.2.1, hf.2.2⟩
+
+/-- [S9] `clean` keeps every other file. -/
+theorem clean_keeps (objs deps files : List String) (f : String) (hf : f ∈ files)
+    (ho : f ∉ objs) (hd : f ∉ deps) : f ∈ clean objs deps files := by
+  simp [clean, hf, ho, hd]
+
+/-- [S9] Dependency files are included unless the goal is `clean`. -/
+theorem includeDeps_spec : includeDeps ["clean"] = false ∧ includeDeps ["ParticipantTest"] = true := by
+  decide
+
+end ParticipantTestBuild
+
 
 
 
@@ -3688,6 +4027,7 @@ end MoonDDS.StatelessWriter
   .cproject.REMOVED.git-id (1 lines)
   .project (28 lines)
   .settings/org.eclipse.cdt.codan.core.prefs.REMOVED.git-id (1 lines)
+  Debug/makefile (68 lines)
   Debug/objects.mk (9 lines)
   Debug/output/eprosimartps/debug/subdir.mk (19 lines)
   Debug/output/eprosimartps/release/subdir.mk (19 lines)
@@ -3700,6 +4040,7 @@ end MoonDDS.StatelessWriter
   Debug/utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/release/subdir.mk (12 lines)
   Debug/utils/pcTests/MsgCreateReceive/subdir.mk (28 lines)
   Makefile (24 lines)
+  Release/makefile (65 lines)
   Release/objects.mk (9 lines)
   Release/output/eprosimartps/debug/subdir.mk (12 lines)
   Release/output/eprosimartps/release/subdir.mk (12 lines)
@@ -3715,8 +4056,8 @@ end MoonDDS.StatelessWriter
   include/eprosimartps/RTPSWriter.h (55 lines)
   include/eprosimartps/ReaderLocator.h (51 lines)
   include/eprosimartps/StatelessWriter.h (50 lines)
-  include/eprosimartps/ThreadListen.h (48 lines)
-  include/eprosimartps/ThreadSend.h (40 lines)
+  include/eprosimartps/ThreadListen.h (53 lines)
+  include/eprosimartps/ThreadSend.h (44 lines)
   include/eprosimartps/common/CacheChange.h (51 lines)
   include/eprosimartps/common/colors.h (39 lines)
   include/eprosimartps/common/rtps_common.h.REMOVED.git-id (1 lines)
@@ -4168,7 +4509,7 @@ end MoonDDS.StatelessWriter
   output/eprosimartps/debug/HistoryCache.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/MessageReceiver.d (9 lines)
   output/eprosimartps/debug/MessageReceiver.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/debug/Participant.d (13 lines)
+  output/eprosimartps/debug/Participant.d (14 lines)
   output/eprosimartps/debug/Participant.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/RTPSWriter.d (11 lines)
   output/eprosimartps/debug/RTPSWriter.o.REMOVED.git-id (1 lines)
@@ -4176,6 +4517,10 @@ end MoonDDS.StatelessWriter
   output/eprosimartps/debug/ReaderLocator.o.REMOVED.git-id (1 lines)
   output/eprosimartps/debug/StatelessWriter.d (13 lines)
   output/eprosimartps/debug/StatelessWriter.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/ThreadListen.d (12 lines)
+  output/eprosimartps/debug/ThreadListen.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/debug/ThreadSend.d (7 lines)
+  output/eprosimartps/debug/ThreadSend.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/CDRMessage.d (7 lines)
   output/eprosimartps/release/CDRMessage.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/CDRMessageCreator.d (11 lines)
@@ -4185,7 +4530,7 @@ end MoonDDS.StatelessWriter
   output/eprosimartps/release/HistoryCache.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/MessageReceiver.d (9 lines)
   output/eprosimartps/release/MessageReceiver.o.REMOVED.git-id (1 lines)
-  output/eprosimartps/release/Participant.d (13 lines)
+  output/eprosimartps/release/Participant.d (14 lines)
   output/eprosimartps/release/Participant.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/RTPSWriter.d (11 lines)
   output/eprosimartps/release/RTPSWriter.o.REMOVED.git-id (1 lines)
@@ -4193,13 +4538,18 @@ end MoonDDS.StatelessWriter
   output/eprosimartps/release/ReaderLocator.o.REMOVED.git-id (1 lines)
   output/eprosimartps/release/StatelessWriter.d (13 lines)
   output/eprosimartps/release/StatelessWriter.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/release/ThreadListen.d (12 lines)
+  output/eprosimartps/release/ThreadListen.o.REMOVED.git-id (1 lines)
+  output/eprosimartps/release/ThreadSend.d (7 lines)
+  output/eprosimartps/release/ThreadSend.o.REMOVED.git-id (1 lines)
   src/cpp/CDRMessage.cpp.REMOVED.git-id (1 lines)
   src/cpp/Endpoint.cpp (33 lines)
   src/cpp/MessageReceiver.cpp.REMOVED.git-id (1 lines)
+  src/cpp/Participant.cpp.REMOVED.git-id (1 lines)
   src/cpp/RTPSReader.cpp (33 lines)
   src/cpp/RTPSWriter.cpp (48 lines)
-  src/cpp/ThreadListen.cpp (49 lines)
-  src/cpp/ThreadSend.cpp (39 lines)
+  src/cpp/ThreadListen.cpp (53 lines)
+  src/cpp/ThreadSend.cpp (52 lines)
   src/cpp/submessages/DataMsg.hpp.REMOVED.git-id (1 lines)
   utils/doxygen/doxyfile.REMOVED.git-id (1 lines)
   utils/doxygen/doxyfile~.REMOVED.git-id (1 lines)
@@ -4215,13 +4565,9 @@ end MoonDDS.StatelessWriter
   utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/debug/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
   utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/MessageCreatorTest.cpp.d (12 lines)
   utils/pcTests/MessageCreatorTest/output/MessageCreatorTest/release/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
-  utils/pcTests/MsgCreateReceive/Makefile.REMOVED.git-id (1 lines)
-  utils/pcTests/MsgCreateReceive/Makefile~.REMOVED.git-id (1 lines)
-  utils/pcTests/MsgCreateReceive/MessageCreatorTest.cpp.REMOVED.git-id (1 lines)
-  utils/pcTests/MsgCreateReceive/aux_test.cpp.REMOVED.git-id (1 lines)
-  utils/pcTests/MsgCreateReceive/bin/x64Linux2.6gcc/MessageCreatorTest.REMOVED.git-id (1 lines)
-  utils/pcTests/MsgCreateReceive/bin/x64Linux2.6gcc/MessageCreatorTestd.REMOVED.git-id (1 lines)
-  utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/debug/MessageCreatorTest.cpp.d (12 lines)
-  utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/debug/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
-  utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/release/MessageCreatorTest.cpp.d (11 lines)
-  utils/pcTests/MsgCreateReceive/output/MessageCreatorTest/release/MessageCreatorTest.cpp.o.REMOVED.git-id (1 lines)
+  utils/pcTests/ParticipantTest/bin/x64Linux2.6gcc/ParticipantTest.REMOVED.git-id (1 lines)
+  utils/pcTests/ParticipantTest/bin/x64Linux2.6gcc/ParticipantTestd.REMOVED.git-id (1 lines)
+  utils/pcTests/ParticipantTest/output/ParticipantTest/debug/ParticipantTest.cpp.d (19 lines)
+  utils/pcTests/ParticipantTest/output/ParticipantTest/debug/ParticipantTest.cpp.o.REMOVED.git-id (1 lines)
+  utils/pcTests/ParticipantTest/output/ParticipantTest/release/ParticipantTest.cpp.d (19 lines)
+  utils/pcTests/ParticipantTest/output/ParticipantTest/release/ParticipantTest.cpp.o.REMOVED.git-id (1 lines)
