@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T06:33:26.23165973Z"
+    "renewed": "2027-01-01T06:37:01.908377103Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -184,14 +184,6 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "in_progress": {
-    "u602c2a444a": {
-      "kind": "port_count_in_script",
-      "text": "port_count_in_script: .einsteinOS/verify/u602c2a444a/test.sh (line 12) read the port map — the kernel checks .einsteinOS/port/u602c2a444a.tsv against the 46 definitions it measured from the reference, and a count a script checks is the conversation's own number (remove the port check from the scripts; they test the code)",
-      "base_ref": "einsteinOS/dev-79dc9c51d4-wip-u602c2a444a",
-      "base_sha": "09eccdd9e2e368ad06376cafa91ae2ff42e51180"
-    }
-  },
   "passed_pushed": {
     "pee4a72ad1b": {
       "pushed": "einsteinOS/dev-79dc9c51d4",
@@ -205,6 +197,25 @@
         "existing_code": "true",
         "smoke": "pass"
       }
+    },
+    "u602c2a444a": {
+      "pushed": "einsteinOS/dev-79dc9c51d4",
+      "sha": "14f4e384d843bdeda34e920b5b7b361c0533d8ff",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2027-01-01T06:34:13.390606187Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "7a498684-8afb-4a7c-86ab-57951ab75560",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u602c2a444a.tsv",
+        ".einsteinOS/verify/u602c2a444a/build.sh",
+        ".einsteinOS/verify/u602c2a444a/test.sh",
+        "CMakeLists.txt",
+        "tests/test_u602c2a444a_definitions.cpp"
+      ]
     }
   },
   "infra_fails": 0,
