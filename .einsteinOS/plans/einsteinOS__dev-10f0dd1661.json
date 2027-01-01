@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T02:33:52.925869541Z"
+    "renewed": "2027-01-01T03:25:19.638205405Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -165,6 +165,11 @@
       "pass": true,
       "unit_id": "u038ed50d19"
     },
+    "DomainParticipantSingleton.lean": {
+      "hash": "c0dea30fddbf",
+      "pass": true,
+      "unit_id": "u67e296bcc4"
+    },
     "DoxygenDocumentationArtifacts.lean": {
       "hash": "8e7ac71ed988",
       "pass": true,
@@ -194,6 +199,11 @@
       "hash": "d437cae0fd59",
       "pass": true,
       "unit_id": "u4f6a463312"
+    },
+    "ParticipantEntityRegistry.lean": {
+      "hash": "a85ee3276531",
+      "pass": true,
+      "unit_id": "u67e296bcc4"
     },
     "ParticipantTestBuild.lean": {
       "hash": "821bafe13184",
@@ -228,58 +238,7 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "passed_pushed": {
-    "u67e296bcc4": {
-      "pushed": "einsteinOS/dev-10f0dd1661",
-      "sha": "cad290a2515bef080061f83d3929b83f60dda207",
-      "kernel": "executable 9a45983de8c0",
-      "at": "2027-01-01T02:32:11.290993106Z",
-      "status": {
-        "compile": "pass",
-        "compile_source": "kernel build.sh exit code on the real machine",
-        "dev_conv": "ec79c186-72f9-4306-8510-ad85d7c788d5",
-        "smoke": "pass"
-      },
-      "changed": [
-        ".einsteinOS/port/u67e296bcc4.tsv",
-        ".einsteinOS/verify/u67e296bcc4/build.sh",
-        ".einsteinOS/verify/u67e296bcc4/test.sh",
-        "CMakeLists.txt",
-        "include/moonds/rtps/DomainParticipant.hpp",
-        "include/moonds/rtps/Participant.hpp",
-        "include/moonds/rtps/rtps_all.hpp",
-        "src/rtps/DomainParticipant.cpp",
-        "src/rtps/Participant.cpp",
-        "tests/u67e296bcc4/01_S1_initial_state.cpp",
-        "tests/u67e296bcc4/02_S2_first_getInstance.cpp",
-        "tests/u67e296bcc4/03_S3_flag_set_returns_stored.cpp",
-        "tests/u67e296bcc4/04_S4_same_object_twice.cpp",
-        "tests/u67e296bcc4/05_S5_getNewId_pre_increment.cpp",
-        "tests/u67e296bcc4/06_S6_id_never_zero.cpp",
-        "tests/u67e296bcc4/07_S7_ids_increase_and_distinct.cpp",
-        "tests/u67e296bcc4/08_S8_destructor_clears_flag.cpp",
-        "tests/u67e296bcc4/09_S9_no_repeated_ids_after_destroy.cpp",
-        "tests/u67e296bcc4/10_S10_flag_implies_pointer.cpp",
-        "tests/u67e296bcc4/11_R1_new_participant_empty.cpp",
-        "tests/u67e296bcc4/12_R2_create_writer_next_id.cpp",
-        "tests/u67e296bcc4/13_R3_endpoint_ids_distinct.cpp",
-        "tests/u67e296bcc4/14_R4_every_locator_has_thread.cpp",
-        "tests/u67e296bcc4/15_R5_threads_one_per_locator_never_dropped.cpp",
-        "tests/u67e296bcc4/16_R6_removeEndpoint.cpp",
-        "tests/u67e296bcc4/17_R7_shared_locators_share_threads.cpp",
-        "tests/u67e296bcc4/18_port_rows.cpp",
-        "tests/u67e296bcc4/reg.hpp"
-      ]
-    }
-  },
   "infra_fails": 0,
-  "review_pending": {
-    "u67e296bcc4": {
-      "compile": "pass",
-      "dev_conv": "ec79c186-72f9-4306-8510-ad85d7c788d5",
-      "smoke": "pass"
-    }
-  },
   "port_units": [
     {
       "id": "p31b375833d",
