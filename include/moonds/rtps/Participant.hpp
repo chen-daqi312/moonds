@@ -1,6 +1,7 @@
 // moonds — RTPS Participant (clean-room; RTPS 2.1 §8.5). Owns the send socket of a process's endpoints.
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -69,6 +70,11 @@ public:
     /// Builds a StatelessWriter from `params`, registers it as a writer and assigns it to the
     /// listen threads; the participant owns it. nullptr on failure.
     StatelessWriter* createStatelessWriter(const GUID_t& guid, const WriterParams& params);
+    /// Builds a StatelessWriter under this participant's prefix whose entity id is the next value of
+    /// the id counter (writer kind 0x03); ids handed out by one participant are pairwise distinct.
+    StatelessWriter* createStatelessWriter(const WriterParams& params);
+    /// The last endpoint id handed out by this participant; 0 for a new participant.
+    uint32_t idCounter() const { return idCounterValue; }
     /// Removes the endpoint with this GUID from the writer then reader lists and from every listen
     /// thread, closing threads left without endpoints. false (nothing changed) when absent.
     bool removeEndpoint(const GUID_t& guid);
@@ -94,6 +100,7 @@ private:
     std::vector<Endpoint*> readerList;
     std::vector<std::unique_ptr<ListenThread>> threadListenList;
     std::vector<std::unique_ptr<Endpoint>> ownedEndpoints;
+    uint32_t idCounterValue = 0;
     int sendSocket;
     std::mutex sendMutex;
 };

@@ -16,3 +16,4 @@
 #include "moonds/rtps/ThreadSend.hpp"
 #include "moonds/rtps/ThreadListen.hpp"
 #include "moonds/rtps/Participant.hpp"
+#include "moonds/rtps/DomainParticipant.hpp"
