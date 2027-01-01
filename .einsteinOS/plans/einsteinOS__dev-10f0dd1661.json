@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T02:16:08.20564995Z"
+    "renewed": "2027-01-01T02:19:37.066341747Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -212,12 +212,23 @@
   },
   "fix_attempts": {},
   "last_failure": {},
-  "in_progress": {
+  "passed_pushed": {
     "u038ed50d19": {
-      "kind": "",
-      "text": "",
-      "base_ref": "einsteinOS/dev-10f0dd1661-wip-u038ed50d19",
-      "base_sha": "dbe96ac4ac9c0e872f9bb4b595d09e80586ae63a"
+      "pushed": "einsteinOS/dev-10f0dd1661",
+      "sha": "434dba3797c78dcad1d7a4e7e6a4c0bbbc25bd8e",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2027-01-01T02:18:06.314370188Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "f09b16bf-6c41-497d-ba0e-dfa24d3d11b8",
+        "smoke": "pass"
+      },
+      "changed": [
+        "include/moonds/docs/doc_structure.hpp",
+        "tests/u038ed50d19/40_doxygen_version_pages.sh",
+        "tests/u038ed50d19/41_doxygen_refman_chapters.sh"
+      ]
     }
   },
   "infra_fails": 0,
