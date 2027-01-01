@@ -346,3 +346,21 @@ add_executable(test_u602c2a444a_definitions tests/test_u602c2a444a_definitions.c
 target_include_directories(test_u602c2a444a_definitions PRIVATE tests)
 target_link_libraries(test_u602c2a444a_definitions moonds_rtps)
 add_test(NAME test_u602c2a444a_definitions COMMAND test_u602c2a444a_definitions)
+
+# Unit u471fb7840c: one test executable per ported definition (tests/test_u471fb7840c_*.cpp).
+file(GLOB U471FB7840C_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u471fb7840c_*.cpp)
+foreach(src ${U471FB7840C_TESTS})
+  get_filename_component(t ${src} NAME_WE)
+  add_executable(${t} ${src})
+  target_link_libraries(${t} moonds_rtps moonds_pctest)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# Unit u471fb7840c: one test executable per ported definition (tests/test_u471fb7840c_*.cpp).
+file(GLOB U471FB7840C_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u471fb7840c_*.cpp)
+foreach(src ${U471FB7840C_TESTS})
+  get_filename_component(t ${src} NAME_WE)
+  add_executable(${t} ${src})
+  target_link_libraries(${t} moonds_rtps moonds_pctest)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
