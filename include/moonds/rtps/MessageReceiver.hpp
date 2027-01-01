@@ -158,6 +158,11 @@ public:
     /// list exactly one default UDPv4 locator. The prior state is ignored, so reset is idempotent.
     void reset();
 
+    /// The interpreter state a message for participant `me` starts from (theory
+    /// MessageReceiverInterpreterState, RxState.reset me): unknown source prefix, `me` as destination,
+    /// both reply locator lists empty, no timestamp. It depends on `me` alone, never on earlier state.
+    static ReceiverState initialState(const GuidPrefix_t& me);
+
     /// beginMsg: a message shorter than 20 octets is rejected (TooShort) before anything changes.
     /// Otherwise reset(), destGuidPrefix := participant, unicast reply locator 0 := sender address,
     /// then the header is read and becomes the source state. Returns false on rejection; the

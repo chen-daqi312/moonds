@@ -45,6 +45,23 @@ void MessageReceiver::reset() {
     multicastReplyLocatorList.assign(1, defLoc);
 }
 
+ReceiverState MessageReceiver::initialState(const GuidPrefix_t& me) {
+    ReceiverState s;
+    // reset_spec: source prefix unknown (12 zero octets), version 2.1, vendor unknown ...
+    s.sourceVersion = PROTOCOLVERSION;
+    s.sourceVendorId = VENDORID_UNKNOWN;
+    s.sourceGuidPrefix = GUIDPREFIX_UNKNOWN;
+    // ... the receiving participant as destination ...
+    s.destGuidPrefix = me;
+    // ... empty reply locator lists ...
+    s.unicastReplyLocatorList.clear();
+    s.multicastReplyLocatorList.clear();
+    // ... and no timestamp. reset_deterministic: nothing here reads earlier state.
+    s.haveTimestamp = false;
+    s.timestamp = TIME_INVALID;
+    return s;
+}
+
 bool readRtpsHeader(octet destMajor, const octet* buf, size_t len, Header_t* H, ReceiverError* err) {
     auto fail = [err](ReceiverError e) { if (err != nullptr) *err = e; return false; };
     // readHeader_bad_magic: without 'R','T','P','S' (and the 8 octets the match needs) the

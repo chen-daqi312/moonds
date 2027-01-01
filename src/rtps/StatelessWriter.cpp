@@ -22,6 +22,8 @@ StatelessWriter::StatelessWriter(const GUID_t& guid_, TopicKind_t topicKind_, Re
     p.reliabilityKind = reliabilityKind_;
     p.pushMode = pushMode_;
     p.historySize = historyDepth;
+    p.unicastLocatorList = unicastLocatorList_;
+    p.multicastLocatorList = multicastLocatorList_;
     init(p);
 }
 
@@ -44,6 +46,9 @@ void StatelessWriter::init(const WriterParams& params) {
     nackResponseDelay = params.nackResponseDelay;
     nackSuppressionDuration = params.nackSuppressionDuration;
     resendDataPeriod = params.resendDataPeriod;
+    // [S1] ... and both locator lists.
+    unicastLocatorList = params.unicastLocatorList;
+    multicastLocatorList = params.multicastLocatorList;
     // ... cacheCapacity = historySize ...
     writer_cache.reserve_capacity(params.historySize);
     // ... lastChangeSequenceNumber = 0 ...
@@ -91,26 +96,31 @@ void StatelessWriter::unsent_change_add(const SequenceNumber_t& seqNum) {
     unsent_changes_not_empty();
 }
 
+SubmsgData_t StatelessWriter::data_submessage(const CacheChange_t& change) const {
+    // mkData: data and endianness flags set, no inline QoS, no key, reader ENTITYID_UNKNOWN,
+    // writer the writer's entity id, the change's sequence number and payload (drain_wellformed).
+    SubmsgData_t data;
+    data.endiannessFlag = true;
+    data.dataFlag = true;
+    data.inlineQosFlag = false;
+    data.keyFlag = false;
+    data.readerId = EntityId_t();  // ENTITYID_UNKNOWN
+    data.writerId = guid.entityId;
+    data.writerSN = change.sequenceNumber;
+    data.serializedPayload = change.data;
+    // The creator serialises from the header flags: E = bit 0, Q = bit 1, D = bit 2, K = bit 3.
+    const std::array<bool, SubmsgData_t::kNumFlags> flags = data.flagList();
+    for (int i = 0; i < SubmsgData_t::kNumFlags; ++i) data.SubmessageHeader.flags[i] = flags[i];
+    return data;
+}
+
 void StatelessWriter::unsent_changes_not_empty() {
     // sendMutex is held for the whole loop and released when the guard goes out of scope.
     std::lock_guard<std::mutex> guard(sendMutex);
     for (ReaderLocator& rl : reader_locators) {
         // drain / drain_order: the queue goes out in the order the changes were queued.
         for (const CacheChange_t& change : rl.unsent_changes) {
-            // mkData: data and endianness flags set, no inline QoS, no key, reader ENTITYID_UNKNOWN,
-            // writer the writer's entity id, the change's sequence number and payload (drain_wellformed).
-            SubmsgData_t data;
-            data.endiannessFlag = true;
-            data.dataFlag = true;
-            data.inlineQosFlag = false;
-            data.keyFlag = false;
-            data.readerId = EntityId_t();  // ENTITYID_UNKNOWN
-            data.writerId = guid.entityId;
-            data.writerSN = change.sequenceNumber;
-            data.serializedPayload = change.data;
-            // The creator serialises from the header flags: E = bit 0, Q = bit 1, D = bit 2, K = bit 3.
-            const std::array<bool, SubmsgData_t::kNumFlags> flags = data.flagList();
-            for (int i = 0; i < SubmsgData_t::kNumFlags; ++i) data.SubmessageHeader.flags[i] = flags[i];
+            SubmsgData_t data = data_submessage(change);
             CDRMessage_t msg;
             CDRMessageCreator::initCDRMsg(&msg);
             if (!CDRMessageCreator::createMessageData(&msg, guid.guidPrefix, &data)) continue;
