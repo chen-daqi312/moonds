@@ -3,7 +3,7 @@
     "host": "tokyo-a1-4c24g",
     "pid": 897051,
     "started": "2026-12-31T15:32:59.602126726Z",
-    "renewed": "2027-01-01T00:37:33.442353142Z"
+    "renewed": "2027-01-01T00:46:44.634838559Z"
   },
   "version": 1,
   "ref": "eProsima/Fast-DDS",
@@ -184,6 +184,61 @@
   },
   "fix_attempts": {},
   "last_failure": {},
+  "passed_pushed": {
+    "u038ed50d19": {
+      "pushed": "einsteinOS/dev-f440a63a67",
+      "sha": "43c9df5ea4015a4764eace66f6058b91ff5eb125",
+      "kernel": "executable 9a45983de8c0",
+      "at": "2027-01-01T00:45:42.745642846Z",
+      "status": {
+        "compile": "pass",
+        "compile_source": "kernel build.sh exit code on the real machine",
+        "dev_conv": "008f1df9-e0c5-4aa1-9927-6640e4b7958b",
+        "smoke": "pass"
+      },
+      "changed": [
+        ".einsteinOS/port/u038ed50d19.tsv",
+        ".einsteinOS/verify/u038ed50d19/build.sh",
+        ".einsteinOS/verify/u038ed50d19/test.sh",
+        "CMakeLists.txt",
+        "Debug/makefile",
+        "tests/test_debug_makefile.sh",
+        "tests/test_release_equals_debug.sh",
+        "tests/test_u0b0549cb82_debug_makefile_sentences.sh",
+        "tests/test_u3df8fa3581_debug_makefile.sh",
+        "tests/test_u912dd08698_debug_makefile.sh",
+        "tests/test_ucf599c74c6_debug_makefile.sh",
+        "tests/u038ed50d19/01_debug_fragment_order.sh",
+        "tests/u038ed50d19/02_debug_dependency_guard.sh",
+        "tests/u038ed50d19/03_debug_default_goal.sh",
+        "tests/u038ed50d19/04_debug_link_rule.sh",
+        "tests/u038ed50d19/05_debug_clean_rule.sh",
+        "tests/u038ed50d19/06_debug_phony.sh",
+        "tests/u038ed50d19/11_release_summary_source_lists.sh",
+        "tests/u038ed50d19/12_release_summary_dependency_files.sh",
+        "tests/u038ed50d19/13_release_summary_link.sh",
+        "tests/u038ed50d19/14_release_summary_clean.sh",
+        "tests/u038ed50d19/15_release_generated.sh",
+        "tests/u038ed50d19/16_release_rm_def.sh",
+        "tests/u038ed50d19/17_release_init_first.sh",
+        "tests/u038ed50d19/18_release_source_lists.sh",
+        "tests/u038ed50d19/19_release_defs_position.sh",
+        "tests/u038ed50d19/20_release_targets_last.sh",
+        "tests/u038ed50d19/21_release_includes_optional.sh",
+        "tests/u038ed50d19/22_release_clean_no_deps.sh",
+        "tests/u038ed50d19/23_release_deps_included.sh",
+        "tests/u038ed50d19/24_release_all_deps.sh",
+        "tests/u038ed50d19/25_release_target_deps.sh",
+        "tests/u038ed50d19/26_release_link_command.sh",
+        "tests/u038ed50d19/27_release_link_announced.sh",
+        "tests/u038ed50d19/28_release_clean_removes.sh",
+        "tests/u038ed50d19/29_release_phony_targets.sh",
+        "tests/u038ed50d19/30_release_secondary_empty.sh",
+        "tests/u038ed50d19/31_release_other_goal_empty.sh",
+        "tests/u038ed50d19/lib.inc"
+      ]
+    }
+  },
   "infra_fails": 0,
   "port_units": [
     {
