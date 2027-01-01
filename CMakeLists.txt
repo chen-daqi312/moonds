@@ -187,12 +187,23 @@ foreach(src ${U0DE454CD6F_TESTS})
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# Unit u9281ff1ed4: the ParticipantTest smoke program (utils/pcTests/ParticipantTest), built as a
+# program and, without its main, as a library the per-definition tests call into.
+find_package(Threads REQUIRED)
+add_library(moonds_pctest STATIC utils/pcTests/ParticipantTest/ParticipantTest.cpp)
+target_compile_definitions(moonds_pctest PRIVATE MOONDS_PARTICIPANT_TEST_NO_MAIN)
+target_include_directories(moonds_pctest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/utils/pcTests/ParticipantTest)
+target_link_libraries(moonds_pctest PUBLIC moonds_rtps Threads::Threads)
+add_executable(ParticipantTest utils/pcTests/ParticipantTest/ParticipantTest.cpp)
+target_link_libraries(ParticipantTest moonds_rtps Threads::Threads)
+add_test(NAME test_u9281ff1ed4_participanttest_main COMMAND ParticipantTest)
+
 # Unit u9281ff1ed4: one test executable per ported definition (tests/test_u9281ff1ed4_*.cpp).
 file(GLOB U9281FF1ED4_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_u9281ff1ed4_*.cpp)
 foreach(src ${U9281FF1ED4_TESTS})
   get_filename_component(t ${src} NAME_WE)
   add_executable(${t} ${src})
-  target_link_libraries(${t} moonds_rtps)
+  target_link_libraries(${t} moonds_rtps moonds_pctest)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 

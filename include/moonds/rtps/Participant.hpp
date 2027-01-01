@@ -27,6 +27,9 @@ struct ListenThread {
 /// ERR_PARTICIPANT_INCORRECT_ENDPOINT_TYPE for any other type character (nothing is attached).
 int addEndpoint(ListenThread& t, Endpoint* e, char type);
 
+/// Vendor id a moonds participant reports (ParticipantTestChecks [S2]: both bytes 0x2A).
+constexpr VendorId_t PARTICIPANT_VENDORID{{{0x2A, 0x2A}}};
+
 /// A participant: the GUID prefix shared by its endpoints and the UDP socket they send through.
 class Participant {
 public:
@@ -81,6 +84,10 @@ public:
     const std::vector<Endpoint*>& readers() const { return readerList; }
 
     GuidPrefix_t guidPrefix;
+    /// Protocol version this participant speaks (PROTOCOLVERSION, 2.1) — checked by ParticipantTest [S1].
+    ProtocolVersion_t protocolVersion = PROTOCOLVERSION;
+    /// Vendor id this participant reports (PARTICIPANT_VENDORID) — checked by ParticipantTest [S2].
+    VendorId_t vendorId = PARTICIPANT_VENDORID;
 
 private:
     std::vector<Endpoint*> writerList;
